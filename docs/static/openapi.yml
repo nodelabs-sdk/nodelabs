@@ -5560,6 +5560,13 @@ paths:
                         type: string
                       amount:
                         type: string
+                  summary:
+                    type: string
+                    description: >-
+                      summary is what is wrong with the distribution, in the
+                      challenger's own
+
+                      words. Apps can show it to identify the challenge.
                   status:
                     description: status is its status.
                     type: string
@@ -5631,11 +5638,13 @@ paths:
                         summary:
                           type: string
                           description: >-
-                            summary is what is wrong and why, in the
-                            challenger's own words: plain
+                            summary is what this evidence shows, in the
+                            challenger's own words:
 
-                            text of at most limits.max_evidence_summary_bytes
-                            when it was added.
+                            plain text of at most
+                            limits.max_evidence_summary_bytes when it was
+
+                            added.
                         uri:
                           type: string
                           description: >-
@@ -5650,15 +5659,19 @@ paths:
                           format: date-time
                           description: time is when it was added.
                       description: >-
-                        ChallengeEvidence is one entry of a challenge's case:
-                        entry 0 is the
+                        ChallengeEvidence is one evidence entry of a challenge,
+                        as stored: the
 
-                        summary and link given at filing, and each later entry
-                        was added by the
+                        EvidenceInput the challenger sent, at filing or later
+                        while the challenge
 
-                        challenger while the challenge was open (D-58, D-59,
+                        was open, with the block that added it (D-58, D-59,
                         D-141).
-                    description: evidence is its evidence, in the order it was added.
+                    description: >-
+                      evidence is its evidence, in the order it was added; empty
+                      if there is
+
+                      none.
             description: QueryChallengeResponse is the response type for Query/Challenge.
         default:
           description: An unexpected error response.
@@ -6041,19 +6054,28 @@ paths:
                     description: limits are size and count limits on messages.
                     type: object
                     properties:
+                      max_challenge_summary_bytes:
+                        type: integer
+                        format: int64
+                        description: >-
+                          max_challenge_summary_bytes is the longest challenge
+                          summary, 32 to
+
+                          4096 (default 512) (D-141).
                       max_evidence_summary_bytes:
                         type: integer
                         format: int64
                         description: >-
                           max_evidence_summary_bytes is the longest evidence
                           summary (D-58).
-                      max_evidence_additions:
+                      max_evidence_entries:
                         type: integer
                         format: int64
                         description: >-
-                          max_evidence_additions is the most evidence entries
-                          added after filing
+                          max_evidence_entries is the most evidence entries a
+                          challenge can have,
 
+                          counting any given at filing, 1 to 50 (default 10)
                           (D-59, D-141).
                       max_reason_bytes:
                         type: integer
@@ -6072,7 +6094,9 @@ paths:
                       max_uri_bytes:
                         type: integer
                         format: int64
-                        description: max_uri_bytes is the longest evidence_uri.
+                        description: >-
+                          max_uri_bytes is the longest evidence uri or
+                          resolution_uri.
                       max_proof_depth:
                         type: integer
                         format: int64
@@ -7325,6 +7349,13 @@ paths:
                           type: string
                         amount:
                           type: string
+                    summary:
+                      type: string
+                      description: >-
+                        summary is what is wrong with the distribution, in the
+                        challenger's own
+
+                        words. Apps can show it to identify the challenge.
                     status:
                       description: status is its status.
                       type: string
@@ -7398,11 +7429,13 @@ paths:
                           summary:
                             type: string
                             description: >-
-                              summary is what is wrong and why, in the
-                              challenger's own words: plain
+                              summary is what this evidence shows, in the
+                              challenger's own words:
 
-                              text of at most limits.max_evidence_summary_bytes
-                              when it was added.
+                              plain text of at most
+                              limits.max_evidence_summary_bytes when it was
+
+                              added.
                           uri:
                             type: string
                             description: >-
@@ -7417,15 +7450,19 @@ paths:
                             format: date-time
                             description: time is when it was added.
                         description: >-
-                          ChallengeEvidence is one entry of a challenge's case:
-                          entry 0 is the
+                          ChallengeEvidence is one evidence entry of a
+                          challenge, as stored: the
 
-                          summary and link given at filing, and each later entry
-                          was added by the
+                          EvidenceInput the challenger sent, at filing or later
+                          while the challenge
 
-                          challenger while the challenge was open (D-58, D-59,
+                          was open, with the block that added it (D-58, D-59,
                           D-141).
-                      description: evidence is its evidence, in the order it was added.
+                      description: >-
+                        evidence is its evidence, in the order it was added;
+                        empty if there is
+
+                        none.
                   description: >-
                     ChallengeView is a stored Challenge with its date as text.
                     It is never
@@ -10683,10 +10720,13 @@ paths:
         - Query
   /nodelabs/distro/tx/add_challenge_evidence:
     post:
-      summary: |-
-        AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
-        to limits.max_evidence_additions entries after filing (D-59). Signer is
-        the challenger.
+      summary: >-
+        AddChallengeEvidence appends an evidence entry to an OPEN challenge,
+        until
+
+        it has limits.max_evidence_entries entries, counting any given at filing
+
+        (D-59). Signer is the challenger.
       operationId: Msg_AddChallengeEvidence
       responses:
         '200':
@@ -10694,12 +10734,17 @@ paths:
           schema:
             type: object
             properties:
-              entry:
+              evidence_index:
                 type: integer
                 format: int64
                 description: >-
-                  entry is the new entry's number: 0 is the filing, 1 the first
-                  addition.
+                  evidence_index is the new entry's position in the challenge's
+                  evidence,
+
+                  counted from 0. The challenge's first entry is 0, whether it
+                  was given
+
+                  at filing or added later.
             description: >-
               MsgAddChallengeEvidenceResponse is the Msg/AddChallengeEvidence
               response type.
@@ -10739,14 +10784,34 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge.
-              summary:
+              distribution_type:
                 type: string
-                description: |-
-                  summary is the further findings: required, at most
-                  limits.max_evidence_summary_bytes of UTF-8 text.
-              evidence_uri:
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
                 type: string
-                description: evidence_uri is optional, as at filing.
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
+              evidence:
+                description: 'evidence is the entry to add: required.'
+                type: object
+                properties:
+                  summary:
+                    type: string
+                    description: |-
+                      summary is what this evidence shows: required, at most
+                      limits.max_evidence_summary_bytes of UTF-8 text.
+                  uri:
+                    type: string
+                    description: |-
+                      uri is optional: ipfs:// followed by a valid CID, at most
+                      limits.max_uri_bytes.
             description: >-
               MsgAddChallengeEvidence is the Msg/AddChallengeEvidence request
               type.
@@ -11223,6 +11288,20 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge, UNDER_REVIEW.
+              distribution_type:
+                type: string
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
               slash_fraction:
                 type: string
                 description: >-
@@ -11313,9 +11392,10 @@ paths:
     post:
       summary: |-
         FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
-        summary of what is wrong and an optional evidence link, and nothing else
-        (D-141). Anyone may file who posts challenges.bond, which the module
-        account holds until the ruling (D-43, D-44); no challenge can be filed
+        summary of what is wrong and optional evidence, and nothing else
+        (D-141). Anyone may file who posts the bond the message states, which
+        must be exactly challenges.bond; the bond account, distro_bonds, holds
+        it until the ruling (D-43, D-44, D-226). No challenge can be filed
         while the bond is unset. There is no limit on challenges per
         distribution or per challenger (D-138, D-144). While it is OPEN or
         UNDER_REVIEW its date is not finalized. Every challenge message pays a
@@ -11363,27 +11443,59 @@ paths:
             properties:
               challenger:
                 type: string
-                description: challenger posts the bond.
+                description: >-
+                  challenger posts the bond, and gets it back unless it is
+                  slashed.
               distribution_type:
                 type: string
                 description: distribution_type is the challenged distribution's type.
               date:
                 type: string
                 description: date is its date, YYYY-MM-DD.
+              bond:
+                description: >-
+                  bond is the bond the challenger agrees to post: required, and
+                  exactly
+
+                  the network's current challenges.bond, else
+                  ErrChallengeBondMismatch,
+
+                  whose text gives the current bond. Read it with the Params
+                  query.
+                type: object
+                properties:
+                  denom:
+                    type: string
+                  amount:
+                    type: string
               summary:
                 type: string
                 description: >-
-                  summary is what is wrong, in the challenger's own words:
-                  required, at
+                  summary is what is wrong with the distribution, in the
+                  challenger's own
 
-                  most limits.max_evidence_summary_bytes of UTF-8 text.
-              evidence_uri:
-                type: string
+                  words (D-141): required, at most
+                  limits.max_challenge_summary_bytes of
+
+                  UTF-8 text.
+              evidence:
                 description: >-
-                  evidence_uri is optional: ipfs:// followed by a valid CID, at
-                  most
+                  evidence is optional: the challenge's first evidence entry, at
+                  index 0.
 
-                  limits.max_uri_bytes.
+                  More can be added with MsgAddChallengeEvidence.
+                type: object
+                properties:
+                  summary:
+                    type: string
+                    description: |-
+                      summary is what this evidence shows: required, at most
+                      limits.max_evidence_summary_bytes of UTF-8 text.
+                  uri:
+                    type: string
+                    description: |-
+                      uri is optional: ipfs:// followed by a valid CID, at most
+                      limits.max_uri_bytes.
             description: MsgFileChallenge is the Msg/FileChallenge request type.
       tags:
         - Msg
@@ -11581,6 +11693,20 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge, UNDER_REVIEW.
+              distribution_type:
+                type: string
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
               slash_fraction:
                 type: string
                 description: >-
@@ -11893,8 +12019,7 @@ paths:
     post:
       summary: |-
         ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
-        its evidence and support (D-59). Signer holds challenge.review for the
-        distribution's type.
+        its evidence and support (D-59). Signer holds challenge.review.
       operationId: Msg_ReviewChallenge
       responses:
         '200':
@@ -11939,10 +12064,21 @@ paths:
               challenge_id:
                 type: string
                 format: uint64
-                description: challenge_id is the challenge.
-              reason:
+                description: challenge_id is the challenge, OPEN.
+              distribution_type:
                 type: string
-                description: reason is why, at most limits.max_reason_bytes. Optional.
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
             description: MsgReviewChallenge is the Msg/ReviewChallenge request type.
       tags:
         - Msg
@@ -12185,6 +12321,20 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge supported.
+              distribution_type:
+                type: string
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
             description: >-
               MsgSupportChallenge is the Msg/SupportChallenge request type.
               There is no
@@ -12530,6 +12680,20 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge, UNDER_REVIEW.
+              distribution_type:
+                type: string
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
               resolution_summary:
                 type: string
                 description: >-
@@ -12826,6 +12990,20 @@ paths:
                 type: string
                 format: uint64
                 description: challenge_id is the challenge, OPEN.
+              distribution_type:
+                type: string
+                description: >-
+                  distribution_type is the challenged distribution's type:
+                  required, and
+
+                  the challenge's own, else ErrChallengeDistributionMismatch.
+              date:
+                type: string
+                description: >-
+                  date is the challenged distribution's date, YYYY-MM-DD:
+                  required, and
+
+                  the challenge's own.
             description: >-
               MsgWithdrawChallengeSupport is the Msg/WithdrawChallengeSupport
               request
@@ -16029,8 +16207,9 @@ definitions:
       summary:
         type: string
         description: |-
-          summary is what is wrong and why, in the challenger's own words: plain
-          text of at most limits.max_evidence_summary_bytes when it was added.
+          summary is what this evidence shows, in the challenger's own words:
+          plain text of at most limits.max_evidence_summary_bytes when it was
+          added.
       uri:
         type: string
         description: uri is supporting evidence, an ipfs:// link to a valid CID, or empty.
@@ -16043,9 +16222,9 @@ definitions:
         format: date-time
         description: time is when it was added.
     description: |-
-      ChallengeEvidence is one entry of a challenge's case: entry 0 is the
-      summary and link given at filing, and each later entry was added by the
-      challenger while the challenge was open (D-58, D-59, D-141).
+      ChallengeEvidence is one evidence entry of a challenge, as stored: the
+      EvidenceInput the challenger sent, at filing or later while the challenge
+      was open, with the block that added it (D-58, D-59, D-141).
   distro.v2.ChallengeParams:
     type: object
     properties:
@@ -16154,6 +16333,13 @@ definitions:
             type: string
           amount:
             type: string
+      summary:
+        type: string
+        description: >-
+          summary is what is wrong with the distribution, in the challenger's
+          own
+
+          words. Apps can show it to identify the challenge.
       status:
         description: status is its status.
         type: string
@@ -16217,10 +16403,12 @@ definitions:
             summary:
               type: string
               description: >-
-                summary is what is wrong and why, in the challenger's own words:
-                plain
+                summary is what this evidence shows, in the challenger's own
+                words:
 
-                text of at most limits.max_evidence_summary_bytes when it was
+                plain text of at most limits.max_evidence_summary_bytes when it
+                was
+
                 added.
             uri:
               type: string
@@ -16236,13 +16424,16 @@ definitions:
               format: date-time
               description: time is when it was added.
           description: >-
-            ChallengeEvidence is one entry of a challenge's case: entry 0 is the
-
-            summary and link given at filing, and each later entry was added by
+            ChallengeEvidence is one evidence entry of a challenge, as stored:
             the
 
-            challenger while the challenge was open (D-58, D-59, D-141).
-        description: evidence is its evidence, in the order it was added.
+            EvidenceInput the challenger sent, at filing or later while the
+            challenge
+
+            was open, with the block that added it (D-58, D-59, D-141).
+        description: |-
+          evidence is its evidence, in the order it was added; empty if there is
+          none.
     description: |-
       ChallengeView is a stored Challenge with its date as text. It is never
       stored.
@@ -16303,18 +16494,26 @@ definitions:
         description: limits are size and count limits on messages.
         type: object
         properties:
+          max_challenge_summary_bytes:
+            type: integer
+            format: int64
+            description: >-
+              max_challenge_summary_bytes is the longest challenge summary, 32
+              to
+
+              4096 (default 512) (D-141).
           max_evidence_summary_bytes:
             type: integer
             format: int64
             description: max_evidence_summary_bytes is the longest evidence summary (D-58).
-          max_evidence_additions:
+          max_evidence_entries:
             type: integer
             format: int64
             description: >-
-              max_evidence_additions is the most evidence entries added after
-              filing
+              max_evidence_entries is the most evidence entries a challenge can
+              have,
 
-              (D-59, D-141).
+              counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
           max_reason_bytes:
             type: integer
             format: int64
@@ -16332,7 +16531,7 @@ definitions:
           max_uri_bytes:
             type: integer
             format: int64
-            description: max_uri_bytes is the longest evidence_uri.
+            description: max_uri_bytes is the longest evidence uri or resolution_uri.
           max_proof_depth:
             type: integer
             format: int64
@@ -17238,16 +17437,24 @@ definitions:
   distro.v2.LimitsConfig:
     type: object
     properties:
+      max_challenge_summary_bytes:
+        type: integer
+        format: int64
+        description: |-
+          max_challenge_summary_bytes is the longest challenge summary, 32 to
+          4096 (default 512) (D-141).
       max_evidence_summary_bytes:
         type: integer
         format: int64
         description: max_evidence_summary_bytes is the longest evidence summary (D-58).
-      max_evidence_additions:
+      max_evidence_entries:
         type: integer
         format: int64
-        description: |-
-          max_evidence_additions is the most evidence entries added after filing
-          (D-59, D-141).
+        description: >-
+          max_evidence_entries is the most evidence entries a challenge can
+          have,
+
+          counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
       max_reason_bytes:
         type: integer
         format: int64
@@ -17263,7 +17470,7 @@ definitions:
       max_uri_bytes:
         type: integer
         format: int64
-        description: max_uri_bytes is the longest evidence_uri.
+        description: max_uri_bytes is the longest evidence uri or resolution_uri.
       max_proof_depth:
         type: integer
         format: int64
@@ -18013,6 +18220,13 @@ definitions:
                 type: string
               amount:
                 type: string
+          summary:
+            type: string
+            description: >-
+              summary is what is wrong with the distribution, in the
+              challenger's own
+
+              words. Apps can show it to identify the challenge.
           status:
             description: status is its status.
             type: string
@@ -18082,11 +18296,13 @@ definitions:
                 summary:
                   type: string
                   description: >-
-                    summary is what is wrong and why, in the challenger's own
-                    words: plain
+                    summary is what this evidence shows, in the challenger's own
+                    words:
 
-                    text of at most limits.max_evidence_summary_bytes when it
-                    was added.
+                    plain text of at most limits.max_evidence_summary_bytes when
+                    it was
+
+                    added.
                 uri:
                   type: string
                   description: >-
@@ -18101,14 +18317,18 @@ definitions:
                   format: date-time
                   description: time is when it was added.
               description: >-
-                ChallengeEvidence is one entry of a challenge's case: entry 0 is
-                the
+                ChallengeEvidence is one evidence entry of a challenge, as
+                stored: the
 
-                summary and link given at filing, and each later entry was added
-                by the
+                EvidenceInput the challenger sent, at filing or later while the
+                challenge
 
-                challenger while the challenge was open (D-58, D-59, D-141).
-            description: evidence is its evidence, in the order it was added.
+                was open, with the block that added it (D-58, D-59, D-141).
+            description: >-
+              evidence is its evidence, in the order it was added; empty if
+              there is
+
+              none.
     description: QueryChallengeResponse is the response type for Query/Challenge.
   distro.v2.QueryChallengeSupportResponse:
     type: object
@@ -18253,6 +18473,13 @@ definitions:
                   type: string
                 amount:
                   type: string
+            summary:
+              type: string
+              description: >-
+                summary is what is wrong with the distribution, in the
+                challenger's own
+
+                words. Apps can show it to identify the challenge.
             status:
               description: status is its status.
               type: string
@@ -18322,11 +18549,13 @@ definitions:
                   summary:
                     type: string
                     description: >-
-                      summary is what is wrong and why, in the challenger's own
-                      words: plain
+                      summary is what this evidence shows, in the challenger's
+                      own words:
 
-                      text of at most limits.max_evidence_summary_bytes when it
-                      was added.
+                      plain text of at most limits.max_evidence_summary_bytes
+                      when it was
+
+                      added.
                   uri:
                     type: string
                     description: >-
@@ -18341,14 +18570,18 @@ definitions:
                     format: date-time
                     description: time is when it was added.
                 description: >-
-                  ChallengeEvidence is one entry of a challenge's case: entry 0
-                  is the
+                  ChallengeEvidence is one evidence entry of a challenge, as
+                  stored: the
 
-                  summary and link given at filing, and each later entry was
-                  added by the
+                  EvidenceInput the challenger sent, at filing or later while
+                  the challenge
 
-                  challenger while the challenge was open (D-58, D-59, D-141).
-              description: evidence is its evidence, in the order it was added.
+                  was open, with the block that added it (D-58, D-59, D-141).
+              description: >-
+                evidence is its evidence, in the order it was added; empty if
+                there is
+
+                none.
           description: >-
             ChallengeView is a stored Challenge with its date as text. It is
             never
@@ -18500,20 +18733,29 @@ definitions:
             description: limits are size and count limits on messages.
             type: object
             properties:
+              max_challenge_summary_bytes:
+                type: integer
+                format: int64
+                description: >-
+                  max_challenge_summary_bytes is the longest challenge summary,
+                  32 to
+
+                  4096 (default 512) (D-141).
               max_evidence_summary_bytes:
                 type: integer
                 format: int64
                 description: >-
                   max_evidence_summary_bytes is the longest evidence summary
                   (D-58).
-              max_evidence_additions:
+              max_evidence_entries:
                 type: integer
                 format: int64
                 description: >-
-                  max_evidence_additions is the most evidence entries added
-                  after filing
+                  max_evidence_entries is the most evidence entries a challenge
+                  can have,
 
-                  (D-59, D-141).
+                  counting any given at filing, 1 to 50 (default 10) (D-59,
+                  D-141).
               max_reason_bytes:
                 type: integer
                 format: int64
@@ -18531,7 +18773,7 @@ definitions:
               max_uri_bytes:
                 type: integer
                 format: int64
-                description: max_uri_bytes is the longest evidence_uri.
+                description: max_uri_bytes is the longest evidence uri or resolution_uri.
               max_proof_depth:
                 type: integer
                 format: int64
@@ -20953,8 +21195,8 @@ definitions:
       same for rejections and closes (D-139).
 
        - SLASH_DESTINATION_UNSPECIFIED: SLASH_DESTINATION_UNSPECIFIED is the zero value and never valid.
-       - SLASH_DESTINATION_BURN: SLASH_DESTINATION_BURN burns slashed bonds. It needs the module account's
-      Burner permission.
+       - SLASH_DESTINATION_BURN: SLASH_DESTINATION_BURN burns slashed bonds. It needs the bond account's,
+      distro_bonds', Burner permission.
        - SLASH_DESTINATION_COMMUNITY_POOL: SLASH_DESTINATION_COMMUNITY_POOL sends slashed bonds to the community
       pool. It needs a community pool keeper. The default.
        - SLASH_DESTINATION_RECIPIENT: SLASH_DESTINATION_RECIPIENT sends slashed bonds to
@@ -21941,6 +22183,23 @@ definitions:
       skipped.
        - CLAIM_RESULT_INELIGIBLE: CLAIM_RESULT_INELIGIBLE is a reward that cannot be paid now, which this
       message skipped.
+  distro.v2.EvidenceInput:
+    type: object
+    properties:
+      summary:
+        type: string
+        description: |-
+          summary is what this evidence shows: required, at most
+          limits.max_evidence_summary_bytes of UTF-8 text.
+      uri:
+        type: string
+        description: |-
+          uri is optional: ipfs:// followed by a valid CID, at most
+          limits.max_uri_bytes.
+    description: |-
+      EvidenceInput is one evidence entry as the challenger sends it, at filing
+      or with MsgAddChallengeEvidence (D-58). It is stored as a
+      ChallengeEvidence, with the block that added it.
   distro.v2.MsgAddChallengeEvidence:
     type: object
     properties:
@@ -21951,24 +22210,44 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge.
-      summary:
+      distribution_type:
         type: string
         description: |-
-          summary is the further findings: required, at most
-          limits.max_evidence_summary_bytes of UTF-8 text.
-      evidence_uri:
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
         type: string
-        description: evidence_uri is optional, as at filing.
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
+      evidence:
+        description: 'evidence is the entry to add: required.'
+        type: object
+        properties:
+          summary:
+            type: string
+            description: |-
+              summary is what this evidence shows: required, at most
+              limits.max_evidence_summary_bytes of UTF-8 text.
+          uri:
+            type: string
+            description: |-
+              uri is optional: ipfs:// followed by a valid CID, at most
+              limits.max_uri_bytes.
     description: MsgAddChallengeEvidence is the Msg/AddChallengeEvidence request type.
   distro.v2.MsgAddChallengeEvidenceResponse:
     type: object
     properties:
-      entry:
+      evidence_index:
         type: integer
         format: int64
         description: >-
-          entry is the new entry's number: 0 is the filing, 1 the first
-          addition.
+          evidence_index is the new entry's position in the challenge's
+          evidence,
+
+          counted from 0. The challenge's first entry is 0, whether it was given
+
+          at filing or added later.
     description: >-
       MsgAddChallengeEvidenceResponse is the Msg/AddChallengeEvidence response
       type.
@@ -22195,6 +22474,16 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge, UNDER_REVIEW.
+      distribution_type:
+        type: string
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
       slash_fraction:
         type: string
         description: >-
@@ -22244,23 +22533,51 @@ definitions:
     properties:
       challenger:
         type: string
-        description: challenger posts the bond.
+        description: challenger posts the bond, and gets it back unless it is slashed.
       distribution_type:
         type: string
         description: distribution_type is the challenged distribution's type.
       date:
         type: string
         description: date is its date, YYYY-MM-DD.
+      bond:
+        description: |-
+          bond is the bond the challenger agrees to post: required, and exactly
+          the network's current challenges.bond, else ErrChallengeBondMismatch,
+          whose text gives the current bond. Read it with the Params query.
+        type: object
+        properties:
+          denom:
+            type: string
+          amount:
+            type: string
       summary:
         type: string
-        description: |-
-          summary is what is wrong, in the challenger's own words: required, at
-          most limits.max_evidence_summary_bytes of UTF-8 text.
-      evidence_uri:
-        type: string
-        description: |-
-          evidence_uri is optional: ipfs:// followed by a valid CID, at most
-          limits.max_uri_bytes.
+        description: >-
+          summary is what is wrong with the distribution, in the challenger's
+          own
+
+          words (D-141): required, at most limits.max_challenge_summary_bytes of
+
+          UTF-8 text.
+      evidence:
+        description: >-
+          evidence is optional: the challenge's first evidence entry, at index
+          0.
+
+          More can be added with MsgAddChallengeEvidence.
+        type: object
+        properties:
+          summary:
+            type: string
+            description: |-
+              summary is what this evidence shows: required, at most
+              limits.max_evidence_summary_bytes of UTF-8 text.
+          uri:
+            type: string
+            description: |-
+              uri is optional: ipfs:// followed by a valid CID, at most
+              limits.max_uri_bytes.
     description: MsgFileChallenge is the Msg/FileChallenge request type.
   distro.v2.MsgFileChallengeResponse:
     type: object
@@ -22333,6 +22650,16 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge, UNDER_REVIEW.
+      distribution_type:
+        type: string
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
       slash_fraction:
         type: string
         description: |-
@@ -22464,10 +22791,17 @@ definitions:
       challenge_id:
         type: string
         format: uint64
-        description: challenge_id is the challenge.
-      reason:
+        description: challenge_id is the challenge, OPEN.
+      distribution_type:
         type: string
-        description: reason is why, at most limits.max_reason_bytes. Optional.
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
     description: MsgReviewChallenge is the Msg/ReviewChallenge request type.
   distro.v2.MsgReviewChallengeResponse:
     type: object
@@ -22543,6 +22877,16 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge supported.
+      distribution_type:
+        type: string
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
     description: |-
       MsgSupportChallenge is the Msg/SupportChallenge request type. There is no
       comment field (D-126).
@@ -22753,6 +23097,16 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge, UNDER_REVIEW.
+      distribution_type:
+        type: string
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
       resolution_summary:
         type: string
         description: |-
@@ -22946,6 +23300,16 @@ definitions:
         type: string
         format: uint64
         description: challenge_id is the challenge, OPEN.
+      distribution_type:
+        type: string
+        description: |-
+          distribution_type is the challenged distribution's type: required, and
+          the challenge's own, else ErrChallengeDistributionMismatch.
+      date:
+        type: string
+        description: |-
+          date is the challenged distribution's date, YYYY-MM-DD: required, and
+          the challenge's own.
     description: |-
       MsgWithdrawChallengeSupport is the Msg/WithdrawChallengeSupport request
       type.

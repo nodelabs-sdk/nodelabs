@@ -280,10 +280,10 @@ func TestRulingRefusedOnUnchallengeableDate(t *testing.T) {
 	d := distributionOf(t, cf.Fixture, "network", "2026-11-02")
 	d.Status = types.StatusFinalized
 	setDistribution(t, cf.Fixture, d)
-	held := cf.Bank.ModuleBalance()
+	held := cf.Bank.BondBalance()
 	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "found"})
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
-	require.Equal(t, held, cf.Bank.ModuleBalance(), "no coin moved")
+	require.Equal(t, held, cf.Bank.BondBalance(), "no coin moved")
 	require.Equal(t, types.ChallengeUnderReview, challengeOf(t, cf.Fixture, id).Status)
 }
 

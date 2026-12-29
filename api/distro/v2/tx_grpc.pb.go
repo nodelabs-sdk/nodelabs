@@ -107,17 +107,18 @@ type MsgClient interface {
 	// several, each counted in the handler (D-142, P-15).
 	Vote(ctx context.Context, in *MsgVote, opts ...grpc.CallOption) (*MsgVoteResponse, error)
 	// FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
-	// summary of what is wrong and an optional evidence link, and nothing else
-	// (D-141). Anyone may file who posts challenges.bond, which the module
-	// account holds until the ruling (D-43, D-44); no challenge can be filed
+	// summary of what is wrong and optional evidence, and nothing else
+	// (D-141). Anyone may file who posts the bond the message states, which
+	// must be exactly challenges.bond; the bond account, distro_bonds, holds
+	// it until the ruling (D-43, D-44, D-226). No challenge can be filed
 	// while the bond is unset. There is no limit on challenges per
 	// distribution or per challenger (D-138, D-144). While it is OPEN or
 	// UNDER_REVIEW its date is not finalized. Every challenge message pays a
 	// normal fee.
 	FileChallenge(ctx context.Context, in *MsgFileChallenge, opts ...grpc.CallOption) (*MsgFileChallengeResponse, error)
-	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
-	// to limits.max_evidence_additions entries after filing (D-59). Signer is
-	// the challenger.
+	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, until
+	// it has limits.max_evidence_entries entries, counting any given at filing
+	// (D-59). Signer is the challenger.
 	AddChallengeEvidence(ctx context.Context, in *MsgAddChallengeEvidence, opts ...grpc.CallOption) (*MsgAddChallengeEvidenceResponse, error)
 	// SupportChallenge records the signer's support of an OPEN challenge, with
 	// no weights (D-29, D-223). Any account can support, once; filing
@@ -129,8 +130,7 @@ type MsgClient interface {
 	// don't change, and the account can support it again while it is OPEN.
 	WithdrawChallengeSupport(ctx context.Context, in *MsgWithdrawChallengeSupport, opts ...grpc.CallOption) (*MsgWithdrawChallengeSupportResponse, error)
 	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
-	// its evidence and support (D-59). Signer holds challenge.review for the
-	// distribution's type.
+	// its evidence and support (D-59). Signer holds challenge.review.
 	ReviewChallenge(ctx context.Context, in *MsgReviewChallenge, opts ...grpc.CallOption) (*MsgReviewChallengeResponse, error)
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.
@@ -484,17 +484,18 @@ type MsgServer interface {
 	// several, each counted in the handler (D-142, P-15).
 	Vote(context.Context, *MsgVote) (*MsgVoteResponse, error)
 	// FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
-	// summary of what is wrong and an optional evidence link, and nothing else
-	// (D-141). Anyone may file who posts challenges.bond, which the module
-	// account holds until the ruling (D-43, D-44); no challenge can be filed
+	// summary of what is wrong and optional evidence, and nothing else
+	// (D-141). Anyone may file who posts the bond the message states, which
+	// must be exactly challenges.bond; the bond account, distro_bonds, holds
+	// it until the ruling (D-43, D-44, D-226). No challenge can be filed
 	// while the bond is unset. There is no limit on challenges per
 	// distribution or per challenger (D-138, D-144). While it is OPEN or
 	// UNDER_REVIEW its date is not finalized. Every challenge message pays a
 	// normal fee.
 	FileChallenge(context.Context, *MsgFileChallenge) (*MsgFileChallengeResponse, error)
-	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
-	// to limits.max_evidence_additions entries after filing (D-59). Signer is
-	// the challenger.
+	// AddChallengeEvidence appends an evidence entry to an OPEN challenge, until
+	// it has limits.max_evidence_entries entries, counting any given at filing
+	// (D-59). Signer is the challenger.
 	AddChallengeEvidence(context.Context, *MsgAddChallengeEvidence) (*MsgAddChallengeEvidenceResponse, error)
 	// SupportChallenge records the signer's support of an OPEN challenge, with
 	// no weights (D-29, D-223). Any account can support, once; filing
@@ -506,8 +507,7 @@ type MsgServer interface {
 	// don't change, and the account can support it again while it is OPEN.
 	WithdrawChallengeSupport(context.Context, *MsgWithdrawChallengeSupport) (*MsgWithdrawChallengeSupportResponse, error)
 	// ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
-	// its evidence and support (D-59). Signer holds challenge.review for the
-	// distribution's type.
+	// its evidence and support (D-59). Signer holds challenge.review.
 	ReviewChallenge(context.Context, *MsgReviewChallenge) (*MsgReviewChallengeResponse, error)
 	// UpholdChallenge upholds a challenge UNDER_REVIEW and returns its bond
 	// (D-53, D-145). A review and a ruling can be sent in one transaction.

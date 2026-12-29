@@ -19,9 +19,10 @@ import (
 // by the configured value, which a later software upgrade may lower, so an
 // export always imports.
 const (
-	MaxEvidenceSummaryBytesCeiling = 4096
-	MaxURIBytesCeiling             = 2048
-	MaxEvidenceAdditionsCeiling    = 50
+	MaxChallengeSummaryBytesCeiling = 4096
+	MaxEvidenceSummaryBytesCeiling  = 4096
+	MaxURIBytesCeiling              = 2048
+	MaxEvidenceEntriesCeiling       = 50
 )
 
 // IsChallengeable reports whether a distribution in status s can be
@@ -139,7 +140,7 @@ func ValidateResolution(summary, uri string, maxSummary, maxURI uint32) error {
 // followed by a valid CID and optionally a path, of at most max bytes. It
 // returns a plain error the caller wraps.
 func ValidateEvidenceURI(uri string, max uint32) error {
-	return validateURI("evidence_uri", uri, max)
+	return validateURI("uri", uri, max)
 }
 
 // validateURI is ValidateEvidenceURI for the field named.
@@ -311,16 +312,17 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 // unique ids from 1 to challenge_seq; each on a distribution in the genesis,
 // in a round it has opened, filed no earlier than that round opened (by
 // time: heights are not compared, since a chain restarted from an export
-// starts again at a lower height); a canonical challenger; at least the
-// filing's evidence entry, at the filing's height and time, each entry
-// within the ceilings and the text rule, and at most
-// MaxEvidenceAdditionsCeiling added; a positive bond; review and ruling
+// starts again at a lower height); a canonical challenger; a summary within
+// MaxChallengeSummaryBytesCeiling and the text rule (D-141); evidence that
+// may be empty, of at most MaxEvidenceEntriesCeiling entries, each within
+// the ceilings and the text rule and added no earlier than the filing and
+// the entry before it; a positive bond; review and ruling
 // fields set exactly as its status says; an OPEN or UNDER_REVIEW one only on
 // a date that can still be challenged, and each date's open_challenge_count equal
 // to its OPEN and UNDER_REVIEW challenges; and the bonds of the OPEN and
 // UNDER_REVIEW challenges summing, denomination by denomination, to at most
 // 2^256 - 1, the most a coin amount holds, since InitGenesis adds them up to
-// check the module account holds them. Each support names a challenge,
+// check the bond account, distro_bonds, holds them. Each support names a challenge,
 // once per supporter, from a canonical address with some weight, recorded no
 // earlier than the challenge was filed and, once it was reviewed, no later.
 //
@@ -426,11 +428,14 @@ func validateChallenge(c Challenge, d Distribution) error {
 	if c.Round == 0 || c.Round > d.Round {
 		return fmt.Errorf("round %d: the distribution is in round %d", c.Round, d.Round)
 	}
-	if len(c.Evidence) == 0 {
-		return fmt.Errorf("no evidence entry: the summary given at filing is entry 0")
+	if err := ValidateText("summary", c.Summary, MaxChallengeSummaryBytesCeiling, true, ErrInvalidChallenge); err != nil {
+		return err
 	}
-	if len(c.Evidence)-1 > MaxEvidenceAdditionsCeiling {
-		return fmt.Errorf("%d evidence entries added, more than %d", len(c.Evidence)-1, MaxEvidenceAdditionsCeiling)
+	if c.FiledHeight < 1 || c.FiledTime.IsZero() {
+		return fmt.Errorf("filed_height and filed_time must be set")
+	}
+	if len(c.Evidence) > MaxEvidenceEntriesCeiling {
+		return fmt.Errorf("%d evidence entries, more than %d", len(c.Evidence), MaxEvidenceEntriesCeiling)
 	}
 	for i, e := range c.Evidence {
 		if err := ValidateText("summary", e.Summary, MaxEvidenceSummaryBytesCeiling, true, ErrInvalidEvidence); err != nil {
@@ -442,19 +447,15 @@ func validateChallenge(c Challenge, d Distribution) error {
 		if e.Height < 1 || e.Time.IsZero() {
 			return fmt.Errorf("evidence entry %d has no height or time", i)
 		}
+		if e.Time.Before(c.FiledTime) {
+			return fmt.Errorf("evidence entry %d was added before the challenge was filed", i)
+		}
 		if i > 0 && e.Time.Before(c.Evidence[i-1].Time) {
 			return fmt.Errorf("evidence entry %d was added before entry %d", i, i-1)
 		}
 	}
 	if err := c.Bond.Validate(); err != nil || !c.Bond.IsPositive() {
 		return fmt.Errorf("bond %q must be a positive coin", c.Bond)
-	}
-	if c.FiledHeight < 1 || c.FiledTime.IsZero() {
-		return fmt.Errorf("filed_height and filed_time must be set")
-	}
-	if c.Evidence[0].Height != c.FiledHeight || !c.Evidence[0].Time.Equal(c.FiledTime) {
-		return fmt.Errorf("evidence entry 0 is the filing's: its height and time must be filed_height %d and filed_time %s",
-			c.FiledHeight, c.FiledTime.UTC().Format(time.RFC3339Nano))
 	}
 	if err := c.ValidateTimes(); err != nil {
 		return err
@@ -481,8 +482,10 @@ func validateChallenge(c Challenge, d Distribution) error {
 		if c.ReviewedHeight < 1 || c.ReviewedTime == nil || c.ReviewedTime.Before(c.FiledTime) {
 			return fmt.Errorf("a %s challenge was reviewed, at a height of at least 1, no earlier than it was filed", c.Status.ShortName())
 		}
-		if last := c.Evidence[len(c.Evidence)-1].Time; TimeBefore(c.ReviewedTime, &last) {
-			return fmt.Errorf("evidence was added after the challenge was reviewed")
+		if n := len(c.Evidence); n > 0 {
+			if last := c.Evidence[n-1].Time; TimeBefore(c.ReviewedTime, &last) {
+				return fmt.Errorf("evidence was added after the challenge was reviewed")
+			}
 		}
 	}
 	if IsResolved(c.Status) {

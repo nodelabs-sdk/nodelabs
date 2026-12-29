@@ -847,7 +847,7 @@ type scheduleCheck struct {
 func (c scheduleCheck) attrs() []sdk.Attribute {
 	var attrs []sdk.Attribute
 	if c.forDay != nil {
-		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationForDay, c.forDay.String()))
+		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationForDate, c.forDay.String()))
 	}
 	if c.allocations != nil {
 		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationsTotal, c.allocations.String()))

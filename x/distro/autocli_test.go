@@ -30,24 +30,45 @@ func rpcOptions(cmds []*autocliv1.RpcCommandOptions, method string) *autocliv1.R
 	return nil
 }
 
-// uphold-challenge takes only the challenge id, with the resolution summary
-// and URI as optional flags; withdraw-challenge-support takes the challenge
-// id; the supporters query is challenge-supporters.
+// The autocli commands about a challenge (support, withdraw, review and
+// uphold) take the challenge id, then the challenged distribution's type and
+// date, which build into the message; uphold-challenge has the resolution
+// summary and URI as optional flags, and review-challenge no reason. Filing
+// and adding evidence are custom commands (client/cli). The supporters
+// query is challenge-supporters.
 func TestAutoCLIChallengeCommands(t *testing.T) {
 	opts := NewAppModule(nil, keeper.Keeper{}).AutoCLIOptions()
 	tx, q := opts.Tx.RpcCommandOptions, opts.Query.RpcCommandOptions
+	b := autocliQueryFlagBuilder()
 
+	for method, use := range map[string]string{
+		"SupportChallenge": "support-challenge", "WithdrawChallengeSupport": "withdraw-challenge-support",
+		"ReviewChallenge": "review-challenge", "UpholdChallenge": "uphold-challenge",
+	} {
+		o := rpcOptions(tx, method)
+		require.NotNil(t, o, method)
+		require.Equal(t, use+" [challenge-id] [distribution-type] [date]", o.Use)
+		mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName("distro.v2.Msg" + method))
+		require.NoError(t, err)
+		fs := (&cobra.Command{}).Flags()
+		ctx := context.Background()
+		binder, err := b.AddMessageFlags(&ctx, fs, mt, o)
+		require.NoError(t, err, method)
+		require.Nil(t, fs.Lookup("reason"), "%s takes no reason", method)
+		m, err := binder.BuildMessage([]string{"7", "network", "2026-11-14"})
+		require.NoError(t, err, method)
+		fields := m.Descriptor().Fields()
+		require.Equal(t, uint64(7), m.Get(fields.ByName("challenge_id")).Uint(), method)
+		require.Equal(t, "network", m.Get(fields.ByName("distribution_type")).String(), method)
+		require.Equal(t, "2026-11-14", m.Get(fields.ByName("date")).String(), method)
+	}
 	uphold := rpcOptions(tx, "UpholdChallenge")
-	require.NotNil(t, uphold)
-	require.Equal(t, "uphold-challenge [challenge-id]", uphold.Use)
-	require.Len(t, uphold.PositionalArgs, 1)
 	require.Contains(t, uphold.FlagOptions, "resolution_summary")
 	require.Contains(t, uphold.FlagOptions, "resolution_uri")
-
-	withdraw := rpcOptions(tx, "WithdrawChallengeSupport")
-	require.NotNil(t, withdraw)
-	require.Equal(t, "withdraw-challenge-support [challenge-id]", withdraw.Use)
-	require.Equal(t, "challenge_id", withdraw.PositionalArgs[0].ProtoField)
+	for _, method := range []string{"FileChallenge", "AddChallengeEvidence", "RejectChallenge", "CloseChallenge"} {
+		o := rpcOptions(tx, method)
+		require.True(t, o != nil && o.Skip, "%s uses its own command", method)
+	}
 
 	supporters := rpcOptions(q, "ChallengeSupporters")
 	require.NotNil(t, supporters)

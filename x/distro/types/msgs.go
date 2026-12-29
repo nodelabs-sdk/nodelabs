@@ -114,7 +114,7 @@ const (
 	// transaction, when a network makes them fee-exempt.
 	agentChangeMaxPerTx = 1
 
-	selfClaimGas   uint64 = 495_664
+	selfClaimGas   uint64 = 495_568
 	selfClaimBytes uint64 = 14_574
 	// selfClaimMaxPerTx is one MsgClaim per zero-fee transaction (D-203).
 	selfClaimMaxPerTx = 1
@@ -356,15 +356,19 @@ func validateOperatorList(operators []string) error {
 }
 
 // The challenge messages' ValidateBasic checks what needs no state and no
-// config: addresses, the date, the challenge id, a slash fraction's range,
-// that a least time left is not negative, and the text rule (CheckText) on
-// every summary and reason, required on a filing, an evidence addition and
-// a ruling. Each handler repeats them and checks the rest: lengths against
-// the configured limits, the evidence link, and the least time left against
-// extensions.challenge.
+// config: addresses, the date, the challenge id, that a message about a
+// challenge names a distribution type (ErrChallengeDistributionMismatch) and
+// a valid date (ErrInvalidDate), a slash fraction's range, that a least time
+// left is not negative, and the text rule (CheckText) on every summary and
+// reason, required on a filing and on evidence. Each handler repeats them and
+// checks the rest: lengths against the configured limits, the bond against
+// challenges.bond, the type and date against the challenge's own, and the
+// least time left against extensions.challenge.
 
-// ValidateBasic checks the challenger, the date and the summary, which is
-// required.
+// ValidateBasic checks the challenger, the date, the challenge's summary,
+// which is required, and the evidence, when given. The bond is compared
+// with challenges.bond by the handler alone, so that its error always gives
+// the current bond.
 func (m *MsgFileChallenge) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
@@ -372,67 +376,95 @@ func (m *MsgFileChallenge) ValidateBasic() error {
 	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
-	return CheckText("summary", m.Summary, true, ErrInvalidChallenge)
+	if err := CheckText("summary", m.Summary, true, ErrInvalidChallenge); err != nil {
+		return err
+	}
+	if m.Evidence == nil {
+		return nil
+	}
+	return m.Evidence.validate(MaxEvidenceSummaryBytesCeiling, MaxURIBytesCeiling)
 }
 
-// ValidateBasic checks the challenger, the challenge id and the summary,
-// which is required.
+// ValidateEvidence checks evidence as a message gives it: its summary,
+// required, against maxSummary bytes (limits.max_evidence_summary_bytes)
+// and the text rule, and its optional uri as an ipfs:// link of at most
+// maxURI bytes (limits.max_uri_bytes). It fails with ErrInvalidEvidence, or
+// ErrInvalidText for a character the text rule refuses, and with
+// ErrInvalidEvidence when there is no evidence. Filing and adding evidence
+// both check it, so the two have the same rules.
+func ValidateEvidence(e *EvidenceInput, maxSummary, maxURI uint32) error {
+	if e == nil {
+		return ErrInvalidEvidence.Wrap("evidence is required")
+	}
+	return e.validate(maxSummary, maxURI)
+}
+
+func (e *EvidenceInput) validate(maxSummary, maxURI uint32) error {
+	if err := ValidateText("evidence.summary", e.Summary, maxSummary, true, ErrInvalidEvidence); err != nil {
+		return err
+	}
+	if err := validateURI("evidence.uri", e.Uri, maxURI); err != nil {
+		return ErrInvalidEvidence.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the challenger, the challenge and its distribution,
+// and the evidence, which is required.
 func (m *MsgAddChallengeEvidence) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
 	}
-	if err := validateChallengeID(m.ChallengeId); err != nil {
+	if err := validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date); err != nil {
 		return err
 	}
-	return CheckText("summary", m.Summary, true, ErrInvalidEvidence)
+	return ValidateEvidence(m.Evidence, MaxEvidenceSummaryBytesCeiling, MaxURIBytesCeiling)
 }
 
-// ValidateBasic checks the supporter and the challenge id.
+// ValidateBasic checks the supporter and the challenge and its
+// distribution.
 func (m *MsgSupportChallenge) ValidateBasic() error {
 	if err := ValidateAddress("supporter", m.Supporter); err != nil {
 		return err
 	}
-	return validateChallengeID(m.ChallengeId)
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
 }
 
-// ValidateBasic checks the supporter and the challenge id.
+// ValidateBasic checks the supporter and the challenge and its
+// distribution.
 func (m *MsgWithdrawChallengeSupport) ValidateBasic() error {
 	if err := ValidateAddress("supporter", m.Supporter); err != nil {
 		return err
 	}
-	return validateChallengeID(m.ChallengeId)
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
 }
 
-// ValidateBasic checks the signer, the challenge id and the optional
-// reason.
+// ValidateBasic checks the signer and the challenge and its distribution.
 func (m *MsgReviewChallenge) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	if err := validateChallengeID(m.ChallengeId); err != nil {
-		return err
-	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
 }
 
-// ValidateBasic checks the signer, the challenge id and the optional
-// resolution summary and URI (D-126).
+// ValidateBasic checks the signer, the challenge and its distribution, and
+// the optional resolution summary and URI (D-126).
 func (m *MsgUpholdChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, math.LegacyDec{}, nil)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, math.LegacyDec{}, nil)
 }
 
-// ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the optional
-// resolution summary and URI (D-126).
+// ValidateBasic checks the signer, the challenge and its distribution, the
+// slash fraction, that min_remaining, when given, is not negative, and the
+// optional resolution summary and URI (D-126).
 func (m *MsgRejectChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
 }
 
-// ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the optional
-// resolution summary and URI (D-126).
+// ValidateBasic checks the signer, the challenge and its distribution, the
+// slash fraction, that min_remaining, when given, is not negative, and the
+// optional resolution summary and URI (D-126).
 func (m *MsgCloseChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
 }
 
 // ValidateBasic checks the signer, the date, that min_remaining is above 0
@@ -457,16 +489,32 @@ func validateChallengeID(id uint64) error {
 	return nil
 }
 
-// validateRuling checks a ruling's signer, challenge id, resolution, slash
-// fraction and least time left. A negative min_remaining is refused here, so
-// the CLI refuses it before sending; the handler checks the rest of its
-// range against extensions.challenge, and the resolution's lengths against
-// limits. The URI's form is checked here with the ceiling on its length.
-func validateRuling(signer string, id uint64, summary, uri string, fraction math.LegacyDec, minRemaining *time.Duration) error {
+// validateChallengeTarget checks a message's challenge id and the
+// challenged distribution it names: a type, required
+// (ErrChallengeDistributionMismatch), and a valid date (ErrInvalidDate).
+// The handler compares both with the challenge's own
+// (keeper.requireChallengeDistribution).
+func validateChallengeTarget(id uint64, distributionType, date string) error {
+	if err := validateChallengeID(id); err != nil {
+		return err
+	}
+	if distributionType == "" {
+		return ErrChallengeDistributionMismatch.Wrapf("challenge %d: distribution_type is required, the challenged distribution's", id)
+	}
+	_, err := DayFromDate(date)
+	return err
+}
+
+// validateRuling checks a ruling's signer, challenge and its distribution
+// (validateChallengeTarget), resolution, slash fraction and least time
+// left. A negative min_remaining is refused here, so the CLI refuses it
+// before sending; the handler checks the rest of its range against
+// extensions.challenge, and the resolution's lengths against limits. The URI's form is checked here with the ceiling on its length.
+func validateRuling(signer string, id uint64, distributionType, date, summary, uri string, fraction math.LegacyDec, minRemaining *time.Duration) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
-	if err := validateChallengeID(id); err != nil {
+	if err := validateChallengeTarget(id, distributionType, date); err != nil {
 		return err
 	}
 	if err := ValidateResolution(summary, uri, MaxReasonBytesCeiling, MaxURIBytesCeiling); err != nil {

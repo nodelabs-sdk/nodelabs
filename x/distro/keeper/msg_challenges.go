@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	errorsmod "cosmossdk.io/errors"
 	sdkmath "cosmossdk.io/math"
 
 	"cosmossdk.io/collections"
@@ -24,27 +23,38 @@ import (
 // status. None is fee-exempt.
 
 // FileChallenge opens a challenge on a VOTING, APPROVED or STALE date
-// (D-45, D-47, D-141) with a summary and an optional evidence link, taking
-// challenges.bond from the challenger into the module account (D-138). It
-// checks, in order (Technical reference 7.3): the fields (ValidateBasic;
-// the summary and link against the limits, ErrInvalidChallenge, and the
-// text rule, ErrInvalidText); the challenger an address the chain can pay,
-// since the bond may have to be returned to it (ErrInvalidAddress); the
-// date VOTING, APPROVED or STALE (ErrNotChallengeable); challenges.bond
-// set (ErrChallengeBondNotSet), so filing never takes nothing; and the
-// challenger able to pay it (ErrInsufficientBond). There is no limit on
-// challenges per date or per account, and none on filing again (D-144,
-// Q-50). In the same step it records the challenger's support, whatever
-// their weight (D-224), and emits challenge_supported after
-// challenge_filed.
+// (D-45, D-47, D-141) with a summary and optional evidence, taking the bond
+// the message states, which must be exactly challenges.bond, from the
+// challenger into the bond account, distro_bonds (D-43, D-138, D-226). It
+// checks, in order (Message reference, MsgFileChallenge): the fields
+// (ValidateBasic; the summary against limits.max_challenge_summary_bytes,
+// ErrInvalidChallenge, and the evidence against the evidence limits,
+// ErrInvalidEvidence, with the text rule, ErrInvalidText); the challenger
+// an address the chain can pay, since the bond may have to be returned to
+// it (ErrInvalidAddress); the date VOTING, APPROVED or STALE
+// (ErrNotChallengeable); challenges.bond set (ErrChallengeBondNotSet), so
+// filing never takes nothing; the message's bond exactly challenges.bond
+// (ErrChallengeBondMismatch, whose text gives the current bond), so a
+// challenger never pays an amount they did not sign for; and the challenger
+// able to pay it (ErrInsufficientBond). No coin moves before every check
+// has passed. There is no limit on challenges per date or per account, and
+// none on filing again (D-144, Q-50). In the same step it records the
+// challenger's support, whatever their weight (D-224). It emits
+// challenge_filed, then challenge_supported for the challenger's support,
+// then, when evidence is given, challenge_evidence_added with index 0.
 func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallenge) (resp *types.MsgFileChallengeResponse, rerr error) {
 	defer trackMsg(ctx, "FileChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := k.checkEvidence(msg.Summary, msg.EvidenceUri, types.ErrInvalidChallenge); err != nil {
+	if err := types.ValidateText("summary", msg.Summary, k.config.Limits.MaxChallengeSummaryBytes, true, types.ErrInvalidChallenge); err != nil {
 		return nil, err
+	}
+	if msg.Evidence != nil {
+		if err := k.checkEvidence(msg.Evidence); err != nil {
+			return nil, err
+		}
 	}
 	challenger := sdk.MustAccAddressFromBech32(msg.Challenger)
 	if k.bonds.Bank.BlockedAddr(challenger) {
@@ -67,7 +77,11 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 		return nil, types.ErrChallengeBondNotSet.Wrap("challenges.bond is unset: no challenge can be filed until governance sets it")
 	}
 	bond := p.Challenges.Bond
-	if err := k.bonds.Bank.SendCoinsFromAccountToModule(ctx, challenger, types.ModuleName, sdk.NewCoins(bond)); err != nil {
+	if !sameCoin(msg.Bond, bond) {
+		return nil, types.ErrChallengeBondMismatch.Wrapf("the message's bond is %s, but the network's challenge bond, challenges.bond, is %s: "+
+			"send it again with that bond if you agree to post it", coinText(msg.Bond), bond)
+	}
+	if err := k.bonds.Bank.SendCoinsFromAccountToModule(ctx, challenger, types.BondAccountName, sdk.NewCoins(bond)); err != nil {
 		if errors.Is(err, sdkerrors.ErrInsufficientFunds) {
 			return nil, types.ErrInsufficientBond.Wrapf("%s cannot pay the bond of %s: %s", msg.Challenger, bond, err)
 		}
@@ -81,11 +95,13 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	now := sdkCtx.BlockTime().UTC()
 	c := types.Challenge{
 		Id: last + 1, DistributionType: msg.DistributionType, Day: day, Round: d.Round,
-		Challenger: msg.Challenger,
-		Evidence: []types.ChallengeEvidence{{
-			Summary: msg.Summary, Uri: msg.EvidenceUri, Height: sdkCtx.BlockHeight(), Time: now,
-		}},
-		Bond: bond, Status: types.ChallengeOpen, FiledHeight: sdkCtx.BlockHeight(), FiledTime: now,
+		Challenger: msg.Challenger, Bond: bond, Summary: msg.Summary,
+		Status: types.ChallengeOpen, FiledHeight: sdkCtx.BlockHeight(), FiledTime: now,
+	}
+	if msg.Evidence != nil {
+		c.Evidence = []types.ChallengeEvidence{{
+			Summary: msg.Evidence.Summary, Uri: msg.Evidence.Uri, Height: sdkCtx.BlockHeight(), Time: now,
+		}}
 	}
 	if err := k.setChallenge(ctx, c); err != nil {
 		return nil, err
@@ -101,40 +117,85 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeFiled, append(challengeAttrs(c),
 		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
-		sdk.NewAttribute(types.AttributeKeySummary, msg.Summary),
-		sdk.NewAttribute(types.AttributeKeyEvidenceURI, msg.EvidenceUri),
 		sdk.NewAttribute(types.AttributeKeyBond, bond.String()))...))
 	emitSupportEvent(sdkCtx, types.EventTypeChallengeSupported, c, c.Challenger)
+	if msg.Evidence != nil {
+		emitEvidenceAdded(sdkCtx, c, 0)
+	}
 	countType(ctx, MetricChallengeFiled, c.DistributionType, 1)
 	return &types.MsgFileChallengeResponse{ChallengeId: c.Id}, nil
 }
 
-// checkEvidence checks a summary against limits.max_evidence_summary_bytes
-// and the text rule (types.ValidateText), and an optional evidence link
-// against limits.max_uri_bytes.
-func (k Keeper) checkEvidence(summary, uri string, registered *errorsmod.Error) error {
-	if err := types.ValidateText("summary", summary, k.config.Limits.MaxEvidenceSummaryBytes, true, registered); err != nil {
+// sameCoin reports whether a message's coin is exactly want: the same
+// denomination and amount. A missing coin, or one with no amount, is not.
+func sameCoin(got, want sdk.Coin) bool {
+	return got.Denom == want.Denom && !got.Amount.IsNil() && got.Amount.Equal(want.Amount)
+}
+
+// coinText is a message's coin as text, "none" when it is missing.
+func coinText(c sdk.Coin) string {
+	if c.Denom == "" && (c.Amount.IsNil() || c.Amount.IsZero()) {
+		return "none"
+	}
+	if c.Amount.IsNil() {
+		return "no amount of " + c.Denom
+	}
+	return c.Amount.String() + c.Denom
+}
+
+// checkEvidence checks evidence against limits.max_evidence_summary_bytes,
+// limits.max_uri_bytes and the text rule (types.ValidateEvidence): the same
+// rules at filing and when evidence is added.
+func (k Keeper) checkEvidence(e *types.EvidenceInput) error {
+	return types.ValidateEvidence(e, k.config.Limits.MaxEvidenceSummaryBytes, k.config.Limits.MaxUriBytes)
+}
+
+// emitEvidenceAdded emits challenge_evidence_added for the entry at index
+// in c's evidence: filing with evidence emits it for index 0, and each
+// addition for its own index. The entry's summary and link are stored with
+// the challenge, not in the event.
+func emitEvidenceAdded(sdkCtx sdk.Context, c types.Challenge, index uint32) {
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeEvidenceAdded, append(challengeAttrs(c),
+		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
+		sdk.NewAttribute(types.AttributeKeyEvidenceIndex, strconv.FormatUint(uint64(index), 10)))...))
+}
+
+// requireChallengeDistribution fails with ErrChallengeDistributionMismatch
+// unless a message's distribution type and date are the challenged
+// distribution's, giving the challenge's own. Every message about a
+// challenge checks it right after reading the challenge, before any other
+// check of the challenge and before anything changes. The date was checked
+// by ValidateBasic.
+func requireChallengeDistribution(c types.Challenge, distributionType, date string) error {
+	day, err := types.DayFromDate(date)
+	if err != nil {
 		return err
 	}
-	if err := types.ValidateEvidenceURI(uri, k.config.Limits.MaxUriBytes); err != nil {
-		return registered.Wrap(err.Error())
+	if distributionType != c.DistributionType || day != c.Day {
+		return types.ErrChallengeDistributionMismatch.Wrapf("challenge %d is on %s %s, not %s %s",
+			c.Id, c.DistributionType, types.DateFromDay(c.Day), distributionType, date)
 	}
 	return nil
 }
 
 // AddChallengeEvidence adds an evidence entry to an OPEN challenge: only its
-// challenger, and at most limits.max_evidence_additions times.
+// challenger, and only while it has fewer than limits.max_evidence_entries
+// entries, counting any given at filing. The new entry's evidence_index is
+// its position in the challenge's evidence, from 0.
 func (ms msgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddChallengeEvidence) (resp *types.MsgAddChallengeEvidenceResponse, rerr error) {
 	defer trackMsg(ctx, "AddChallengeEvidence", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := k.checkEvidence(msg.Summary, msg.EvidenceUri, types.ErrInvalidEvidence); err != nil {
+	if err := k.checkEvidence(msg.Evidence); err != nil {
 		return nil, err
 	}
 	c, err := k.getChallenge(ctx, msg.ChallengeId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireChallengeDistribution(c, msg.DistributionType, msg.Date); err != nil {
 		return nil, err
 	}
 	if c.Challenger != msg.Challenger {
@@ -143,24 +204,20 @@ func (ms msgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddC
 	if err := requireOpen(c); err != nil {
 		return nil, err
 	}
-	if added := uint32(len(c.Evidence) - 1); added >= k.config.Limits.MaxEvidenceAdditions {
-		return nil, types.ErrTooManyEvidenceAdditions.Wrapf("challenge %d has %d added entries, the most limits.max_evidence_additions allows",
-			c.Id, added)
+	if n := uint64(len(c.Evidence)); n >= uint64(k.config.Limits.MaxEvidenceEntries) {
+		return nil, types.ErrTooManyEvidenceEntries.Wrapf("challenge %d has %d evidence entries, the most limits.max_evidence_entries allows",
+			c.Id, n)
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	c.Evidence = append(c.Evidence, types.ChallengeEvidence{
-		Summary: msg.Summary, Uri: msg.EvidenceUri, Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
+		Summary: msg.Evidence.Summary, Uri: msg.Evidence.Uri, Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
 	})
 	if err := k.Challenges.Set(ctx, c.Id, c); err != nil {
 		return nil, err
 	}
-	entry := uint32(len(c.Evidence) - 1)
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeEvidenceAdded, append(challengeAttrs(c),
-		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
-		sdk.NewAttribute(types.AttributeKeyEntry, strconv.FormatUint(uint64(entry), 10)),
-		sdk.NewAttribute(types.AttributeKeySummary, msg.Summary),
-		sdk.NewAttribute(types.AttributeKeyEvidenceURI, msg.EvidenceUri))...))
-	return &types.MsgAddChallengeEvidenceResponse{Entry: entry}, nil
+	index := uint32(len(c.Evidence) - 1)
+	emitEvidenceAdded(sdkCtx, c, index)
+	return &types.MsgAddChallengeEvidenceResponse{EvidenceIndex: index}, nil
 }
 
 // requireOpen fails unless the challenge is OPEN: ErrChallengeNotOpen while
@@ -204,6 +261,9 @@ func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportC
 	if err != nil {
 		return nil, err
 	}
+	if err := requireChallengeDistribution(c, msg.DistributionType, msg.Date); err != nil {
+		return nil, err
+	}
 	if err := requireOpen(c); err != nil {
 		return nil, err
 	}
@@ -227,8 +287,8 @@ func (ms msgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportC
 
 // WithdrawChallengeSupport deletes an account's support of an OPEN
 // challenge, its challenger's included (D-225): ErrChallengeNotFound, then
-// ErrChallengeNotOpen under review or ErrChallengeResolved once ruled on,
-// then ErrNotSupporter. The challenge and its bond don't change, and the
+// ErrChallengeDistributionMismatch, then ErrChallengeNotOpen under review or
+// ErrChallengeResolved once ruled on, then ErrNotSupporter. The challenge and its bond don't change, and the
 // account can support it again while it is OPEN.
 func (ms msgServer) WithdrawChallengeSupport(ctx context.Context, msg *types.MsgWithdrawChallengeSupport) (resp *types.MsgWithdrawChallengeSupportResponse, rerr error) {
 	defer trackMsg(ctx, "WithdrawChallengeSupport", &resp, &rerr)()
@@ -238,6 +298,9 @@ func (ms msgServer) WithdrawChallengeSupport(ctx context.Context, msg *types.Msg
 	k := ms.k
 	c, err := k.getChallenge(ctx, msg.ChallengeId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireChallengeDistribution(c, msg.DistributionType, msg.Date); err != nil {
 		return nil, err
 	}
 	if err := requireOpen(c); err != nil {
@@ -265,18 +328,20 @@ func emitSupportEvent(sdkCtx sdk.Context, typ string, c types.Challenge, support
 }
 
 // ReviewChallenge moves an OPEN challenge to UNDER_REVIEW. Signer must hold
-// challenge.review. The reason is optional. Evidence and support close with the review.
+// challenge.review. It takes no reason: every challenge is reviewed before
+// it is ruled on, and the ruling has its own explanation. Evidence and
+// support close with the review.
 func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewChallenge) (resp *types.MsgReviewChallengeResponse, rerr error) {
 	defer trackMsg(ctx, "ReviewChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
-		return nil, err
-	}
 	c, err := k.getChallenge(ctx, msg.ChallengeId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireChallengeDistribution(c, msg.DistributionType, msg.Date); err != nil {
 		return nil, err
 	}
 	if err := k.RequireAction(ctx, msg.Signer, types.ActionChallengeReview); err != nil {
@@ -292,8 +357,7 @@ func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewCha
 		return nil, err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeUnderReview, append(challengeAttrs(c),
-		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
-		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason))...))
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer))...))
 	return &types.MsgReviewChallengeResponse{}, nil
 }
 
@@ -308,7 +372,8 @@ func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdCha
 		return nil, err
 	}
 	err := ms.k.rule(ctx, ruling{
-		signer: msg.Signer, id: msg.ChallengeId, summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
+		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
+		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
 		action: types.ActionChallengeUphold,
 		status: types.ChallengeUpheld, outcome: types.OutcomeUpheld,
 	})
@@ -329,7 +394,8 @@ func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectCha
 		return nil, err
 	}
 	err := ms.k.rule(ctx, ruling{
-		signer: msg.Signer, id: msg.ChallengeId, summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
+		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
+		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
 		action: types.ActionChallengeReject,
 		status: types.ChallengeRejected, outcome: types.OutcomeRejected, cause: types.CauseRejection,
 		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
@@ -349,7 +415,8 @@ func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChall
 		return nil, err
 	}
 	err := ms.k.rule(ctx, ruling{
-		signer: msg.Signer, id: msg.ChallengeId, summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
+		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
+		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
 		action: types.ActionChallengeClose,
 		status: types.ChallengeClosed, outcome: types.OutcomeClosed, cause: types.CauseClose,
 		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
@@ -364,6 +431,7 @@ func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChall
 // applies no least time.
 type ruling struct {
 	signer, summary, uri, action, outcome, cause string
+	distributionType, date                       string
 	id                                           uint64
 	status                                       types.ChallengeStatus
 	fraction                                     sdkmath.LegacyDec
@@ -375,8 +443,10 @@ type ruling struct {
 // (ErrInvalidResolution, or ErrInvalidText for a character the text rule
 // refuses; D-126); the slash fraction
 // (ErrInvalidSlashFraction); min_remaining against extensions.challenge
-// (ErrInvalidDuration); the challenge (ErrChallengeNotFound);
-// the signer's grant (ErrUnauthorized); that the
+// (ErrInvalidDuration); the challenge (ErrChallengeNotFound); the
+// distribution type and date the message names, the challenge's own
+// (ErrChallengeDistributionMismatch); the signer's grant (ErrUnauthorized);
+// that the
 // challenge is under review (ErrChallengeNotUnderReview,
 // ErrChallengeResolved); that its date counts it open and is VOTING,
 // APPROVED or STALE (ErrRecordMismatch); for a ruling that applies a least
@@ -412,6 +482,9 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 	}
 	c, err := k.getChallenge(ctx, r.id)
 	if err != nil {
+		return err
+	}
+	if err := requireChallengeDistribution(c, r.distributionType, r.date); err != nil {
 		return err
 	}
 	if err := k.RequireAction(ctx, r.signer, r.action); err != nil {

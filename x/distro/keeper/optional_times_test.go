@@ -318,7 +318,7 @@ func TestApprovedWithoutChallengeEndRefusesExtensionAndRuling(t *testing.T) {
 	require.Equal(t, before, lc.dist(t, date))
 
 	// The rejection and the close, each as a transaction.
-	module := keepertest.ModuleAddress(types.ModuleName).String()
+	module := keepertest.ModuleAddress(types.BondAccountName).String()
 	for name, rule := range map[string]func(ctx sdk.Context) error{
 		"reject": func(ctx sdk.Context) error { return lcReject(lc, ctx, id) },
 		"close": func(ctx sdk.Context) error {

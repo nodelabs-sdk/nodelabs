@@ -655,7 +655,7 @@ func TestStartupLimitCoverage(t *testing.T) {
 	require.NoError(t, err)
 	require.Greater(t, len(gs.Distributions), 10)
 	var asked []string
-	_, err = lc.ImportFresh(t, gs, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+	_, err = lc.ImportFresh(t, gs, lc.Bank.BondBalance(), func(f *keepertest.Fixture) {
 		f.Rules.Before = func(id string, d uint32) error {
 			asked = append(asked, id+"/"+types.DateFromDay(d))
 			return nil
@@ -925,7 +925,7 @@ func TestLimitRulesRefusedAtGenesis(t *testing.T) {
 			gs, err := lc.Keeper.ExportGenesis(lc.Ctx)
 			require.NoError(t, err)
 			c.set(lc)
-			f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+			f, err := lc.ImportFresh(t, gs, lc.Bank.BondBalance())
 			require.ErrorIs(t, err, c.genesisErr)
 			require.ErrorContains(t, err, c.want)
 			require.Empty(t, ruleLogs(t, f), "refused, not logged")

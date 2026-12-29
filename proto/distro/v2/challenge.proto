@@ -31,12 +31,13 @@ enum ChallengeStatus {
   CHALLENGE_STATUS_CLOSED = 5;
 }
 
-// ChallengeEvidence is one entry of a challenge's case: entry 0 is the
-// summary and link given at filing, and each later entry was added by the
-// challenger while the challenge was open (D-58, D-59, D-141).
+// ChallengeEvidence is one evidence entry of a challenge, as stored: the
+// EvidenceInput the challenger sent, at filing or later while the challenge
+// was open, with the block that added it (D-58, D-59, D-141).
 message ChallengeEvidence {
-  // summary is what is wrong and why, in the challenger's own words: plain
-  // text of at most limits.max_evidence_summary_bytes when it was added.
+  // summary is what this evidence shows, in the challenger's own words:
+  // plain text of at most limits.max_evidence_summary_bytes when it was
+  // added.
   string summary = 1;
   // uri is supporting evidence, an ipfs:// link to a valid CID, or empty.
   string uri = 2;
@@ -47,8 +48,8 @@ message ChallengeEvidence {
 }
 
 // Challenge is a bonded challenge of one distribution (D-42, D-43). Key
-// id. It names no subject and no roots: what is wrong is in its
-// evidence (D-141). Who supports it is kept in ChallengeSupporters, and
+// id. It names no subject and no roots: what is wrong is in its summary,
+// and its evidence is separate and optional (D-141). Who supports it is kept in ChallengeSupporters, and
 // weights are worked out by the queries, never stored (D-29, D-223).
 message Challenge {
   // id is the challenge's id, from 1. Other records and messages call it
@@ -63,8 +64,12 @@ message Challenge {
   // challenger is the account that filed it and posted the bond (D-44).
   string challenger = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // bond is the bond posted, challenges.bond when it was filed, held by the
-  // module account until the ruling.
+  // bond account, distro_bonds, until the ruling (D-226).
   cosmos.base.v1beta1.Coin bond = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary is what is wrong with the distribution, in the challenger's own
+  // words (D-141): plain text of at most limits.max_challenge_summary_bytes
+  // when it was filed. Apps can show it to identify the challenge.
+  string summary = 20;
   // status is the challenge's status.
   ChallengeStatus status = 8;
   // filed_height is the block that filed it.
@@ -96,9 +101,11 @@ message Challenge {
   // unset (null) until the challenge is resolved, then 0 if none was, as
   // for an upheld challenge. The rest of the bond was returned.
   cosmos.base.v1beta1.Coin slashed_amount = 19;
-  // evidence is the summary given at filing, then each entry added. It is
-  // declared last, so a challenge's status and outcome come before its
-  // longest part; it keeps its field number.
+  // evidence is the evidence given at filing, if any, then each entry
+  // added, at most limits.max_evidence_entries in all; empty if there is
+  // none. Entry 0 is the first, whether it was given at filing or added
+  // later. It is declared last, so a challenge's status and outcome come
+  // before its longest part; it keeps its field number.
   repeated ChallengeEvidence evidence = 6 [(gogoproto.nullable) = false];
 }
 

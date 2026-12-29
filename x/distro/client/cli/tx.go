@@ -1,8 +1,9 @@
 // Package cli holds the distro commands autocli cannot express: the access
 // commands, whose repeated grant entries do not map to positional args, and
 // the vote and the claim, whose summary, items and proofs are read from a
-// JSON file, the reject and close rulings, whose slash fraction is a
-// decimal, and the claimed-rewards query, which lists the claimed indexes
+// JSON file, the filing of a challenge and the addition of evidence, whose
+// bond is a coin and evidence a nested message, the reject and close
+// rulings, whose slash fraction is a decimal, and the claimed-rewards query, which lists the claimed indexes
 // its answer's bits hold.
 package cli
 
@@ -31,7 +32,8 @@ func GetTxCmd() *cobra.Command {
 		SuggestionsMinimumDistance: 2,
 		RunE:                       client.ValidateCmd,
 	}
-	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdClearAccess(), CmdRenounceAccess(), CmdVote(), CmdClaim(), CmdRejectChallenge(), CmdCloseChallenge())
+	cmd.AddCommand(CmdGrantAccess(), CmdRevokeAccess(), CmdClearAccess(), CmdRenounceAccess(), CmdVote(), CmdClaim(),
+		CmdFileChallenge(), CmdAddChallengeEvidence(), CmdRejectChallenge(), CmdCloseChallenge())
 	return cmd
 }
 

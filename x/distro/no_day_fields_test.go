@@ -58,8 +58,6 @@ func TestNoFieldNamedDay(t *testing.T) {
 		// resume messages are reshaped, which renames all three.
 		"effective_day":          true,
 		"previous_effective_day": true,
-		// An amount, the Technical reference's AllocationForDay, not a date.
-		"allocation_for_day": true,
 	}
 	f, err := parser.ParseFile(token.NewFileSet(), "types/events.go", nil, 0)
 	require.NoError(t, err)

@@ -6,6 +6,12 @@ import (
 	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 )
 
+// challengeArgs are the positional arguments of a command about a
+// challenge: its id, then the challenged distribution's type and date, which
+// the command never fills in from the challenge, since that would defeat the
+// check.
+var challengeArgs = []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}, {ProtoField: "distribution_type"}, {ProtoField: "date"}}
+
 // AutoCLIOptions describes the CLI.
 func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 	return &autocliv1.ModuleOptions{
@@ -117,34 +123,26 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
 				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [agent]", Short: "Revoke one of your voting agents (counts against your daily limit of voting-agent changes)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
-				{RpcMethod: "Vote", Skip: true},  // custom command: the vote is read from a JSON file
-				{RpcMethod: "Claim", Skip: true}, // custom command: the items and proofs are read from a JSON file
-				{RpcMethod: "FileChallenge", Use: "file-challenge [distribution-type] [date] [summary]",
-					Short:          "Challenge a VOTING, APPROVED or STALE distribution, paying challenges.bond into the module account until the challenge is ruled on",
-					Example:        `nodelabsd tx distro file-challenge network 2026-11-14 "Rewards for node X are double counted" --evidence-uri ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi --from alice`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}, {ProtoField: "summary"}},
-					FlagOptions:    map[string]*autocliv1.FlagOptions{"evidence_uri": {Usage: "optional ipfs:// link to the evidence"}}},
-				{RpcMethod: "AddChallengeEvidence", Use: "add-challenge-evidence [challenge-id] [summary]",
-					Short:          "Add evidence to your OPEN challenge (at most limits.max_evidence_additions times)",
-					Example:        `nodelabsd tx distro add-challenge-evidence 1 "Node X appears twice in the rewards tree" --evidence-uri ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG --from alice`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}, {ProtoField: "summary"}},
-					FlagOptions:    map[string]*autocliv1.FlagOptions{"evidence_uri": {Usage: "optional ipfs:// link to the evidence"}}},
-				{RpcMethod: "SupportChallenge", Use: "support-challenge [challenge-id]",
-					Short:          "Support an OPEN challenge",
-					Example:        "nodelabsd tx distro support-challenge 1 --from bob",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}}},
-				{RpcMethod: "WithdrawChallengeSupport", Use: "withdraw-challenge-support [challenge-id]",
+				{RpcMethod: "Vote", Skip: true},                 // custom command: the vote is read from a JSON file
+				{RpcMethod: "Claim", Skip: true},                // custom command: the items and proofs are read from a JSON file
+				{RpcMethod: "FileChallenge", Skip: true},        // custom command: the bond is a coin and the evidence a nested message
+				{RpcMethod: "AddChallengeEvidence", Skip: true}, // custom command: the evidence is a nested message
+				{RpcMethod: "SupportChallenge", Use: "support-challenge [challenge-id] [distribution-type] [date]",
+					Short:          "Support an OPEN challenge; the type and date must be the challenged distribution's",
+					Example:        "nodelabsd tx distro support-challenge 1 network 2026-11-14 --from bob",
+					PositionalArgs: challengeArgs},
+				{RpcMethod: "WithdrawChallengeSupport", Use: "withdraw-challenge-support [challenge-id] [distribution-type] [date]",
 					Short:          "Withdraw your support of an OPEN challenge, a challenger's own included; the challenge and its bond don't change",
-					Example:        "nodelabsd tx distro withdraw-challenge-support 1 --from bob",
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}}},
-				{RpcMethod: "ReviewChallenge", Use: "review-challenge [challenge-id]",
+					Example:        "nodelabsd tx distro withdraw-challenge-support 1 network 2026-11-14 --from bob",
+					PositionalArgs: challengeArgs},
+				{RpcMethod: "ReviewChallenge", Use: "review-challenge [challenge-id] [distribution-type] [date]",
 					Short:          "Put an OPEN challenge under review (needs challenge.review)",
-					Example:        `nodelabsd tx distro review-challenge 1 --reason "Checking the rewards tree" --from reviewer`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}}},
-				{RpcMethod: "UpholdChallenge", Use: "uphold-challenge [challenge-id]",
+					Example:        `nodelabsd tx distro review-challenge 1 network 2026-11-14 --from reviewer`,
+					PositionalArgs: challengeArgs},
+				{RpcMethod: "UpholdChallenge", Use: "uphold-challenge [challenge-id] [distribution-type] [date]",
 					Short:          "Uphold a challenge under review, returning its bond (needs challenge.uphold)",
-					Example:        `nodelabsd tx distro uphold-challenge 1 --resolution-summary "Node X was counted twice" --from reviewer`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "challenge_id"}},
+					Example:        `nodelabsd tx distro uphold-challenge 1 network 2026-11-14 --resolution-summary "Node X was counted twice" --from reviewer`,
+					PositionalArgs: challengeArgs,
 					FlagOptions: map[string]*autocliv1.FlagOptions{
 						"resolution_summary": {Usage: "a short explanation of the ruling (optional)"},
 						"resolution_uri":     {Usage: "a longer explanation of the ruling: ipfs:// and a CID (optional)"},

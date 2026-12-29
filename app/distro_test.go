@@ -399,16 +399,21 @@ func TestBasicManagerDefaultGenesisValidates(t *testing.T) {
 	require.Equal(t, app.DefaultGenesis()[distrotypes.ModuleName], gen[distrotypes.ModuleName])
 }
 
-// The distro module account mints and burns and cannot receive funds
-// through the bank module.
+// The distro module account mints, the bond account, distro_bonds, burns,
+// and neither can receive funds through the bank module.
 func TestDistroModuleAccount(t *testing.T) {
 	app := newTestApp(t)
 	ctx := blockCtx(app, 1, time.Now())
 	acc := app.AccountKeeper.GetModuleAccount(ctx, distrotypes.ModuleName)
 	require.NotNil(t, acc)
 	require.True(t, acc.HasPermission(authtypes.Minter))
-	require.True(t, acc.HasPermission(authtypes.Burner))
+	require.False(t, acc.HasPermission(authtypes.Burner))
 	require.True(t, app.BankKeeper.BlockedAddr(authtypes.NewModuleAddress(distrotypes.ModuleName)))
+	bonds := app.AccountKeeper.GetModuleAccount(ctx, distrotypes.BondAccountName)
+	require.NotNil(t, bonds)
+	require.True(t, bonds.HasPermission(authtypes.Burner))
+	require.False(t, bonds.HasPermission(authtypes.Minter))
+	require.True(t, app.BankKeeper.BlockedAddr(authtypes.NewModuleAddress(distrotypes.BondAccountName)))
 }
 
 // An upgrade that adds distro to a running chain initialises it from the

@@ -20,7 +20,7 @@ import (
 // account holds lc's module balance, as roundTrip does.
 func importGenesis(t *testing.T, lc *liveChain, gs *types.GenesisState) *keepertest.Fixture {
 	t.Helper()
-	f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+	f, err := lc.ImportFresh(t, gs, lc.Bank.BondBalance())
 	require.NoError(t, err)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
 	return f
@@ -140,7 +140,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 			}},
 		{name: "10 bonds above the module balance", genesis: false, want: "bonds",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.ModuleName,
+				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.BondAccountName,
 					sdk.MustAccAddressFromBech32(sample.AccAddress()), sdk.NewCoins(stake(1))))
 			}},
 		{name: "11 operator index", genesis: false, want: "operator agent index",
@@ -214,7 +214,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 	})
 
 	t.Run("10 genesis with too little in the module account", func(t *testing.T) {
-		_, err := p.ImportFresh(t, gs, p.Bank.ModuleBalance().Sub(stake(1)))
+		_, err := p.ImportFresh(t, gs, p.Bank.BondBalance().Sub(stake(1)))
 		require.ErrorContains(t, err, "bond")
 	})
 }

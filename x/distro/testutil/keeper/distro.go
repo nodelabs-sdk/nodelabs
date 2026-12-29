@@ -290,8 +290,9 @@ func (f *Fixture) SetCommunityPool(present bool) {
 // rules, Uncovered and hooks, sharing their maps and functions), f's
 // summary check, and f's types, algorithms, config, claim check and network
 // actions. Each edit
-// then changes the new fixture before its keeper is built. Its module
-// account is given funds, if any, as bank's genesis would, and gs is
+// then changes the new fixture before its keeper is built. Its bond
+// account, distro_bonds, is given funds, if any, as bank's genesis would,
+// and gs is
 // imported with InitGenesis, whose error is returned with the fixture.
 // Everything else (the other keepers, the tree formats, the fee-exemption
 // gate) is NewFixture's.
@@ -312,7 +313,7 @@ func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Co
 	g.Keeper = g.build()
 	g.Ctx = g.Ctx.WithChainID(f.Ctx.ChainID())
 	if !funds.IsZero() {
-		g.Bank.Fund(ModuleAddress(types.ModuleName).String(), funds...)
+		g.Bank.Fund(ModuleAddress(types.BondAccountName).String(), funds...)
 	}
 	return g, g.Keeper.InitGenesis(g.Ctx, gs)
 }

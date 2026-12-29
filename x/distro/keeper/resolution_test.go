@@ -107,13 +107,13 @@ func TestRulingResolutionValidateBasic(t *testing.T) {
 	link := "ipfs://" + cidV0
 	msgs := map[string]func(summary, uri string) sdk.Msg{
 		"uphold": func(s, u string) sdk.Msg {
-			return &types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: s, ResolutionUri: u}
+			return &types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
 		},
 		"reject": func(s, u string) sdk.Msg {
-			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: s, ResolutionUri: u}
+			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
 		},
 		"close": func(s, u string) sdk.Msg {
-			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: s, ResolutionUri: u}
+			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
 		},
 	}
 	type basic interface{ ValidateBasic() error }
@@ -199,7 +199,7 @@ func TestResolvedChallengesRoundTrip(t *testing.T) {
 	gs, err := cf.Keeper.ExportGenesis(cf.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, gs.Validate())
-	f, err := cf.ImportFresh(t, gs, cf.Bank.ModuleBalance())
+	f, err := cf.ImportFresh(t, gs, cf.Bank.BondBalance())
 	require.NoError(t, err)
 	again, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
@@ -245,7 +245,7 @@ func TestChallengeJSONFieldOrder(t *testing.T) {
 	js, err := codec.ProtoMarshalJSON(ptrChallenge(challengeOf(t, cf.Fixture, id)), nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{
-		"id", "distribution_type", "day", "round", "challenger", "bond", "status",
+		"id", "distribution_type", "day", "round", "challenger", "bond", "summary", "status",
 		"filed_height", "filed_time", "reviewed_height", "reviewed_time", "resolved_height", "resolved_time",
 		"resolution_summary", "resolution_uri", "slashed_amount", "evidence",
 	}, jsonKeys(t, js))

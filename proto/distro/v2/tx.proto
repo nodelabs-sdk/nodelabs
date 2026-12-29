@@ -151,9 +151,10 @@ service Msg {
     };
   }
   // FileChallenge challenges a VOTING, APPROVED or STALE distribution with a
-  // summary of what is wrong and an optional evidence link, and nothing else
-  // (D-141). Anyone may file who posts challenges.bond, which the module
-  // account holds until the ruling (D-43, D-44); no challenge can be filed
+  // summary of what is wrong and optional evidence, and nothing else
+  // (D-141). Anyone may file who posts the bond the message states, which
+  // must be exactly challenges.bond; the bond account, distro_bonds, holds
+  // it until the ruling (D-43, D-44, D-226). No challenge can be filed
   // while the bond is unset. There is no limit on challenges per
   // distribution or per challenger (D-138, D-144). While it is OPEN or
   // UNDER_REVIEW its date is not finalized. Every challenge message pays a
@@ -165,9 +166,9 @@ service Msg {
     };
   }
 
-  // AddChallengeEvidence appends an evidence entry to an OPEN challenge, up
-  // to limits.max_evidence_additions entries after filing (D-59). Signer is
-  // the challenger.
+  // AddChallengeEvidence appends an evidence entry to an OPEN challenge, until
+  // it has limits.max_evidence_entries entries, counting any given at filing
+  // (D-59). Signer is the challenger.
   rpc AddChallengeEvidence(MsgAddChallengeEvidence) returns (MsgAddChallengeEvidenceResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/add_challenge_evidence"
@@ -197,8 +198,7 @@ service Msg {
   }
 
   // ReviewChallenge moves an OPEN challenge to UNDER_REVIEW, which freezes
-  // its evidence and support (D-59). Signer holds challenge.review for the
-  // distribution's type.
+  // its evidence and support (D-59). Signer holds challenge.review.
   rpc ReviewChallenge(MsgReviewChallenge) returns (MsgReviewChallengeResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/review_challenge"
@@ -529,18 +529,38 @@ message MsgFileChallenge {
   option (cosmos.msg.v1.signer) = "challenger";
   option (amino.name) = "nodelabs/x/distro/MsgFileChallenge";
 
-  // challenger posts the bond.
+  // challenger posts the bond, and gets it back unless it is slashed.
   string challenger = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the challenged distribution's type.
   string distribution_type = 2;
   // date is its date, YYYY-MM-DD.
   string date = 3;
-  // summary is what is wrong, in the challenger's own words: required, at
-  // most limits.max_evidence_summary_bytes of UTF-8 text.
+  // bond is the bond the challenger agrees to post: required, and exactly
+  // the network's current challenges.bond, else ErrChallengeBondMismatch,
+  // whose text gives the current bond. Read it with the Params query.
+  cosmos.base.v1beta1.Coin bond = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary is what is wrong with the distribution, in the challenger's own
+  // words (D-141): required, at most limits.max_challenge_summary_bytes of
+  // UTF-8 text.
   string summary = 4;
-  // evidence_uri is optional: ipfs:// followed by a valid CID, at most
+  // evidence is optional: the challenge's first evidence entry, at index 0.
+  // More can be added with MsgAddChallengeEvidence.
+  EvidenceInput evidence = 7;
+  // 5 held evidence_uri. A link is part of the evidence.
+  reserved 5;
+  reserved "evidence_uri";
+}
+
+// EvidenceInput is one evidence entry as the challenger sends it, at filing
+// or with MsgAddChallengeEvidence (D-58). It is stored as a
+// ChallengeEvidence, with the block that added it.
+message EvidenceInput {
+  // summary is what this evidence shows: required, at most
+  // limits.max_evidence_summary_bytes of UTF-8 text.
+  string summary = 1;
+  // uri is optional: ipfs:// followed by a valid CID, at most
   // limits.max_uri_bytes.
-  string evidence_uri = 5;
+  string uri = 2;
 }
 
 // MsgFileChallengeResponse is the Msg/FileChallenge response type.
@@ -558,17 +578,25 @@ message MsgAddChallengeEvidence {
   string challenger = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge.
   uint64 challenge_id = 2;
-  // summary is the further findings: required, at most
-  // limits.max_evidence_summary_bytes of UTF-8 text.
-  string summary = 3;
-  // evidence_uri is optional, as at filing.
-  string evidence_uri = 4;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 5;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 6;
+  // evidence is the entry to add: required.
+  EvidenceInput evidence = 7;
+  // 3 and 4 held summary and evidence_uri, which are evidence's.
+  reserved 3, 4;
+  reserved "summary", "evidence_uri";
 }
 
 // MsgAddChallengeEvidenceResponse is the Msg/AddChallengeEvidence response type.
 message MsgAddChallengeEvidenceResponse {
-  // entry is the new entry's number: 0 is the filing, 1 the first addition.
-  uint32 entry = 1;
+  // evidence_index is the new entry's position in the challenge's evidence,
+  // counted from 0. The challenge's first entry is 0, whether it was given
+  // at filing or added later.
+  uint32 evidence_index = 1;
 }
 
 // MsgSupportChallenge is the Msg/SupportChallenge request type. There is no
@@ -581,6 +609,12 @@ message MsgSupportChallenge {
   string supporter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge supported.
   uint64 challenge_id = 2;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 3;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 4;
 }
 
 // MsgSupportChallengeResponse is the Msg/SupportChallenge response type.
@@ -597,6 +631,12 @@ message MsgWithdrawChallengeSupport {
   string supporter = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge, OPEN.
   uint64 challenge_id = 2;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 3;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 4;
 }
 
 // MsgWithdrawChallengeSupportResponse is the Msg/WithdrawChallengeSupport
@@ -610,10 +650,19 @@ message MsgReviewChallenge {
 
   // signer holds challenge.review.
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // challenge_id is the challenge.
+  // challenge_id is the challenge, OPEN.
   uint64 challenge_id = 2;
-  // reason is why, at most limits.max_reason_bytes. Optional.
-  string reason = 3;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 4;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 5;
+  // 3 held reason. Every challenge is reviewed before it is ruled on, so
+  // there is nothing to explain at this step; the ruling has its own
+  // explanation.
+  reserved 3;
+  reserved "reason";
 }
 
 // MsgReviewChallengeResponse is the Msg/ReviewChallenge response type.
@@ -628,6 +677,12 @@ message MsgUpholdChallenge {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge, UNDER_REVIEW.
   uint64 challenge_id = 2;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 5;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 6;
   // resolution_summary is a short explanation of the ruling: optional,
   // plain text of at most limits.max_reason_bytes (D-126).
   string resolution_summary = 3;
@@ -648,6 +703,12 @@ message MsgRejectChallenge {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge, UNDER_REVIEW.
   uint64 challenge_id = 2;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 7;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 8;
   // slash_fraction is the share of the bond slashed, 0 to 1; empty means 0
   // (D-54).
   string slash_fraction = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
@@ -673,6 +734,12 @@ message MsgCloseChallenge {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // challenge_id is the challenge, UNDER_REVIEW.
   uint64 challenge_id = 2;
+  // distribution_type is the challenged distribution's type: required, and
+  // the challenge's own, else ErrChallengeDistributionMismatch.
+  string distribution_type = 7;
+  // date is the challenged distribution's date, YYYY-MM-DD: required, and
+  // the challenge's own.
+  string date = 8;
   // slash_fraction is the share of the bond slashed, 0 to 1; empty means 0.
   string slash_fraction = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // min_remaining is as for a rejection.

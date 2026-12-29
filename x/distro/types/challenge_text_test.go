@@ -9,6 +9,8 @@ import (
 
 	"cosmossdk.io/math"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -62,30 +64,31 @@ func TestTextRule(t *testing.T) {
 // Every challenge message applies the text rule to its summary or reason
 // in ValidateBasic: a text of one zero-width space is refused, a summary
 // with a line feed is accepted, and one with a carriage return, NUL, ESC or
-// U+202E is refused.
+// U+202E is refused. Evidence has the same rule at filing as when added.
 func TestChallengeMessagesTextRule(t *testing.T) {
 	addr := sample.AccAddress()
 	file := func(s string) error {
 		return (&types.MsgFileChallenge{Challenger: addr, DistributionType: "network", Date: "2026-11-02", Summary: s}).ValidateBasic()
 	}
+	fileEvidence := func(s string) error {
+		return (&types.MsgFileChallenge{Challenger: addr, DistributionType: "network", Date: "2026-11-02", Summary: "s",
+			Evidence: &types.EvidenceInput{Summary: s}}).ValidateBasic()
+	}
 	add := func(s string) error {
-		return (&types.MsgAddChallengeEvidence{Challenger: addr, ChallengeId: 1, Summary: s}).ValidateBasic()
+		return (&types.MsgAddChallengeEvidence{Challenger: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", Evidence: &types.EvidenceInput{Summary: s}}).ValidateBasic()
 	}
 	rulings := map[string]func(string) error{
 		"uphold": func(r string) error {
-			return (&types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r}).ValidateBasic()
+			return (&types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r}).ValidateBasic()
 		},
 		"reject": func(r string) error {
-			return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
+			return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
 		},
 		"close": func(r string) error {
-			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
+			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
 		},
 	}
 	optional := map[string]func(string) error{
-		"review": func(r string) error {
-			return (&types.MsgReviewChallenge{Signer: addr, ChallengeId: 1, Reason: r}).ValidateBasic()
-		},
 		"extend": func(r string) error {
 			return (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
 				MinRemaining: time.Hour, Reason: r}).ValidateBasic()
@@ -94,11 +97,15 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 
 	require.NoError(t, file("node X is paid twice\nsee the tree"))
 	require.NoError(t, add("node X is paid twice\nsee the tree"))
+	require.NoError(t, fileEvidence("node X is paid twice\nsee the tree"))
 	require.ErrorIs(t, file("\u200b"), types.ErrInvalidChallenge)
 	require.ErrorIs(t, add("\u200b"), types.ErrInvalidEvidence)
+	require.ErrorIs(t, fileEvidence("\u200b"), types.ErrInvalidEvidence)
+	require.ErrorIs(t, fileEvidence(""), types.ErrInvalidEvidence)
 	for _, bad := range []string{"a\rb", "a\x00b", "a\x1bb", "a\u202eb"} {
 		require.ErrorIs(t, file(bad), types.ErrInvalidText, "%q", bad)
 		require.ErrorIs(t, add(bad), types.ErrInvalidText, "%q", bad)
+		require.ErrorIs(t, fileEvidence(bad), types.ErrInvalidText, "%q", bad)
 		for name, rule := range rulings {
 			require.ErrorIs(t, rule(bad), types.ErrInvalidText, "%s %q", name, bad)
 		}
@@ -124,13 +131,55 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 func TestNegativeMinRemainingRefused(t *testing.T) {
 	addr := sample.AccAddress()
 	neg, zero := -time.Second, time.Duration(0)
-	require.ErrorIs(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
+	require.ErrorIs(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
-	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
+	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
-	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
+	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &zero}).ValidateBasic())
-	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
+	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
 	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
 		MinRemaining: neg}).ValidateBasic(), types.ErrInvalidDuration)
+}
+
+// Each of the seven messages about a challenge needs the challenged
+// distribution's type and date (T-115): ValidateBasic refuses a missing
+// type with ErrChallengeDistributionMismatch, and a missing or badly written
+// date with ErrInvalidDate, before anything is read.
+func TestChallengeMessagesNameTheDistribution(t *testing.T) {
+	addr := sample.AccAddress()
+	ev := &types.EvidenceInput{Summary: "more"}
+	msgs := map[string]func(typ, date string) sdk.HasValidateBasic{
+		"add evidence": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgAddChallengeEvidence{Challenger: addr, ChallengeId: 1, DistributionType: typ, Date: date, Evidence: ev}
+		},
+		"support": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgSupportChallenge{Supporter: addr, ChallengeId: 1, DistributionType: typ, Date: date}
+		},
+		"withdraw": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgWithdrawChallengeSupport{Supporter: addr, ChallengeId: 1, DistributionType: typ, Date: date}
+		},
+		"review": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgReviewChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date}
+		},
+		"uphold": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date}
+		},
+		"reject": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date, SlashFraction: math.LegacyZeroDec()}
+		},
+		"close": func(typ, date string) sdk.HasValidateBasic {
+			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date, SlashFraction: math.LegacyZeroDec()}
+		},
+	}
+	for name, m := range msgs {
+		require.NoError(t, m("network", "2026-11-02").ValidateBasic(), name)
+		require.ErrorIs(t, m("", "2026-11-02").ValidateBasic(), types.ErrChallengeDistributionMismatch, name)
+		for _, date := range []string{"", "2026-11-2", "2026-02-30", "02/11/2026"} {
+			require.ErrorIs(t, m("network", date).ValidateBasic(), types.ErrInvalidDate, "%s %q", name, date)
+		}
+	}
+	// A filing's bond is compared with challenges.bond by the handler alone,
+	// whose error gives the current bond: ValidateBasic passes without one.
+	require.NoError(t, (&types.MsgFileChallenge{Challenger: addr, DistributionType: "network", Date: "2026-11-02", Summary: "s"}).ValidateBasic())
 }

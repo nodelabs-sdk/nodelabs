@@ -40,7 +40,7 @@ func earlierModule(t *testing.T, p *populated) *keepertest.Fixture {
 	t.Helper()
 	f := lifecycleFrom(t, "2026-11-14")
 	f.Ctx = f.Ctx.WithChainID(voteChain).WithBlockHeight(9_600_000).WithBlockTime(at(t, "2026-11-23T03:00:00Z"))
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), p.Bank.ModuleBalance()...)
+	f.Bank.Fund(keepertest.ModuleAddress(types.BondAccountName).String(), p.Bank.BondBalance()...)
 	store := f.KVStore(f.Ctx)
 	for _, k := range [][]byte{{0x00}, {0x00, 'p', 'a', 'r', 'a', 'm', 's'}, {0x05, 0xff, 0xfe}, {25, 1, 2, 3}, {0xff, 0xff}} {
 		store.Set(k, []byte("from the earlier module"))
@@ -136,7 +136,7 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 	invalid.Params.Voting.Agents.MaxPerOperator = 0
 	missed := closingMissedGenesis(t, gs)
 	require.NoError(t, missed.ValidateWithTypes(p.Keeper.TypeDefinitions()), "validation accepts it")
-	_, err = p.ImportFresh(t, missed, p.Bank.ModuleBalance())
+	_, err = p.ImportFresh(t, missed, p.Bank.BondBalance())
 	require.NoError(t, err, "InitGenesis accepts it")
 
 	for name, tc := range map[string]struct {
@@ -154,9 +154,9 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := earlierModule(t, p)
 			if !tc.fund {
-				mod := keepertest.ModuleAddress(types.ModuleName)
-				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.ModuleName, sdk.AccAddress(mod.Bytes()[:19]),
-					f.Bank.ModuleBalance()))
+				mod := keepertest.ModuleAddress(types.BondAccountName)
+				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.BondAccountName, sdk.AccAddress(mod.Bytes()[:19]),
+					f.Bank.BondBalance()))
 			}
 			before := rawStore(t, f, f.Ctx)
 			ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
@@ -459,8 +459,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	run("2026-11-24T01:00:02Z", "2026-11-24T10:00:00Z")
 	ctx = lc.tx(t, "2026-11-24T10:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
-		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Date: "2026-11-23",
-			Summary: "the recorded snapshot height is one block too late", EvidenceUri: "ipfs://" + cidV1})
+		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Date: "2026-11-23", Summary: "the recorded snapshot height is one block too late", Evidence: &types.EvidenceInput{Summary: "the recorded snapshot height is one block too late", Uri: "ipfs://" + cidV1}})
 		require.NoError(t, err)
 		leo = append(leo, res.ChallengeId)
 	}

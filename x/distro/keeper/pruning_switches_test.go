@@ -285,7 +285,7 @@ func TestGenesisPruningProgressChecked(t *testing.T) {
 				err = gs.ValidateWithTypes(lc.Keeper.TypeDefinitions())
 				require.ErrorContains(t, err, "pruning record of network 2026-11-14: "+kind+": ")
 				require.ErrorContains(t, err, c.want)
-				_, err = lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+				_, err = lc.ImportFresh(t, gs, lc.Bank.BondBalance())
 				require.ErrorContains(t, err, c.want)
 			})
 		}

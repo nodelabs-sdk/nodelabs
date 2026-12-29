@@ -269,7 +269,7 @@ func TestFinalizationSummaryCheck(t *testing.T) {
 		require.Equal(t, strings.Join(summaryReasons, ","), attr(t, blocked[0], types.AttributeKeySummaryCheckReasons))
 		require.Equal(t, units(10).String(), attr(t, blocked[0], types.AttributeKeyRewardTotal))
 		require.Equal(t, units(10).String(), attr(t, blocked[0], types.AttributeKeyDistributionTypeAllocation))
-		_, hasForDay := blocked[0].GetAttribute(types.AttributeKeyAllocationForDay)
+		_, hasForDay := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
 		require.True(t, hasForDay)
 		d := lc.dist(t, "2026-11-14")
 		require.Equal(t, types.StatusApproved, d.Status)

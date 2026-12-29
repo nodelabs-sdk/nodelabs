@@ -12,8 +12,8 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// InitGenesis stores the module account with the app's permissions when
-// none is stored (security audit, finding 1: before, the account was stored
+// InitGenesis stores the module account and the bond account with the
+// app's permissions when none is stored (security audit, finding 1: before, the account was stored
 // on first use, and any module creating an account at an address a message
 // names could store an ordinary one there first). A module account already
 // stored is kept as it is, whatever its permissions.
@@ -32,7 +32,11 @@ func TestInitGenesisStoresModuleAccount(t *testing.T) {
 	macc, ok := f.Accounts.Stored[module].(sdk.ModuleAccountI)
 	require.True(t, ok)
 	require.Equal(t, types.ModuleName, macc.GetName())
-	require.ElementsMatch(t, []string{authtypes.Minter, authtypes.Burner}, macc.GetPermissions())
+	require.Equal(t, []string{authtypes.Minter}, macc.GetPermissions())
+	bonds, ok := f.Accounts.Stored[keepertest.ModuleAddress(types.BondAccountName).String()].(sdk.ModuleAccountI)
+	require.True(t, ok, "the bond account is stored too")
+	require.Equal(t, types.BondAccountName, bonds.GetName())
+	require.Equal(t, []string{authtypes.Burner}, bonds.GetPermissions())
 
 	f = keepertest.NewFixture(t)
 	f.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Burner)

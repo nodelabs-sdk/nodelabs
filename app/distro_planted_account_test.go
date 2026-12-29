@@ -10,6 +10,7 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -20,39 +21,41 @@ import (
 // The planted-account attack (security audit, finding 1): a message that
 // creates an account at any address it names (here x/network's
 // MsgAuthorizeActivationKey, whose activation address gets an account) is
-// sent with the distro module address, before the module has used its
-// account. Were an ordinary account stored there, the bank keeper would
+// sent with the distro module address or the bond account's, distro_bonds,
+// before the module has used them. Were an ordinary account stored there, the bank keeper would
 // panic loading the module account, so claims (ErrMinterUnavailable) and
 // challenge filings would fail until a software upgrade.
 //
-// The chain starts through genesis, which stores the distro module account
-// with the app's permissions, so the message finds an account and creates
-// none. The account stays the module account; a challenge is filed and
+// The chain starts through genesis, which stores both module accounts with
+// the app's permissions, so the message finds an account and creates none.
+// Each stays the module account; a challenge is filed and
 // rejected, and a claim pays, afterwards.
 func TestDistroPlantedModuleAccount(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
 	}
 	c := newChallengeApp(t)
-	moduleAddr := authtypes.NewModuleAddress(distrotypes.ModuleName)
-	requireModuleAccount := func() {
+	requireModuleAccounts := func() {
 		t.Helper()
-		macc, ok := c.app.AccountKeeper.GetAccount(c.queryCtx(), moduleAddr).(sdk.ModuleAccountI)
-		require.True(t, ok, "the account at the distro module address is the module account")
-		require.Equal(t, distrotypes.ModuleName, macc.GetName())
-		require.True(t, macc.HasPermission(authtypes.Minter))
-		require.True(t, macc.HasPermission(authtypes.Burner))
+		for name, perm := range map[string]string{distrotypes.ModuleName: authtypes.Minter, distrotypes.BondAccountName: authtypes.Burner} {
+			macc, ok := c.app.AccountKeeper.GetAccount(c.queryCtx(), authtypes.NewModuleAddress(name)).(sdk.ModuleAccountI)
+			require.True(t, ok, "the account at the %s address is the module account", name)
+			require.Equal(t, name, macc.GetName())
+			require.Equal(t, []string{perm}, macc.GetPermissions())
+		}
 	}
-	requireModuleAccount()
+	requireModuleAccounts()
 
-	// The attack.
+	// The attack, on both addresses.
 	ctx := c.uncachedCtx()
-	_, err := networkkeeper.NewMsgServerImpl(c.app.NetworkKeeper).AuthorizeActivationKey(ctx, &networktypes.MsgAuthorizeActivationKey{
-		Operator: c.operator.addr.String(), ActivationAddress: moduleAddr.String(),
-	})
-	require.NoError(t, err, "an address whose account exists is authorized as before")
+	for _, name := range []string{distrotypes.ModuleName, distrotypes.BondAccountName} {
+		_, err := networkkeeper.NewMsgServerImpl(c.app.NetworkKeeper).AuthorizeActivationKey(ctx, &networktypes.MsgAuthorizeActivationKey{
+			Operator: c.operator.addr.String(), ActivationAddress: authtypes.NewModuleAddress(name).String(),
+		})
+		require.NoError(t, err, "an address whose account exists is authorized as before")
+	}
 	c.nextBlock(t)
-	requireModuleAccount()
+	requireModuleAccounts()
 
 	// A challenge is filed and rejected.
 	id := c.fileAndReview(t)
@@ -90,7 +93,7 @@ func TestDistroPlantedModuleAccount(t *testing.T) {
 	res = c.paid(t, claimer, tr.claim(claimer.addr, 0))
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, before.Add(tr.amounts[0]), c.app.BankKeeper.GetBalance(c.queryCtx(), tr.recipients[0], denom).Amount)
-	requireModuleAccount()
+	requireModuleAccounts()
 	require.NoError(t, c.app.DistroKeeper.CheckInvariants(c.queryCtx()))
 }
 
@@ -135,5 +138,47 @@ func TestDistroReplaceStoresModuleAccount(t *testing.T) {
 	id := c.fileAndReview(t)
 	res := c.reject(t, id, "0")
 	require.Zero(t, res.Code, res.Log)
+	c.requireBondsHeld(t)
+}
+
+// An account stored at the bond account's address that is not the bond
+// account, here a vesting account holding the bonds, as when coins were
+// sent there before the bond account was stored, is turned into the bond
+// account by ReplaceEarlierModule, keeping its account number and its
+// balance; the challenge whose bond it holds is then ruled on as usual.
+func TestDistroBondAccountTakesOverStoredAccount(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	c := newChallengeApp(t)
+	id := c.fileAndReview(t)
+	bondsAddr := authtypes.NewModuleAddress(distrotypes.BondAccountName)
+	ctx := c.uncachedCtx()
+	gs, err := c.app.DistroKeeper.ExportGenesis(ctx)
+	require.NoError(t, err)
+	c.app.AccountKeeper.RemoveAccount(ctx, c.app.AccountKeeper.GetAccount(ctx, bondsAddr))
+	base, ok := c.app.AccountKeeper.NewAccountWithAddress(ctx, bondsAddr).(*authtypes.BaseAccount)
+	require.True(t, ok)
+	number := base.GetAccountNumber()
+	vesting, err := vestingtypes.NewContinuousVestingAccount(base, sdk.NewCoins(sdk.NewInt64Coin("stake", 1_000)),
+		ctx.BlockTime().Unix(), ctx.BlockTime().Unix()+1_000_000)
+	require.NoError(t, err)
+	c.app.AccountKeeper.SetAccount(ctx, vesting)
+	held := c.stake(t, bondsAddr)
+	require.Equal(t, math.NewInt(1_000), held)
+
+	require.NoError(t, c.app.DistroKeeper.ReplaceEarlierModule(ctx, gs))
+	macc, ok := c.app.AccountKeeper.GetAccount(ctx, bondsAddr).(sdk.ModuleAccountI)
+	require.True(t, ok)
+	require.Equal(t, distrotypes.BondAccountName, macc.GetName())
+	require.Equal(t, number, macc.GetAccountNumber())
+	require.Equal(t, []string{authtypes.Burner}, macc.GetPermissions())
+	c.nextBlock(t)
+	require.Equal(t, held, c.stake(t, bondsAddr))
+
+	balance := c.stake(t, c.challenger.addr)
+	res := c.reject(t, id, "0.5")
+	require.Zero(t, res.Code, res.Log)
+	require.Equal(t, balance.AddRaw(500), c.stake(t, c.challenger.addr))
 	c.requireBondsHeld(t)
 }

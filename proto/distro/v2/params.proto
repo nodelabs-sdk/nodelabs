@@ -14,8 +14,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 enum SlashDestination {
   // SLASH_DESTINATION_UNSPECIFIED is the zero value and never valid.
   SLASH_DESTINATION_UNSPECIFIED = 0;
-  // SLASH_DESTINATION_BURN burns slashed bonds. It needs the module account's
-  // Burner permission.
+  // SLASH_DESTINATION_BURN burns slashed bonds. It needs the bond account's,
+  // distro_bonds', Burner permission.
   SLASH_DESTINATION_BURN = 1;
   // SLASH_DESTINATION_COMMUNITY_POOL sends slashed bonds to the community
   // pool. It needs a community pool keeper. The default.

@@ -131,7 +131,7 @@ const (
 	// finalized_total_overflow (the module's finalized total with this date's
 	// reward_total added would not fit in 256 bits; finalized_total is the
 	// total before it). It carries the reward total and, when they were
-	// read, distribution_type_allocation and allocation_for_day. It is
+	// read, distribution_type_allocation and allocation_for_date. It is
 	// emitted once: the date's finalization_blocked flag records that it was
 	// (P-13). The date stays APPROVED and is checked again in later blocks
 	// (D-150).
@@ -155,12 +155,14 @@ const (
 	// never moves a stored end and emits nothing.
 	EventTypeChallengePeriodExtended = "challenge_period_extended"
 	// EventTypeChallengeFiled is EventChallengeFiled: the challenge id, the
-	// distribution, the challenger, the summary, the evidence link and the
-	// bond taken into the module account.
+	// distribution, the challenger and the bond taken into the bond account,
+	// distro_bonds. The summary and evidence are read from the challenge.
 	EventTypeChallengeFiled = "challenge_filed"
 	// EventTypeChallengeEvidenceAdded is EventChallengeEvidenceAdded: the
-	// challenge id, the entry's number (1 for the first addition), its
-	// summary and link.
+	// challenge id, the challenger and evidence_index, the entry's position
+	// in the challenge's evidence (0 for the first, whether given at filing
+	// or added later). Filing with evidence emits it with index 0, after
+	// challenge_filed and the challenger's challenge_supported.
 	EventTypeChallengeEvidenceAdded = "challenge_evidence_added"
 	// EventTypeChallengeSupported is EventChallengeSupported: the challenge
 	// id and the supporter, with no weights (D-223). Filing emits it for the
@@ -170,7 +172,7 @@ const (
 	// the challenge id and the supporter whose support was deleted (D-225).
 	EventTypeChallengeSupportWithdrawn = "challenge_support_withdrawn"
 	// EventTypeChallengeUnderReview is EventChallengeUnderReview: the
-	// challenge id, the signer and the reason given, if any.
+	// challenge id and the signer.
 	EventTypeChallengeUnderReview = "challenge_under_review"
 	// EventTypeChallengeResolved is EventChallengeResolved: the challenge id,
 	// the outcome (upheld, rejected or closed), the signer, the resolution
@@ -289,16 +291,16 @@ const (
 	// check gave, separated by commas, on finalization_blocked when its
 	// reason includes summary_check (D-198).
 	AttributeKeySummaryCheckReasons = "summary_check_reasons"
-	// AttributeKeyAllocationForDay is a date's allocation, every type
+	// AttributeKeyAllocationForDate is a date's allocation, every type
 	// together (AllocationForDay, D-165); AttributeKeyAllocationsTotal and
 	// AttributeKeyApprovedTotal are the sums checked against it at
 	// finalization; AttributeKeyScheduleReason and AttributeKeyScheduleDetail
 	// say why it, or another type's allocation, could not be read.
-	AttributeKeyAllocationForDay = "allocation_for_day"
-	AttributeKeyAllocationsTotal = "allocations_total"
-	AttributeKeyApprovedTotal    = "approved_total"
-	AttributeKeyScheduleReason   = "schedule_reason"
-	AttributeKeyScheduleDetail   = "schedule_detail"
+	AttributeKeyAllocationForDate = "allocation_for_date"
+	AttributeKeyAllocationsTotal  = "allocations_total"
+	AttributeKeyApprovedTotal     = "approved_total"
+	AttributeKeyScheduleReason    = "schedule_reason"
+	AttributeKeyScheduleDetail    = "schedule_detail"
 	// AttributeKeyFinalizedTotal is the module's finalized total, on
 	// finalization_blocked when the reason includes finalized_total_overflow.
 	AttributeKeyFinalizedTotal = "finalized_total"
@@ -396,13 +398,13 @@ const (
 	// AttributeKeyMinRemaining is a least time left, as a duration.
 	AttributeKeyMinRemaining = "min_remaining"
 
-	// Challenge attributes. Amounts are coins.
+	// Challenge attributes. Amounts are coins. AttributeKeyEvidenceIndex is
+	// an evidence entry's position in its challenge's evidence, counted from
+	// 0.
 	AttributeKeyChallengeID        = "challenge_id"
 	AttributeKeyChallenger         = "challenger"
-	AttributeKeySummary            = "summary"
-	AttributeKeyEvidenceURI        = "evidence_uri"
 	AttributeKeyBond               = "bond"
-	AttributeKeyEntry              = "entry"
+	AttributeKeyEvidenceIndex      = "evidence_index"
 	AttributeKeySupporter          = "supporter"
 	AttributeKeyOutcome            = "outcome"
 	AttributeKeyResolutionSummary  = "resolution_summary"

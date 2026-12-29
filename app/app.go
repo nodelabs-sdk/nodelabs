@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 
 	"github.com/spf13/cast"
@@ -875,21 +876,23 @@ var beginBlockerOrder = []string{
 }
 
 // moduleAccountPermissions are the module account permissions: Cosmos EVM's,
-// and the distro module's from its exported list: Minter (rewards are minted
-// on claim) and, since this app lets a slashed challenge bond be burned,
-// Burner.
+// and the distro module's two accounts from its exported map: distro with
+// Minter (rewards are minted on claim), and distro_bonds, which holds the
+// challenge bonds, with Burner, since this app lets a slashed bond be burned.
 func moduleAccountPermissions() map[string][]string {
 	perms := evmconfig.GetMaccPerms()
-	perms[distrotypes.ModuleName] = distrotypes.ModuleAccountPermissions(true)
+	maps.Copy(perms, distrotypes.ModuleAccountPermissions(true))
 	return perms
 }
 
 // blockedAddresses are the addresses that cannot receive funds through the
 // bank module: Cosmos EVM's, which cover its module accounts and
-// precompiles, and the distro module account.
+// precompiles, and the distro module's two accounts.
 func blockedAddresses() map[string]bool {
 	blocked := evmconfig.BlockedAddresses()
-	blocked[authtypes.NewModuleAddress(distrotypes.ModuleName).String()] = true
+	for name := range distrotypes.ModuleAccountPermissions(true) {
+		blocked[authtypes.NewModuleAddress(name).String()] = true
+	}
 	return blocked
 }
 

@@ -3876,8 +3876,8 @@ type SlashDestination int32
 const (
 	// SLASH_DESTINATION_UNSPECIFIED is the zero value and never valid.
 	SlashDestination_SLASH_DESTINATION_UNSPECIFIED SlashDestination = 0
-	// SLASH_DESTINATION_BURN burns slashed bonds. It needs the module account's
-	// Burner permission.
+	// SLASH_DESTINATION_BURN burns slashed bonds. It needs the bond account's,
+	// distro_bonds', Burner permission.
 	SlashDestination_SLASH_DESTINATION_BURN SlashDestination = 1
 	// SLASH_DESTINATION_COMMUNITY_POOL sends slashed bonds to the community
 	// pool. It needs a community pool keeper. The default.

@@ -135,11 +135,14 @@ var (
 	ErrInvalidChallenge            = errors.Register(ModuleName, 1147, "invalid challenge")
 	ErrInvalidEvidence             = errors.Register(ModuleName, 1148, "invalid evidence")
 	ErrNotChallenger               = errors.Register(ModuleName, 1149, "signer is not the challenger")
-	ErrTooManyEvidenceAdditions    = errors.Register(ModuleName, 1150, "too many evidence additions")
-	ErrChallengeNotFound           = errors.RegisterWithGRPCCode(ModuleName, 1151, grpccodes.NotFound, "challenge not found")
-	ErrChallengeNotOpen            = errors.Register(ModuleName, 1152, "challenge not open")
-	ErrChallengeResolved           = errors.Register(ModuleName, 1153, "challenge already resolved")
-	ErrAlreadySupported            = errors.Register(ModuleName, 1154, "challenge already supported")
+	// ErrTooManyEvidenceEntries: the challenge already has
+	// limits.max_evidence_entries evidence entries, counting any given at
+	// filing. Renamed from ErrTooManyEvidenceAdditions, with the same code.
+	ErrTooManyEvidenceEntries = errors.Register(ModuleName, 1150, "too many evidence entries")
+	ErrChallengeNotFound      = errors.RegisterWithGRPCCode(ModuleName, 1151, grpccodes.NotFound, "challenge not found")
+	ErrChallengeNotOpen       = errors.Register(ModuleName, 1152, "challenge not open")
+	ErrChallengeResolved      = errors.Register(ModuleName, 1153, "challenge already resolved")
+	ErrAlreadySupported       = errors.Register(ModuleName, 1154, "challenge already supported")
 	// 1155 was ErrNoVotingWeight. Any account can support a challenge
 	// (D-29, D-223). Never reuse the code.
 	ErrInvalidSlashFraction = errors.Register(ModuleName, 1156, "invalid slash fraction")
@@ -344,4 +347,13 @@ var (
 	// reference 9). The text gives the node's maximum. Nothing is read first,
 	// and the answer is never cut short instead.
 	ErrPageTooLarge = errors.Register(ModuleName, 1213, "page too large")
+
+	// ErrChallengeBondMismatch: a filing's bond is not exactly the network's
+	// current challenges.bond, in denomination and amount, or is missing. The
+	// text gives the current bond. Nothing is taken.
+	ErrChallengeBondMismatch = errors.Register(ModuleName, 1214, "bond is not the network's challenge bond")
+	// ErrChallengeDistributionMismatch: a message about a challenge names a
+	// distribution type or date other than the challenged distribution's, or
+	// no type. The text gives the challenge's own type and date.
+	ErrChallengeDistributionMismatch = errors.Register(ModuleName, 1215, "distribution is not the challenged one")
 )

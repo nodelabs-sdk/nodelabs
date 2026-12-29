@@ -80,8 +80,9 @@ func (c *challengeApp) communityPool(t *testing.T) math.LegacyDec {
 	return fp.CommunityPool.AmountOf("stake")
 }
 
-// requireBondsHeld requires the distro module account's stake to equal the
-// bonds of the OPEN and UNDER_REVIEW challenges.
+// requireBondsHeld requires the bond account's stake, distro_bonds', to
+// equal the bonds of the OPEN and UNDER_REVIEW challenges, and the distro
+// module account to hold no stake: no bond goes through it.
 func (c *challengeApp) requireBondsHeld(t *testing.T) {
 	t.Helper()
 	ctx := c.queryCtx()
@@ -92,7 +93,8 @@ func (c *challengeApp) requireBondsHeld(t *testing.T) {
 		}
 		return false, nil
 	}))
-	require.Equal(t, held, c.stake(t, authtypes.NewModuleAddress(distrotypes.ModuleName)), "module account holds the bonds")
+	require.Equal(t, held, c.stake(t, authtypes.NewModuleAddress(distrotypes.BondAccountName)), "distro_bonds holds the bonds")
+	require.True(t, c.stake(t, authtypes.NewModuleAddress(distrotypes.ModuleName)).IsZero(), "the module account holds none")
 	require.NoError(t, c.app.DistroKeeper.CheckChallenges(ctx))
 }
 
@@ -107,21 +109,30 @@ func (c *challengeApp) fileAndReview(t *testing.T) uint64 {
 	t.Helper()
 	before := c.stake(t, c.challenger.addr)
 	res := c.deliver(t, c.challenger, &distrotypes.MsgFileChallenge{Challenger: c.challenger.addr.String(), DistributionType: "network",
-		Date: voteDate, Summary: "node X is paid twice"})
+		Date: voteDate, Bond: c.bond(t), Summary: "node X is paid twice"})
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, before.SubRaw(1_000), c.stake(t, c.challenger.addr), "filing takes the bond")
 	seq, err := c.app.DistroKeeper.ChallengeSeq.Peek(c.queryCtx())
 	require.NoError(t, err)
 	c.requireBondsHeld(t)
-	res = c.deliver(t, c.reviewer, &distrotypes.MsgReviewChallenge{Signer: c.reviewer.addr.String(), ChallengeId: seq})
+	res = c.deliver(t, c.reviewer, &distrotypes.MsgReviewChallenge{Signer: c.reviewer.addr.String(), ChallengeId: seq,
+		DistributionType: "network", Date: voteDate})
 	require.Zero(t, res.Code, res.Log)
 	return seq
+}
+
+// bond is challenges.bond now, which a filing must state.
+func (c *challengeApp) bond(t *testing.T) sdk.Coin {
+	t.Helper()
+	p, err := c.app.DistroKeeper.GetParams(c.queryCtx())
+	require.NoError(t, err)
+	return p.Challenges.Bond
 }
 
 func (c *challengeApp) reject(t *testing.T, id uint64, fraction string) *abci.ExecTxResult {
 	t.Helper()
 	return c.deliver(t, c.reviewer, &distrotypes.MsgRejectChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id,
-		SlashFraction: math.LegacyMustNewDecFromStr(fraction), ResolutionSummary: "the tree is correct"})
+		DistributionType: "network", Date: voteDate, SlashFraction: math.LegacyMustNewDecFromStr(fraction), ResolutionSummary: "the tree is correct"})
 }
 
 func (c *challengeApp) status(t *testing.T, id uint64) distrotypes.ChallengeStatus {
@@ -149,10 +160,11 @@ func (c *challengeApp) updateSlashing(t *testing.T, s distrotypes.Slashing) erro
 // against the app's own bank, account and community pool keepers: the bond
 // is taken on filing and refused to a filer who cannot pay it; a rejection
 // pays its slash to each destination and returns the rest; a blocked
-// recipient is refused; an uphold returns the whole bond; and the module
-// account holds exactly the bonds of the challenges not ruled on after each
-// step. Last, the stored module account loses Burner: the BURN destination
-// is refused when set and when a ruling slashes, with no panic.
+// recipient is refused; an uphold returns the whole bond; and the bond
+// account, distro_bonds, holds exactly the bonds of the challenges not
+// ruled on after each step, the module account none. Last, the stored bond
+// account loses Burner: the BURN destination is refused when set and when
+// a ruling slashes, with no panic.
 func TestDistroChallengeBonds(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
@@ -187,7 +199,7 @@ func testFilerWithTooLittleBalance(t *testing.T, c *challengeApp) {
 	c.nextBlock(t)
 	c.fund(t, poor.addr)
 	res := c.deliver(t, poor, &distrotypes.MsgFileChallenge{Challenger: poor.addr.String(), DistributionType: "network",
-		Date: voteDate, Summary: "too poor"})
+		Date: voteDate, Bond: c.bond(t), Summary: "too poor"})
 	requireCode(t, distrotypes.ErrInsufficientBond, res.Code, res.Codespace, res.Log)
 	require.Equal(t, math.NewInt(999), c.stake(t, poor.addr))
 	c.requireBondsHeld(t)
@@ -261,7 +273,8 @@ func testBlockedRecipientRefused(t *testing.T, c *challengeApp) {
 func testUpholdReturnsWholeBond(t *testing.T, c *challengeApp) {
 	id := c.fileAndReview(t)
 	balance := c.stake(t, c.challenger.addr)
-	res := c.deliver(t, c.reviewer, &distrotypes.MsgUpholdChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id, ResolutionSummary: "double counted"})
+	res := c.deliver(t, c.reviewer, &distrotypes.MsgUpholdChallenge{Signer: c.reviewer.addr.String(), ChallengeId: id,
+		DistributionType: "network", Date: voteDate, ResolutionSummary: "double counted"})
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, balance.AddRaw(1_000), c.stake(t, c.challenger.addr))
 	require.Equal(t, distrotypes.ChallengeUpheld, c.status(t, id))
@@ -269,24 +282,24 @@ func testUpholdReturnsWholeBond(t *testing.T, c *challengeApp) {
 }
 
 // testStoredModuleAccountWithoutBurner: the app's permission map gives the
-// distro module account Burner, but the account stored earlier has none,
-// as on a chain whose distro module account was stored with other
+// bond account, distro_bonds, Burner, but the account stored earlier has
+// none, as on a chain whose bond account was stored with other
 // permissions. Setting BURN is refused, and with BURN already in force a
 // ruling that slashes fails with 1145, not a panic, leaving the challenge
-// under review and the bond in the module account. A ruling that slashes
-// nothing goes through.
+// under review and the bond in distro_bonds. A ruling that slashes nothing
+// goes through.
 func testStoredModuleAccountWithoutBurner(t *testing.T, c *challengeApp) {
 	burn := distrotypes.Slashing{Destination: distrotypes.SlashDestination_SLASH_DESTINATION_BURN}
 	require.NoError(t, c.updateSlashing(t, burn))
 	id := c.fileAndReview(t)
 
 	ctx := c.uncachedCtx()
-	stored, ok := c.app.AccountKeeper.GetModuleAccount(ctx, distrotypes.ModuleName).(*authtypes.ModuleAccount)
+	stored, ok := c.app.AccountKeeper.GetModuleAccount(ctx, distrotypes.BondAccountName).(*authtypes.ModuleAccount)
 	require.True(t, ok)
 	require.True(t, stored.HasPermission(authtypes.Burner))
-	c.app.AccountKeeper.SetModuleAccount(ctx, authtypes.NewModuleAccount(stored.BaseAccount, distrotypes.ModuleName, authtypes.Minter))
+	c.app.AccountKeeper.SetModuleAccount(ctx, authtypes.NewModuleAccount(stored.BaseAccount, distrotypes.BondAccountName))
 	c.nextBlock(t)
-	_, perms := c.app.AccountKeeper.GetModuleAddressAndPermissions(distrotypes.ModuleName)
+	_, perms := c.app.AccountKeeper.GetModuleAddressAndPermissions(distrotypes.BondAccountName)
 	require.Contains(t, perms, authtypes.Burner, "the app's map still gives Burner")
 
 	err := c.updateSlashing(t, burn)

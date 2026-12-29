@@ -392,7 +392,7 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 		return keeper.RunStartupChecksForTest(lc.Ctx, lc.Keeper, false)
 	}
 	importWith := func(as ...types.Algorithm) error {
-		_, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+		_, err := lc.ImportFresh(t, exported, lc.Bank.BondBalance(), func(f *keepertest.Fixture) {
 			f.Algorithms = append([]types.Algorithm{}, as...)
 		})
 		return err

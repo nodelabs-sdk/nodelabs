@@ -170,6 +170,7 @@ func NewChallengeView(c Challenge) ChallengeView {
 		Round:             c.Round,
 		Challenger:        c.Challenger,
 		Bond:              c.Bond,
+		Summary:           c.Summary,
 		Status:            c.Status,
 		FiledHeight:       c.FiledHeight,
 		FiledTime:         c.FiledTime,

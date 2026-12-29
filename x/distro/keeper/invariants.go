@@ -258,15 +258,15 @@ func sortedJoin(errs []error) error {
 // challenge_seq, each challenge's date exists, open_challenge_count equals each
 // date's OPEN and UNDER_REVIEW challenges, and each support names a
 // challenge). Export writes the records only, so what it adds is about the
-// keys and the module account:
+// keys and the bond account:
 //
 //   - each challenge is stored under its own id, and
 //     ChallengesByDistribution holds exactly one (type, day, id) entry per
 //     challenge;
 //   - each support is stored under its challenge id and address;
-//   - the module account holds at least the bonds of the OPEN and
-//     UNDER_REVIEW challenges. It may hold more: anyone can send coins to
-//     it.
+//   - the bond account, distro_bonds, holds at least the bonds of the OPEN
+//     and UNDER_REVIEW challenges. It may hold more: anyone can send coins
+//     to it. What the distro module account holds does not count.
 func (k Keeper) CheckChallenges(ctx context.Context) error {
 	var errs []error
 	index := map[string]bool{}

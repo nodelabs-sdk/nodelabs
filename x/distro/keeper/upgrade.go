@@ -30,7 +30,8 @@ import (
 //     included, and prefix 0, which this module never uses;
 //  3. on the same copy, it runs InitGenesis with gs, which validates it
 //     again and also runs the start-up checks and the checks that need
-//     other modules (the module account holds the open challenges' bonds,
+//     other modules (the bond account, distro_bonds, holds the open
+//     challenges' bonds,
 //     and the slash destination is available);
 //  4. on the same copy, the audit (UpgradeAudit), as the last step of every
 //     upgrade that changes the module's state (Technical reference 13). A

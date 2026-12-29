@@ -172,7 +172,8 @@ tree formats.
 | `bonds` | `types.BondKeepers{Bank, Account, CommunityPool}`. | `Bank` and `Account` are required (panic). `CommunityPool` (`FundCommunityPool`) is optional: without it, the `COMMUNITY_POOL` slash destination is refused. |
 
 `NewKeeper` also panics when the account keeper has no module account
-permissions for `distro`, or when they do not include `Minter`.
+permissions for `distro` or for `distro_bonds`, or when `distro`'s do not
+include `Minter`.
 
 After the gate is built, give it to the keeper. Without it the node refuses to
 start:
@@ -181,36 +182,52 @@ start:
 app.DistroKeeper.SetFeeExemptChecker(app.FeeExemptGate)
 ```
 
-### Module account permissions and blocked address
+### Module accounts, permissions and blocked addresses
 
-The module mints rewards and holds challenge bonds. A module cannot give
-itself permissions, so the app sets them from the module's list:
-
-```go
-perms[distrotypes.ModuleName] = distrotypes.ModuleAccountPermissions(true)
-```
-
-`ModuleAccountPermissions(burn bool)` returns `Minter`, and `Burner` too when
-`burn` is true. Without `Burner`, the `BURN` slash destination is refused when
-parameters or genesis set it. This app passes `true`.
-
-Add the module account to the bank module's blocked addresses, so nobody can
-send to it directly:
+The module has two module accounts (D-226): `distro`
+(`types.ModuleName`), which mints the rewards claims pay, and
+`distro_bonds` (`types.BondAccountName`), which holds the bonds of the
+challenges not yet ruled on and nothing else. Claims never touch
+`distro_bonds`, and bonds never pass through `distro`. A module cannot give
+itself permissions, so the app sets both from the module's map:
 
 ```go
-blocked[authtypes.NewModuleAddress(distrotypes.ModuleName).String()] = true
+maps.Copy(perms, distrotypes.ModuleAccountPermissions(true))
 ```
 
-`InitGenesis` (and so `ReplaceEarlierModule`) stores the module account with
-these permissions when no account is stored at its address, so no ordinary
-account can be created there afterwards. An ordinary account at that address
-would make the bank keeper panic whenever the module mints, burns or takes a
-bond, so no claim or challenge would work. An account already stored there
-that is not the `distro` module account (an ordinary account, or another
-module's) makes `InitGenesis` fail with `ErrMinterUnavailable`, writing
-nothing; an upgrade handler rewrites it as the module account first. A stored
-`distro` module account is kept with the permissions it has; claims check for
-`Minter` when they mint.
+`ModuleAccountPermissions(burn bool)` returns `distro` with `Minter` and
+`distro_bonds` with `Burner` when `burn` is true, or with no permission when
+it is false. Without `Burner` on `distro_bonds`, the `BURN` slash destination
+is refused when parameters or genesis set it. This app passes `true`.
+
+Add both accounts to the bank module's blocked addresses, so nobody can send
+to them directly:
+
+```go
+for name := range distrotypes.ModuleAccountPermissions(true) {
+	blocked[authtypes.NewModuleAddress(name).String()] = true
+}
+```
+
+`InitGenesis` (and so `ReplaceEarlierModule`) stores the `distro` module
+account with these permissions when no account is stored at its address, so
+no ordinary account can be created there afterwards. An ordinary account at
+that address would make the bank keeper panic whenever the module mints, so
+no claim would work. An account already stored there that is not the
+`distro` module account (an ordinary account, or another module's) makes
+`InitGenesis` fail with `ErrMinterUnavailable`, writing nothing; an upgrade
+handler rewrites it as the module account first. A stored `distro` module
+account is kept with the permissions it has; claims check for `Minter` when
+they mint.
+
+`InitGenesis` sets up `distro_bonds` the same way, but never fails for it:
+with no account stored at its address it stores the bond account; a stored
+`distro_bonds` module account is kept as it is; and any other account stored
+there (an ordinary account someone sent coins to, a vesting account, another
+module's account) is turned into the bond account with the app's
+permissions, keeping its account number, its sequence and its balance, and
+the node logs that it did. The bonds of the challenges not yet ruled on are
+checked against `distro_bonds`' balance alone, whatever `distro` holds.
 
 ### Config
 
@@ -224,8 +241,9 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `approval.lockstep` | false | must be false |
 | `extensions.challenge.min` / `.max` | 6h / 30d | each 0 to 90d, min at most max |
 | `extensions.resume.min` / `.max` | 6h / 30d | each 0 to 90d, min at most max |
+| `limits.max_challenge_summary_bytes` | 512 | 32 to 4096 |
 | `limits.max_evidence_summary_bytes` | 1024 | 64 to 4096 |
-| `limits.max_evidence_additions` | 10 | 0 to 50 |
+| `limits.max_evidence_entries` | 10 | 1 to 50 |
 | `limits.max_reason_bytes` | 512 | 32 to 4096 |
 | `limits.max_implementation_id_bytes` | 32 | 16 to 64 |
 | `limits.max_uri_bytes` | 256 | 32 to 2048 |
@@ -806,7 +824,7 @@ app's fee-exemption gate (see [`feeexempt`](../../feeexempt/README.md)):
 | `RequiredFeeExemptMessages()` | `MsgVote` | 255,587 / 6,222 | 320,000 / 7,808 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgAuthorizeVotingAgent` | 65,030 / 161 | 82,000 / 256 | 1 |
 | `OptionalFeeExemptMessages()` | `MsgRevokeVotingAgent` | 11,688 / 158 | 15,000 / 256 | 1 |
-| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 495,664 / 14,574 | 620,000 / 18,240 | 1 |
+| `SelfClaimFeeExemptMessages()` | `MsgClaim` | 495,568 / 14,574 | 620,000 / 18,240 | 1 |
 
 Each published figure is the measured one plus 25%, rounded up to 1,000 gas
 or 64 bytes (`feeexempt.WithHeadroom`). The measurement tests in `app/`
@@ -997,7 +1015,9 @@ call:
   where an earlier module left an account without `Minter`, or an account
   that is not the `distro` module account (refused with
   `ErrMinterUnavailable`). With no account stored, the module account is
-  created. Last, on the same copy, it runs `UpgradeAudit`, and keeps nothing
+  created. The bond account, `distro_bonds`, is set up as `InitGenesis` does
+  and needs nothing from the handler; the bonds of open challenges in `gs`
+  must be in `distro_bonds` already. Last, on the same copy, it runs `UpgradeAudit`, and keeps nothing
   if the audit finds a problem. Memory in the
   upgrade block grows with the size of the old store.
 - **`UpgradeAudit(ctx) error`** checks every invariant over everything the
@@ -1111,7 +1131,7 @@ community pool: `challenges.slashing.destination` is
 `SLASH_DESTINATION_COMMUNITY_POOL`. An app built without a community pool
 keeper (`BondKeepers.CommunityPool` nil, or no `types.CommunityPoolKeeper`
 under depinject) must set another destination in its genesis:
-`SLASH_DESTINATION_BURN`, with the module account's `Burner` permission, or
+`SLASH_DESTINATION_BURN`, with `distro_bonds`' `Burner` permission, or
 `SLASH_DESTINATION_RECIPIENT` with `challenges.slashing.recipient`. Otherwise
 `InitGenesis` refuses the genesis with `ErrSlashDestinationUnavailable`.
 
@@ -1369,10 +1389,15 @@ so a revoked agent sends no new vote (`ErrNotVotingAgent`).
 ### Challenges
 
 Anyone may challenge a `VOTING`, `APPROVED` or `STALE` date with
-`MsgFileChallenge`, a summary and an optional `ipfs://` evidence link. Filing
-takes `challenges.bond` from the challenger into the module account; while the
-bond parameter is unset, nobody can file. There is no limit on challenges per
-date or account.
+`MsgFileChallenge`: the challenge's own summary (at most
+`limits.max_challenge_summary_bytes`), the bond, and optional evidence, a
+summary with an optional `ipfs://` link. The message states the bond, which
+must be exactly `challenges.bond`, so a challenger never posts an
+amount they did not sign for; filing takes it from the challenger into the
+bond account, `distro_bonds`. While the bond parameter is unset, nobody can
+file. There is no limit on challenges per date or account. Every later
+message about a challenge names its distribution type and date as well as
+its id, and is refused unless they are the challenge's.
 
 ```
 OPEN ──review──▶ UNDER_REVIEW ──uphold──▶ UPHELD    (bond returned; dates made STALE)
@@ -1381,8 +1406,10 @@ OPEN ──review──▶ UNDER_REVIEW ──uphold──▶ UPHELD    (bond re
 ```
 
 - Filing records the challenger's support of its own challenge (D-224).
-- While `OPEN`, the challenger may add evidence (up to
-  `limits.max_evidence_additions` times), any account may support it once
+- While `OPEN`, the challenger may add evidence, up to
+  `limits.max_evidence_entries` entries in all, any given at filing
+  included; the first entry, at filing or later, is entry 0. Any account may
+  support it once
   (D-29), and a supporter, the challenger included, may withdraw its support
   and support again (D-225). Support records who and when, with no weights
   (D-223): the challenge queries add up each supporter's weights in the
@@ -2059,26 +2086,38 @@ nodelabsd tx distro vote vote.json --from dev0 --chain-id nodelabs --keyring-bac
 
 ### MsgFileChallenge
 
-Signer: anyone. Fields: `challenger`, `distribution_type`, `day`, `summary`
-(required), `evidence_uri` (optional). Response: `challenge_id`.
+Signer: anyone. Fields: `challenger`, `distribution_type`, `date`, `bond`
+(required), `summary` (required), `evidence` (optional: an `EvidenceInput`,
+its `summary` required and its `uri` optional). Response: `challenge_id`.
 
-Checks: the summary is at most `limits.max_evidence_summary_bytes` and passes
-the text rule; the link is empty or `ipfs://` with a valid CID and path, at
-most `limits.max_uri_bytes` (`ErrInvalidChallenge`, `ErrInvalidText`); the
+Checks: the date (`ErrInvalidDate`); the summary is at most
+`limits.max_challenge_summary_bytes` and passes the text rule
+(`ErrInvalidChallenge`, `ErrInvalidText`); the evidence, when given, has a
+summary of at most `limits.max_evidence_summary_bytes` that passes the text
+rule and a link empty or `ipfs://` with a valid CID and path, at most
+`limits.max_uri_bytes` (`ErrInvalidEvidence`, `ErrInvalidText`); the
 challenger is an address the chain can pay, since the bond may be returned to
 it: one the bank module does not send to fails (`ErrInvalidAddress`); the
 distribution exists and is `VOTING`, `APPROVED` or `STALE`
 (`ErrNotChallengeable`); `challenges.bond` is set (`ErrChallengeBondNotSet`);
-the challenger pays the bond (`ErrInsufficientBond`). In the same step the
-challenger is recorded as a supporter, whatever its weight (D-224). Events:
-`challenge_filed`, then `challenge_supported` for the challenger.
+`bond` is exactly `challenges.bond`, the same denomination and amount
+(`ErrChallengeBondMismatch`, whose text gives the current bond: a message
+signed before governance changed the bond fails and is sent again); the
+challenger pays the bond (`ErrInsufficientBond`). No coin moves before every
+check passes. The bond goes from the challenger to `distro_bonds`. The
+challenge is stored with its summary; the evidence, when given, is its entry
+0, and otherwise it has none yet. In the same step the challenger is recorded
+as a supporter, whatever its weight (D-224). Events: `challenge_filed`, then
+`challenge_supported` for the challenger, then, when evidence is given,
+`challenge_evidence_added` with `evidence_index` 0.
 
 *Text rule*: valid UTF-8; no control character except line feed; none of the
 bidirectional controls U+202A to U+202E and U+2066 to U+2069; a required field
 has at least one visible character, and an optional one is empty or has one.
 
 ```bash
-nodelabsd tx distro file-challenge network $DATE "Rewards for node X are double counted" \
+nodelabsd tx distro file-challenge network $DATE 1000000000000000000000anodelabs "Rewards for node X are double counted" \
+  --evidence-summary "Node X appears twice in the rewards tree" \
   --evidence-uri ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi --from dev0 $FLAGS
 ```
 
@@ -2087,22 +2126,36 @@ On `scripts/testnet.sh` the bond is 1,000 tokens (10^21 `anodelabs`), which
 
 ### MsgAddChallengeEvidence
 
-Signer: the challenger. Fields: `challenger`, `challenge_id`, `summary`,
-`evidence_uri`. Response: `entry`. Checks: the evidence as above
-(`ErrInvalidEvidence`); the challenge exists (`ErrChallengeNotFound`); the
-signer filed it (`ErrNotChallenger`); it is `OPEN` (`ErrChallengeNotOpen`,
-`ErrChallengeResolved`); fewer than `limits.max_evidence_additions` entries
-added (`ErrTooManyEvidenceAdditions`). Event: `challenge_evidence_added`.
+Signer: the challenger. Fields: `challenger`, `challenge_id`,
+`distribution_type`, `date`, `evidence` (required, an `EvidenceInput` as for
+filing). Response: `evidence_index`, the new entry's position. Checks: the
+evidence as above (`ErrInvalidEvidence`); the challenge exists
+(`ErrChallengeNotFound`); the type and date are the challenge's
+(`ErrChallengeDistributionMismatch`); the signer filed it
+(`ErrNotChallenger`); it is `OPEN` (`ErrChallengeNotOpen`,
+`ErrChallengeResolved`); it has fewer than `limits.max_evidence_entries`
+entries, counting any given at filing (`ErrTooManyEvidenceEntries`). Event:
+`challenge_evidence_added`.
+
+Every message about an existing challenge (adding evidence, supporting,
+withdrawing support, review, uphold, reject, close) names the challenged
+distribution's `distribution_type` and `date` after `challenge_id`. A missing
+or malformed date fails with `ErrInvalidDate`; a missing type, or a type or
+date that is not the challenge's, fails with
+`ErrChallengeDistributionMismatch`, checked right after the challenge is
+read and before anything else, so the message changes nothing.
 
 ```bash
-nodelabsd tx distro add-challenge-evidence 1 "Node X appears twice in the rewards tree" \
+nodelabsd tx distro add-challenge-evidence 1 network $DATE "Node X appears twice in the rewards tree" \
   --evidence-uri ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG --from dev0 $FLAGS
 ```
 
 ### MsgSupportChallenge
 
-Signer: any account (D-29). Fields: `supporter`, `challenge_id`. Checks: the
-challenge exists (`ErrChallengeNotFound`) and is `OPEN`
+Signer: any account (D-29). Fields: `supporter`, `challenge_id`,
+`distribution_type`, `date`. Checks: the challenge exists
+(`ErrChallengeNotFound`), names the distribution
+(`ErrChallengeDistributionMismatch`) and is `OPEN`
 (`ErrChallengeNotOpen`, `ErrChallengeResolved`); the account does not
 support it already (`ErrAlreadySupported`; a challenger supports its own
 from filing). Weight is not checked: the record holds who and when, and the
@@ -2110,55 +2163,60 @@ challenge queries add up each supporter's weights when asked (D-223). Event:
 `challenge_supported` (the challenge and the supporter).
 
 ```bash
-nodelabsd tx distro support-challenge 1 --from validator $FLAGS
+nodelabsd tx distro support-challenge 1 network $DATE --from validator $FLAGS
 ```
 
 ### MsgWithdrawChallengeSupport
 
 Signer: a supporter, the challenger included. Fields: `supporter`,
-`challenge_id`. Pays the normal fee. Checks: the challenge exists
-(`ErrChallengeNotFound`) and is `OPEN` (`ErrChallengeNotOpen`,
+`challenge_id`, `distribution_type`, `date`. Pays the normal fee. Checks: the
+challenge exists (`ErrChallengeNotFound`), names the distribution
+(`ErrChallengeDistributionMismatch`) and is `OPEN` (`ErrChallengeNotOpen`,
 `ErrChallengeResolved`); the account supports it (`ErrNotSupporter`).
 Effects: the support record is deleted (D-225); the challenge and its bond
 do not change, and the account can support it again while it is `OPEN`.
 Event: `challenge_support_withdrawn` (the challenge and the supporter).
 
 ```bash
-nodelabsd tx distro withdraw-challenge-support 1 --from validator $FLAGS
+nodelabsd tx distro withdraw-challenge-support 1 network $DATE --from validator $FLAGS
 ```
 
 ### MsgReviewChallenge
 
 Signer: a holder of `challenge.review`. Fields: `signer`,
-`challenge_id`, `reason` (optional). Checks: the reason (`ErrInvalidReason`);
-the challenge exists; the grant (`ErrUnauthorized`); `OPEN`. Event:
-`challenge_under_review`.
+`challenge_id`, `distribution_type`, `date`; a review takes no reason.
+Checks: the challenge exists; it names the distribution
+(`ErrChallengeDistributionMismatch`); the grant (`ErrUnauthorized`); `OPEN`.
+Effects: `UNDER_REVIEW`, with the block's height and time as
+`reviewed_height` and `reviewed_time`. Event: `challenge_under_review` (the
+challenge and the signer).
 
 ```bash
-nodelabsd tx distro review-challenge 1 --reason "Checking the rewards tree" --from validator $FLAGS
+nodelabsd tx distro review-challenge 1 network $DATE --from validator $FLAGS
 ```
 
 ### MsgUpholdChallenge
 
 Signer: a holder of `challenge.uphold`. Fields: `signer`, `challenge_id`,
-`resolution_summary` and `resolution_uri` (both optional, each without the
-other, D-126). Checks: the summary, at most `limits.max_reason_bytes` and
+`distribution_type`, `date`, `resolution_summary` and `resolution_uri` (both
+optional, each without the other, D-126). Checks: the summary, at most `limits.max_reason_bytes` and
 the text rule, and the URI, empty or `ipfs://` with a valid CID and path, at
 most `limits.max_uri_bytes` (`ErrInvalidResolution`, `ErrInvalidText`); the
-challenge exists; the grant;
+challenge exists; it names the distribution
+(`ErrChallengeDistributionMismatch`); the grant;
 `UNDER_REVIEW` (`ErrChallengeNotUnderReview`, `ErrChallengeResolved`); its
 date counts it open and is `VOTING`, `APPROVED` or `STALE`
 (`ErrRecordMismatch`); every date it would make stale has records that
 agree with its status, a `finalized_height` of 0 and a date after its
 type's `last_finalized_day` (`ErrRecordMismatch`, before the bond is
-settled). Effects: the whole bond is returned and
+settled). Effects: the whole bond is returned from `distro_bonds` and
 `slashed_amount` is 0 of the bond's coin; the date and later
 `VOTING` or `APPROVED` dates of its type become `STALE`, each with `root`,
 `summary_root`, `rewards_root`, `summary` and `next_tally_time` cleared. Events:
 `distributions_marked_stale` (if any date changed), `challenge_resolved`.
 
 ```bash
-nodelabsd tx distro uphold-challenge 1 --resolution-summary "Node X was counted twice" \
+nodelabsd tx distro uphold-challenge 1 network $DATE --resolution-summary "Node X was counted twice" \
   --resolution-uri ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG --from validator $FLAGS
 ```
 
@@ -2168,25 +2226,28 @@ date); `--gas auto` covers it.
 ### MsgRejectChallenge and MsgCloseChallenge
 
 Signer: a holder of `challenge.reject` or `challenge.close`. Fields:
-`signer`, `challenge_id`, `slash_fraction` (0 to 1, default 0),
+`signer`, `challenge_id`, `distribution_type`, `date`, `slash_fraction`
+(0 to 1, default 0),
 `min_remaining` (optional), `resolution_summary` and `resolution_uri` (both
 optional, as for an uphold).
 
 Checks, in order: the summary and URI (`ErrInvalidResolution`,
 `ErrInvalidText`); the fraction (`ErrInvalidSlashFraction`);
 `min_remaining`, default `extensions.challenge.min`, from that min to
-`extensions.challenge.max` (`ErrInvalidDuration`); the challenge; the grant; `UNDER_REVIEW`; the date's
+`extensions.challenge.max` (`ErrInvalidDuration`); the challenge; its
+distribution (`ErrChallengeDistributionMismatch`); the grant; `UNDER_REVIEW`; the date's
 record (`ErrRecordMismatch`); for a slash above zero, the destination
 (`ErrSlashDestinationUnavailable`). Effects: slash `truncate(bond ×
-slash_fraction)` and return the rest, recording the slashed part as
+slash_fraction)` from `distro_bonds` to the destination and return the rest
+to the challenger, recording the slashed part as
 `slashed_amount` in the bond's coin (0 when nothing is slashed); leave at
 least `min_remaining` of the date's challenge period. Events:
 `challenge_period_extended` (cause `rejection` or `close`, if a time moved),
 `challenge_resolved`.
 
 ```bash
-nodelabsd tx distro reject-challenge 1 --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from validator $FLAGS
-nodelabsd tx distro close-challenge 1 --resolution-summary "A duplicate of challenge 2" --from validator $FLAGS
+nodelabsd tx distro reject-challenge 1 network $DATE --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from validator $FLAGS
+nodelabsd tx distro close-challenge 1 network $DATE --resolution-summary "A duplicate of challenge 2" --from validator $FLAGS
 ```
 
 ### MsgExtendChallengePeriod
@@ -2638,7 +2699,10 @@ voting agent (`ErrVotingAgentNotFound`), whether the node is active under
 its operator (`ErrNodeNotActive`), and whether the date is `VOTING`
 (`ErrDistributionNotVoting`).
 
-**Challenges.** `challenge` returns a `ChallengeView`. `challenges` lists a
+**Challenges.** `challenge` returns a `ChallengeView`, with the challenge's
+own `summary` after its `bond` and its `evidence` entries in the order they
+were added (none when it was filed without evidence and nothing was added
+since). `challenges` lists a
 date's challenges in id order, filtered by `--status` when given.
 `challenge-supporters` lists who supports a challenge, in address order,
 with when each supported it; it gives the challenge's `distribution_type`,
@@ -2695,7 +2759,7 @@ keeper is built and at start-up (see [Start-up checks](#start-up-checks)).
 
 Every event about a distribution carries `distribution_type`, `date`
 (`YYYY-MM-DD`) and `round`; every challenge event carries `challenge_id`,
-`distribution_type`, `date` and `round`. Dates are `YYYY-MM-DD` in attributes named `date` or ending in `_date`; the pause events keep `effective_day` and `previous_effective_day`, also `YYYY-MM-DD`, and `allocation_for_day` is an amount. Roots are lowercase hex. Times are
+`distribution_type`, `date` and `round`. Dates are `YYYY-MM-DD` in attributes named `date` or ending in `_date`; the pause events keep `effective_day` and `previous_effective_day`, also `YYYY-MM-DD`. `allocation_for_date` is an amount. Roots are lowercase hex. Times are
 RFC 3339 in UTC. An empty value means "none".
 
 **From the block step** (begin-block events):
@@ -2714,7 +2778,7 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_closed` | distribution, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | A date is closed: by EndBlock once every reward is paid, or at finalization when it has no rewards (D-222). |
 | `closing_blocked` | distribution, `reason`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | EndBlock finds a fully paid date failing a closing check; it stays `FINALIZED`, its chunks are kept, and it is not tried again. `reason` lists, separated by commas, `not_finalized`, `claims_record_missing`, `approved_root_mismatch`, `claimed_count_mismatch`, `claim_chunks_mismatch` and `claimed_total_mismatch`. Never expected. |
 | `finalization_blocked` | distribution, `reason`,
- `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_day` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, or the date before it is missing, under another key, not finalized or without a `finalized_time`), `round_record`, `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `CandidateRoots` record, or it has no summary), `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable`, `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped), `open_challenge_mismatch` (every other check passed and `open_challenge_count` is 0, but a challenge on the date is still `OPEN` or `UNDER_REVIEW`) and `claims_already_recorded` (every other check passed, but the date already has a claims record or a claim chunk, D-222). |
+ `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_date` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, or the date before it is missing, under another key, not finalized or without a `finalized_time`), `round_record`, `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `CandidateRoots` record, or it has no summary), `algorithm_mismatch` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable`, `scheduled_emission_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), `schedule_unavailable`, `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped), `open_challenge_mismatch` (every other check passed and `open_challenge_count` is 0, but a challenge on the date is still `OPEN` or `UNDER_REVIEW`) and `claims_already_recorded` (every other check passed, but the date already has a claims record or a claim chunk, D-222). |
 
 | `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `candidate_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it); or creating, opening or tallying finds a date whose records disagree with its status (`record` `distribution` with `fields` `finalized_height`, or `distribution_type` with `last_finalized_day`); or opening finds the new round's record already there (`record` `round`, `fields` `exists`). The date is skipped and its type's later dates wait. Never expected. |
 | `claim_chunks_kept` | distribution, `status`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | With `pruning.claim_chunks` on, a date waiting in `ClaimChunksToPrune` fails the check before its chunks are pruned (not `CLOSED`, `claimed_reward_count` below R, or `claimed_reward_total` below its total): its chunks are kept and it is not tried again. |
@@ -2744,11 +2808,11 @@ root in the same form.
 | `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
 | `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
 | `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
-| `challenge_filed` | challenge, `challenger`, `summary`, `evidence_uri`, `bond` | file |
-| `challenge_evidence_added` | challenge, `challenger`, `entry`, `summary`, `evidence_uri` | add evidence |
+| `challenge_filed` | challenge, `challenger`, `bond` | file |
+| `challenge_evidence_added` | challenge, `challenger`, `evidence_index` | add evidence; file with evidence (index 0, after `challenge_filed` and `challenge_supported`) |
 | `challenge_supported` | challenge, `supporter` | file (for the challenger), support |
 | `challenge_support_withdrawn` | challenge, `supporter` | withdraw support |
-| `challenge_under_review` | challenge, `signer`, `reason` | review |
+| `challenge_under_review` | challenge, `signer` | review |
 | `challenge_resolved` | challenge, `outcome` (`upheld`, `rejected`, `closed`), `signer`, `resolution_summary`, `resolution_uri`, `slash_fraction`, `slashed_amount` (the coin moved, `0` and the bond's denomination when nothing was), `slash_destination`, `amount_returned`, `min_remaining`, `stale_distributions` | uphold, reject, close |
 | `distributions_marked_stale` | challenge, `stale_distributions` (`type/date/round`, comma-joined) | uphold, when a date changed |
 | `challenge_period_extended` | distribution, `cause` (`extension`, `rejection`, `close`, `resume`), `challenge_id`, `signer`, `min_remaining`, `challenge_period_end_time`, `min_challenge_period_end_time` | extend, reject, close, resume; only when a time moved |
@@ -2952,10 +3016,10 @@ statuses by their short names, such as `VOTING`.
 | 1144 | `ErrChallengeNotUnderReview` | Ruling on an `OPEN` challenge. |
 | 1145 | `ErrSlashDestinationUnavailable` | The app cannot send a slash where the parameters say. |
 | 1146 | `ErrInsufficientBond` | The challenger cannot pay the bond. |
-| 1147 | `ErrInvalidChallenge` | A bad summary or link when filing. |
+| 1147 | `ErrInvalidChallenge` | A bad challenge summary when filing: missing, too long or without a visible character. |
 | 1148 | `ErrInvalidEvidence` | A bad evidence summary or link. |
 | 1149 | `ErrNotChallenger` | Adding evidence to another's challenge. |
-| 1150 | `ErrTooManyEvidenceAdditions` | The challenge has the most added entries. |
+| 1150 | `ErrTooManyEvidenceEntries` | The challenge has `limits.max_evidence_entries` evidence entries, any given at filing included. |
 | 1151 | `ErrChallengeNotFound` | No such challenge (ids start at 1). |
 | 1152 | `ErrChallengeNotOpen` | Evidence, support or review on a challenge under review. |
 | 1153 | `ErrChallengeResolved` | Acting on a ruled challenge. |
@@ -3019,6 +3083,8 @@ statuses by their short names, such as `VOTING`.
 | 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote`, `Votes` and `VoteSummary` once its votes', `VoteAllowance` once its vote counters'. |
 | 1212 | `ErrQueryDisabled` | `TallyPreview`, `ChallengeSupport` or `Audit` on a node whose operator has not turned it on; the text names the `app.toml` option (see [Node options](#node-options)). Nothing is read. |
 | 1213 | `ErrPageTooLarge` | A paged query's `pagination.limit` is above the node's largest page (`distro.queries.max-page-size`, 1,000 unless changed); the text gives the maximum. Nothing is read. |
+| 1214 | `ErrChallengeBondMismatch` | A filing's `bond` is not exactly `challenges.bond`; the text gives the current bond. No coin moves. |
+| 1215 | `ErrChallengeDistributionMismatch` | A message about a challenge names no distribution type, or a type or date that is not the challenge's. Nothing changes. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -3072,11 +3138,13 @@ Heights recorded in different blocks are not compared, only times: a chain
 restarted from an export starts again at a lower height, so a date finalized
 before the restart and closed after it has a `closed_height` below its
 `finalized_height`. `InitGenesis` also checks that the
-module account holds the bonds of open challenges (bank's genesis runs first)
-and that the slash destination is available, then runs the start-up checks.
-It refuses an account at the module address that is not the `distro` module
-account, and stores the module account when none is stored (see
-[Module account permissions and blocked address](#module-account-permissions-and-blocked-address)).
+bond account, `distro_bonds`, holds the bonds of open challenges (bank's
+genesis runs first; what `distro` holds does not count) and that the slash
+destination is available, then runs the start-up checks. It refuses an
+account at the module address that is not the `distro` module account,
+stores the module account when none is stored, and sets up `distro_bonds`
+(see
+[Module accounts, permissions and blocked addresses](#module-accounts-permissions-and-blocked-addresses)).
 
 The indexes `AgentsByOperator`, `ChallengesByDistribution` and
 `ClaimChunksToPrune` are not exported; import rebuilds them. A genesis may start

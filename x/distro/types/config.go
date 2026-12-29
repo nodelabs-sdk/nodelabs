@@ -37,8 +37,9 @@ func DefaultConfig() Config {
 			Resume:    ExtensionRange{Min: 6 * time.Hour, Max: 30 * Day},
 		},
 		Limits: LimitsConfig{
+			MaxChallengeSummaryBytes: 512,
 			MaxEvidenceSummaryBytes:  1024,
-			MaxEvidenceAdditions:     10,
+			MaxEvidenceEntries:       10,
 			MaxReasonBytes:           512,
 			MaxImplementationIdBytes: 32,
 			MaxUriBytes:              256,
@@ -78,8 +79,9 @@ const Day = 24 * time.Hour
 // configUints lists every uint32 config value with its inclusive range
 // (Technical reference 5.2).
 var configUints = []uintRange[Config]{
+	{"limits.max_challenge_summary_bytes", 32, MaxChallengeSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxChallengeSummaryBytes }},
 	{"limits.max_evidence_summary_bytes", 64, MaxEvidenceSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceSummaryBytes }},
-	{"limits.max_evidence_additions", 0, MaxEvidenceAdditionsCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceAdditions }},
+	{"limits.max_evidence_entries", 1, MaxEvidenceEntriesCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceEntries }},
 	{"limits.max_reason_bytes", 32, MaxReasonBytesCeiling, func(c Config) uint32 { return c.Limits.MaxReasonBytes }},
 	{"limits.max_implementation_id_bytes", 16, MaxImplementationIDBytes, func(c Config) uint32 { return c.Limits.MaxImplementationIdBytes }},
 	{"limits.max_uri_bytes", 32, MaxURIBytesCeiling, func(c Config) uint32 { return c.Limits.MaxUriBytes }},

@@ -71,14 +71,91 @@ func setTrusted(t testing.TB, f *keepertest.Fixture, members ...string) {
 // distribution's last reward leaves it closed (Technical reference 8.7).
 // Tests of the end-of-block step itself use keeper.NewMsgServerImpl and run
 // EndBlock themselves.
+//
+// For tests about something else, it also fills in what a challenge
+// message must state when the test leaves it out: a filing's bond, as
+// challenges.bond now, and the challenged distribution's type and date in
+// the other challenge messages, both read from the stored challenge, when
+// both are empty. It fills in nothing a test gives. The tests of those
+// checks (TestFileChallengeBondMismatch, TestChallengeDistributionNamed)
+// send through keeper.NewMsgServerImpl, which fills in nothing.
 func newMsgServer(f *keepertest.Fixture) types.MsgServer {
 	return endingMsgServer{MsgServer: keeper.NewMsgServerImpl(f.Keeper), f: f}
 }
 
-// endingMsgServer runs EndBlock after each successful claim.
+// endingMsgServer runs EndBlock after each successful claim, and fills in
+// what newMsgServer says.
 type endingMsgServer struct {
 	types.MsgServer
 	f *keepertest.Fixture
+}
+
+// target fills in a challenge message's distribution type and date from
+// the stored challenge when the test gave neither. For a challenge that
+// does not exist it fills in a well-formed type and date, so the message
+// reaches the handler's own not-found check.
+func (s endingMsgServer) target(ctx context.Context, id uint64, typ, date *string) {
+	if *typ != "" || *date != "" {
+		return
+	}
+	if c, err := s.f.Keeper.Challenges.Get(ctx, id); err == nil {
+		*typ, *date = c.DistributionType, types.DateFromDay(c.Day)
+		return
+	}
+	*typ, *date = "network", "2026-01-01"
+}
+
+func (s endingMsgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallenge) (*types.MsgFileChallengeResponse, error) {
+	if msg.Bond.Denom == "" && msg.Bond.Amount.IsNil() {
+		m := *msg
+		if p, err := s.f.Keeper.GetParams(ctx); err == nil && p.Challenges.Bond.Denom != "" {
+			m.Bond = p.Challenges.Bond
+		}
+		msg = &m
+	}
+	return s.MsgServer.FileChallenge(ctx, msg)
+}
+
+func (s endingMsgServer) AddChallengeEvidence(ctx context.Context, msg *types.MsgAddChallengeEvidence) (*types.MsgAddChallengeEvidenceResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.AddChallengeEvidence(ctx, &m)
+}
+
+func (s endingMsgServer) SupportChallenge(ctx context.Context, msg *types.MsgSupportChallenge) (*types.MsgSupportChallengeResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.SupportChallenge(ctx, &m)
+}
+
+func (s endingMsgServer) WithdrawChallengeSupport(ctx context.Context, msg *types.MsgWithdrawChallengeSupport) (*types.MsgWithdrawChallengeSupportResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.WithdrawChallengeSupport(ctx, &m)
+}
+
+func (s endingMsgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewChallenge) (*types.MsgReviewChallengeResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.ReviewChallenge(ctx, &m)
+}
+
+func (s endingMsgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (*types.MsgUpholdChallengeResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.UpholdChallenge(ctx, &m)
+}
+
+func (s endingMsgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (*types.MsgRejectChallengeResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.RejectChallenge(ctx, &m)
+}
+
+func (s endingMsgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChallenge) (*types.MsgCloseChallengeResponse, error) {
+	m := *msg
+	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	return s.MsgServer.CloseChallenge(ctx, &m)
 }
 
 func (s endingMsgServer) Claim(ctx context.Context, msg *types.MsgClaim) (*types.MsgClaimResponse, error) {

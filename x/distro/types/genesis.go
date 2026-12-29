@@ -34,9 +34,8 @@ func DefaultModuleTotals() ModuleTotals {
 // and their change counters, votes, candidate roots and vote counters, root
 // tallies and tallies, challenges and their supports
 // (validateChallengeRecords) and claim chunks (validateClaims). Whether the
-// module account holds the bonds of
-// the challenges not yet ruled on needs the bank module: InitGenesis checks
-// it. Without the definitions a type's first date is taken from its
+// bond account, distro_bonds, holds the bonds of the challenges not yet
+// ruled on needs the bank module: InitGenesis checks it. Without the definitions a type's first date is taken from its
 // records: the day after its last_finalized_day, or its earliest
 // distribution if that is earlier. The checks that need the
 // definitions are made by ValidateWithTypes, which the module's genesis

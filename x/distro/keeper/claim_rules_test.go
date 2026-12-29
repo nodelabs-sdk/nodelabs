@@ -431,7 +431,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	f.Rules.Types, f.Rules.Uncovered, f.Rules.Emission = lc.Rules.Types, lc.Rules.Uncovered, lc.Rules.Emission
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), lc.Bank.ModuleBalance()...)
+	f.Bank.Fund(keepertest.ModuleAddress(types.BondAccountName).String(), lc.Bank.BondBalance()...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, before))
 	ms := newMsgServer(f)
 	one := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager()).WithGasMeter(storetypes.NewInfiniteGasMeter())

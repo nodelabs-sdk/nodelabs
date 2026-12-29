@@ -25,18 +25,21 @@ import (
 //	                              --reject--> REJECTED
 //	                              --close---> CLOSED
 //
-// A challenge takes challenges.bond from the challenger into the module
-// account, and its date's open_challenge_count counts it while it is OPEN or
+// A challenge takes challenges.bond from the challenger into the bond
+// account, distro_bonds (D-226), and its date's open_challenge_count counts
+// it while it is OPEN or
 // UNDER_REVIEW. The finalize walk reads that count from the date it already
 // holds, so a challenge holds back its date's finalization, and the dates
-// after it, at no extra read. A ruling returns the bond, less any slash, and
-// takes the challenge off the count.
+// after it, at no extra read. A ruling returns the bond from distro_bonds,
+// less any slash, and takes the challenge off the count. No bond ever moves
+// through the distro account, which only mints and pays rewards.
 
-// moduleAddress returns the module account's address from the app's module
-// account permission map. NewKeeper refuses to build without the map's entry,
-// so it is never nil. It reads and writes nothing.
-func (k Keeper) moduleAddress() sdk.AccAddress {
-	addr, _ := k.bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+// moduleAddress returns a module account's address from the app's module
+// account permission map: the distro account's or the bond account's.
+// NewKeeper refuses to build without either entry, so it is never nil. It
+// reads and writes nothing.
+func (k Keeper) moduleAddress(name string) sdk.AccAddress {
+	addr, _ := k.bonds.Account.GetModuleAddressAndPermissions(name)
 	return addr
 }
 
@@ -45,36 +48,38 @@ func (k Keeper) moduleAddress() sdk.AccAddress {
 // the settings change (UpdateParams), at genesis (InitGenesis), and again
 // when a ruling slashes, and reads, in order:
 //
-//  1. the account stored at the module address, with the account keeper's
-//     GetAccount, which never creates one. An account stored there that is
-//     not a module account makes every destination unavailable: the bank
-//     keeper would panic on it.
-//  2. for BURN, the Burner permission: on the stored module account when
-//     there is one, since that is what the bank keeper's BurnCoins loads and
-//     panics without; otherwise in the app's permission map, from which the
-//     bank keeper creates the account on first use.
+//  1. the account stored at the bond account's address, distro_bonds, with
+//     the account keeper's GetAccount, which never creates one. An account
+//     stored there that is not a module account makes every destination
+//     unavailable: the bank keeper would panic on it. InitGenesis turns such
+//     an account into the bond account before it checks.
+//  2. for BURN, the Burner permission of distro_bonds, which slashes are
+//     burned from: on the stored module account when there is one, since
+//     that is what the bank keeper's BurnCoins loads and panics without;
+//     otherwise in the app's permission map, from which the bank keeper
+//     creates the account on first use.
 //  3. for COMMUNITY_POOL, that a community pool keeper was given; for
 //     RECIPIENT, an address the bank module sends to.
 func (k Keeper) checkSlashDestination(ctx context.Context, s types.Slashing) error {
-	addr, perms := k.bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+	addr, perms := k.bonds.Account.GetModuleAddressAndPermissions(types.BondAccountName)
 	stored := k.bonds.Account.GetAccount(ctx, addr)
 	var macc sdk.ModuleAccountI
 	if stored != nil {
 		var ok bool
 		if macc, ok = stored.(sdk.ModuleAccountI); !ok {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the account stored at the %s module address %s is not a module account, so no slash can be sent from it",
-				s.Destination, types.ModuleName, addr)
+				s.Destination, types.BondAccountName, addr)
 		}
 	}
 	switch s.Destination {
 	case types.SlashDestination_SLASH_DESTINATION_BURN:
 		if macc != nil && !macc.HasPermission(authtypes.Burner) {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the stored %s module account has no %s permission",
-				s.Destination, types.ModuleName, authtypes.Burner)
+				s.Destination, types.BondAccountName, authtypes.Burner)
 		}
 		if macc == nil && !slices.Contains(perms, authtypes.Burner) {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the app gives the %s module account no %s permission",
-				s.Destination, types.ModuleName, authtypes.Burner)
+				s.Destination, types.BondAccountName, authtypes.Burner)
 		}
 	case types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL:
 		if k.bonds.CommunityPool == nil {
@@ -101,9 +106,10 @@ func bondSplit(c types.Challenge, fraction sdkmath.LegacyDec) (slashed, returned
 	return slashed, sdk.NewCoin(c.Bond.Denom, c.Bond.Amount.Sub(slashed.Amount))
 }
 
-// settleBond pays out a ruled challenge's bond from the module account:
-// the slash to the slash destination in force now, and the rest back to the
-// challenger (bondSplit). The caller has checked the destination
+// settleBond pays out a ruled challenge's bond from the bond account,
+// distro_bonds: the slash to the slash destination in force now, and the
+// rest back to the challenger (bondSplit). Every destination is paid
+// straight from distro_bonds. The caller has checked the destination
 // (checkSlashDestination) when the slash is above nothing; a slash of
 // nothing sends nothing to the destination, so it is not checked.
 func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, returned sdk.Coin, s types.Slashing) error {
@@ -112,18 +118,18 @@ func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, retu
 		coins := sdk.NewCoins(slashed)
 		switch s.Destination {
 		case types.SlashDestination_SLASH_DESTINATION_BURN:
-			err = k.bonds.Bank.BurnCoins(ctx, types.ModuleName, coins)
+			err = k.bonds.Bank.BurnCoins(ctx, types.BondAccountName, coins)
 		case types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL:
-			err = k.bonds.CommunityPool.FundCommunityPool(ctx, coins, k.moduleAddress())
+			err = k.bonds.CommunityPool.FundCommunityPool(ctx, coins, k.moduleAddress(types.BondAccountName))
 		case types.SlashDestination_SLASH_DESTINATION_RECIPIENT:
-			err = k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.ModuleName, sdk.MustAccAddressFromBech32(s.Recipient), coins)
+			err = k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.BondAccountName, sdk.MustAccAddressFromBech32(s.Recipient), coins)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	if returned.IsPositive() {
-		return k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.ModuleName,
+		return k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.BondAccountName,
 			sdk.MustAccAddressFromBech32(c.Challenger), sdk.NewCoins(returned))
 	}
 	return nil

@@ -230,8 +230,7 @@ func (lc *liveChain) rootOf(date string, round uint32) string {
 // file files a challenge by the challenger on a network date.
 func (lc *liveChain) file(t testing.TB, ctx sdk.Context, date string) uint64 {
 	t.Helper()
-	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Date: date,
-		Summary: "the current release credits held Nano licenses wrongly", EvidenceUri: "ipfs://" + cidV1})
+	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Date: date, Summary: "the current release credits held Nano licenses wrongly", Evidence: &types.EvidenceInput{Summary: "the current release credits held Nano licenses wrongly", Uri: "ipfs://" + cidV1}})
 	require.NoError(t, err)
 	return res.ChallengeId
 }
@@ -277,7 +276,7 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	exported, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, exported.ValidateWithTypes(lc.Keeper.TypeDefinitions()))
-	f, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance())
+	f, err := lc.ImportFresh(t, exported, lc.Bank.BondBalance())
 	require.NoError(t, err)
 	again, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)

@@ -49,7 +49,7 @@ after what the module adds. A code missing from the list is retired and is never
 | 1147 | `ErrInvalidChallenge` | invalid challenge | Unknown |
 | 1148 | `ErrInvalidEvidence` | invalid evidence | Unknown |
 | 1149 | `ErrNotChallenger` | signer is not the challenger | Unknown |
-| 1150 | `ErrTooManyEvidenceAdditions` | too many evidence additions | Unknown |
+| 1150 | `ErrTooManyEvidenceEntries` | too many evidence entries | Unknown |
 | 1151 | `ErrChallengeNotFound` | challenge not found | NotFound |
 | 1152 | `ErrChallengeNotOpen` | challenge not open | Unknown |
 | 1153 | `ErrChallengeResolved` | challenge already resolved | Unknown |
@@ -101,3 +101,5 @@ after what the module adds. A code missing from the list is retired and is never
 | 1211 | `ErrRecordsPruned` | records pruned | NotFound |
 | 1212 | `ErrQueryDisabled` | query disabled on this node | Unknown |
 | 1213 | `ErrPageTooLarge` | page too large | Unknown |
+| 1214 | `ErrChallengeBondMismatch` | bond is not the network's challenge bond | Unknown |
+| 1215 | `ErrChallengeDistributionMismatch` | distribution is not the challenged one | Unknown |

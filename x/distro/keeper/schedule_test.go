@@ -228,7 +228,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			require.Len(t, blocked, 1, "reported once")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
-			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDay)
+			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
 			require.Equal(t, c.read, hasScheduled)
 			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
 			require.True(t, hasApproved)

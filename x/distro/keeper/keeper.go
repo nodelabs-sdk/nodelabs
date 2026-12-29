@@ -301,12 +301,16 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	}
 	// The bank keeper panics on a module with no entry in the account
 	// keeper's permission map, so a missing entry would surface only when
-	// the first challenge is filed.
-	addr, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
-	if addr == nil {
-		panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add it to the app's module account "+
-			"permissions (maccPerms) with types.ModuleAccountPermissions: %s, and %s if slashed bonds may be burned", types.ModuleName, authtypes.Minter, authtypes.Burner))
+	// the first claim is paid or the first challenge is filed. Both module
+	// accounts are checked (D-226).
+	for _, name := range []string{types.ModuleName, types.BondAccountName} {
+		if addr, _ := bonds.Account.GetModuleAddressAndPermissions(name); addr == nil {
+			panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add the module's two accounts to the app's "+
+				"module account permissions (maccPerms) with types.ModuleAccountPermissions: %s with %s, and %s with %s if slashed bonds may be burned",
+				name, types.ModuleName, authtypes.Minter, types.BondAccountName, authtypes.Burner))
+		}
 	}
+	_, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
 	// Claims mint what they pay (D-65, Technical reference 16): the app
 	// must give the module account the Minter permission. A claim also
 	// checks the account the chain stores (checkMinter), which an older

@@ -409,5 +409,6 @@ message ModuleTotals {
     (amino.dont_omitempty) = true
   ];
   // The bonds held for challenges are not kept here: they are the bonds of
-  // the OPEN and UNDER_REVIEW challenges, held in the module account.
+  // the OPEN and UNDER_REVIEW challenges, held in the bond account,
+  // distro_bonds.
 }

@@ -74,8 +74,8 @@ message GenesisState {
   repeated AgentChangeCounter agent_change_counters = 18 [(gogoproto.nullable) = false];
   // challenges are every challenge, in every status, in id order. Their
   // index by distribution is not exported: import rebuilds it. The bonds of
-  // the OPEN and UNDER_REVIEW ones are in the module account's balance,
-  // which the bank module exports.
+  // the OPEN and UNDER_REVIEW ones are in the bond account's balance,
+  // distro_bonds', which the bank module exports.
   repeated Challenge challenges = 19 [(gogoproto.nullable) = false];
   // challenge_supporters are every support record, with no weights
   // (D-223).

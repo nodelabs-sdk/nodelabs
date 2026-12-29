@@ -3128,8 +3128,8 @@ type GenesisState struct {
 	AgentChangeCounters []*AgentChangeCounter `protobuf:"bytes,18,rep,name=agent_change_counters,json=agentChangeCounters,proto3" json:"agent_change_counters,omitempty"`
 	// challenges are every challenge, in every status, in id order. Their
 	// index by distribution is not exported: import rebuilds it. The bonds of
-	// the OPEN and UNDER_REVIEW ones are in the module account's balance,
-	// which the bank module exports.
+	// the OPEN and UNDER_REVIEW ones are in the bond account's balance,
+	// distro_bonds', which the bank module exports.
 	Challenges []*Challenge `protobuf:"bytes,19,rep,name=challenges,proto3" json:"challenges,omitempty"`
 	// challenge_supporters are every support record, with no weights
 	// (D-223).

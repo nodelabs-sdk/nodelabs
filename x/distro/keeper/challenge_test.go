@@ -96,8 +96,7 @@ func (cf *challengeFixture) block(t testing.TB, when string) sdk.Context {
 
 func (cf *challengeFixture) file(t testing.TB, ctx sdk.Context, date string) uint64 {
 	t.Helper()
-	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: date,
-		Summary: "the rewards tree double counts a node", EvidenceUri: "ipfs://" + cidV1})
+	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: date, Summary: "the rewards tree double counts a node", Evidence: &types.EvidenceInput{Summary: "the rewards tree double counts a node", Uri: "ipfs://" + cidV1}})
 	require.NoError(t, err)
 	return res.ChallengeId
 }
@@ -141,7 +140,7 @@ func heldBonds(t testing.TB, f *keepertest.Fixture) sdk.Coins {
 // whose dates a tally approved.)
 func requireBondsHeld(t testing.TB, f *keepertest.Fixture) {
 	t.Helper()
-	require.True(t, f.Bank.ModuleBalance().Equal(heldBonds(t, f)), "module holds %s, bonds held %s", f.Bank.ModuleBalance(), heldBonds(t, f))
+	require.True(t, f.Bank.BondBalance().Equal(heldBonds(t, f)), "module holds %s, bonds held %s", f.Bank.BondBalance(), heldBonds(t, f))
 	require.NoError(t, f.Keeper.CheckChallenges(f.Ctx))
 }
 
@@ -167,8 +166,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	ms := tf.ms
 
 	ctx := tf.blockAt(t, "2026-11-19T08:00:00Z")
-	res, err := ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Date: voteDate,
-		Summary: "node X is paid twice", EvidenceUri: "ipfs://" + cidV0})
+	res, err := ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Date: voteDate, Summary: "node X is paid twice", Evidence: &types.EvidenceInput{Summary: "node X is paid twice", Uri: "ipfs://" + cidV0}})
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), res.ChallengeId)
 	filed := eventsOf(ctx, types.EventTypeChallengeFiled)
@@ -177,14 +175,13 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.Equal(t, "1000stake", attr(t, filed[0], types.AttributeKeyBond))
 	require.Equal(t, challenger, attr(t, filed[0], types.AttributeKeyChallenger))
 	require.Equal(t, stake(4_000), tf.Bank.Balance(challenger, "stake"))
-	require.Equal(t, sdk.NewCoins(stake(1_000)), tf.Bank.ModuleBalance())
+	require.Equal(t, sdk.NewCoins(stake(1_000)), tf.Bank.BondBalance())
 	require.Equal(t, uint64(1), distributionOf(t, tf.Fixture, "network", voteDate).OpenChallengeCount)
 
 	ctx = tf.blockAt(t, "2026-11-19T15:00:00Z")
-	ev, err := ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: challenger, ChallengeId: 1,
-		Summary: "node X appears under two operators", EvidenceUri: "ipfs://" + cidV1 + "/report.pdf"})
+	ev, err := ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: challenger, ChallengeId: 1, Evidence: &types.EvidenceInput{Summary: "node X appears under two operators", Uri: "ipfs://" + cidV1 + "/report.pdf"}})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), ev.Entry)
+	require.Equal(t, uint32(1), ev.EvidenceIndex)
 
 	s1, s2 := sample.AccAddress(), sample.AccAddress()
 	tf.License.Set(s1, 400)
@@ -203,7 +200,7 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.Equal(t, types.StatusApproved, statusOf(t, tf.Fixture, "network", "2026-11-15"))
 
 	ctx = tf.blockAt(t, "2026-11-22T09:00:00Z")
-	_, err = ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: reviewer, ChallengeId: 1, Reason: "checking the tree"})
+	_, err = ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: reviewer, ChallengeId: 1})
 	require.NoError(t, err)
 	require.Len(t, eventsOf(ctx, types.EventTypeChallengeUnderReview), 1)
 	tf.blockAt(t, "2026-11-22T10:00:00Z")
@@ -235,7 +232,7 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, stake(4_800), tf.Bank.Balance(challenger, "stake"))
 	require.Equal(t, sdk.NewCoins(stake(200)), tf.Pool.Balance())
-	require.True(t, tf.Bank.ModuleBalance().IsZero())
+	require.True(t, tf.Bank.BondBalance().IsZero())
 
 	resolved := eventsOf(ctx, types.EventTypeChallengeResolved)
 	require.Len(t, resolved, 1)
@@ -372,7 +369,7 @@ func TestChallengeRulingRules(t *testing.T) {
 	cf.review(t, ctx, id2)
 	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id2})
 	require.ErrorIs(t, err, types.ErrChallengeNotOpen)
-	_, err = cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id2, Summary: "late"})
+	_, err = cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id2, Evidence: &types.EvidenceInput{Summary: "late"}})
 	require.ErrorIs(t, err, types.ErrChallengeNotOpen)
 	cf.License.Set(other, 5)
 	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: other, ChallengeId: id2})
@@ -411,14 +408,14 @@ func TestSlashDestinations(t *testing.T) {
 		cf := newChallengeFixture(t)
 		// With no module account stored, as on a chain that imported its
 		// genesis before InitGenesis stored it, the app's map decides.
-		delete(cf.Accounts.Stored, keepertest.ModuleAddress(types.ModuleName).String())
+		delete(cf.Accounts.Stored, keepertest.ModuleAddress(types.BondAccountName).String())
 		require.NoError(t, setDestination(t, cf, burn))
 		ctx, id := reviewed(t, cf)
-		cf.Accounts.Permissions[types.ModuleName] = nil
+		cf.Accounts.Permissions[types.BondAccountName] = nil
 		require.ErrorIs(t, cf.reject(ctx, id, "0.5", nil), types.ErrSlashDestinationUnavailable)
 		require.ErrorIs(t, setDestination(t, cf, burn), types.ErrSlashDestinationUnavailable)
 		requireBondsHeld(t, cf.Fixture)
-		cf.Accounts.Permissions[types.ModuleName] = []string{"burner"}
+		cf.Accounts.Permissions[types.BondAccountName] = []string{"burner"}
 		require.NoError(t, cf.reject(ctx, id, "0.5", nil))
 		require.Equal(t, sdk.NewCoins(stake(500)), cf.Bank.Burned)
 		require.Equal(t, stake(9_500), cf.Bank.Balance(cf.challenger, "stake"))
@@ -704,7 +701,7 @@ func TestChallengeSupportFilingAndWithdrawal(t *testing.T) {
 	supporter := sample.AccAddress()
 	require.NoError(t, support(ctx, supporter, id))
 	before := challengeOf(t, cf.Fixture, id)
-	held := cf.Bank.ModuleBalance()
+	held := cf.Bank.BondBalance()
 
 	ctx = cf.tx(t, "2026-11-18T00:35:00Z")
 	require.NoError(t, withdraw(ctx, supporter, id))
@@ -715,7 +712,7 @@ func TestChallengeSupportFilingAndWithdrawal(t *testing.T) {
 	require.Equal(t, strconv.FormatUint(id, 10), attr(t, ev[1], types.AttributeKeyChallengeID))
 	require.Len(t, ev[0].Attributes, 5)
 	require.Equal(t, before, challengeOf(t, cf.Fixture, id), "the challenge doesn't change")
-	require.Equal(t, held, cf.Bank.ModuleBalance(), "the bond stays")
+	require.Equal(t, held, cf.Bank.BondBalance(), "the bond stays")
 	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", voteDate).OpenChallengeCount)
 	got, err := queryServer(cf.Fixture).ChallengeSupporters(cf.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id})
 	require.NoError(t, err)
@@ -741,7 +738,7 @@ func TestChallengeSupportFilingAndWithdrawal(t *testing.T) {
 	gs, err := cf.Keeper.ExportGenesis(cf.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, gs.Validate())
-	f, err := cf.ImportFresh(t, gs, cf.Bank.ModuleBalance())
+	f, err := cf.ImportFresh(t, gs, cf.Bank.BondBalance())
 	require.NoError(t, err)
 	again, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
@@ -804,7 +801,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 		ids = append(ids, cf.file(t, ctx, []string{"2026-11-01", "2026-11-02", "2026-11-03"}[i%3]))
 		requireBondsHeld(t, cf.Fixture)
 	}
-	require.Equal(t, sdk.NewCoins(stake(6_000)), cf.Bank.ModuleBalance())
+	require.Equal(t, sdk.NewCoins(stake(6_000)), cf.Bank.BondBalance())
 	require.Equal(t, uint64(2), distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallengeCount)
 
 	// The bond is the one in force at filing: a raised bond leaves earlier
@@ -841,7 +838,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 	}
 	// 250 + 100 + 1000 + 333 (truncated) + 0 slashed to the recipient.
 	require.Equal(t, stake(1_683), cf.Bank.Balance(recipient, "stake"))
-	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.ModuleBalance(), "the one under review")
+	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.BondBalance(), "the one under review")
 
 	// No bond set: filing fails and takes nothing.
 	p.Challenges.Bond = sdk.Coin{}
@@ -853,59 +850,98 @@ func TestChallengeBondEscrow(t *testing.T) {
 	require.Equal(t, before, cf.Bank.Balance(cf.challenger, "stake"))
 	requireBondsHeld(t, cf.Fixture)
 
-	// More in the module account than the bonds is allowed; less is not.
-	cf.Bank.Fund(module, stake(5))
+	// More in the bond account than the bonds is allowed; less is not,
+	// whatever the module account holds.
+	bonds := keepertest.ModuleAddress(types.BondAccountName).String()
+	cf.Bank.Fund(bonds, stake(5))
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
-	cf.Bank.Balances[module] = sdk.NewCoins(stake(999))
+	cf.Bank.Fund(module, stake(1_000_000))
+	cf.Bank.Balances[bonds] = sdk.NewCoins(stake(999))
 	require.ErrorIs(t, cf.Keeper.CheckChallenges(cf.Ctx), types.ErrRecordMismatch)
 }
 
-// Each size limit is enforced at its boundary: the summary
-// (limits.max_evidence_summary_bytes), the evidence link
-// (limits.max_uri_bytes), the reason (limits.max_reason_bytes) and the
-// number of evidence additions (limits.max_evidence_additions).
+// Each size limit is enforced at its boundary: the challenge's own summary
+// (limits.max_challenge_summary_bytes, ErrInvalidChallenge), the evidence's
+// summary (limits.max_evidence_summary_bytes) and link
+// (limits.max_uri_bytes), with the same rules and ErrInvalidEvidence at
+// filing and when evidence is added, a ruling's explanation
+// (limits.max_reason_bytes) and an extension's reason. A filing refused for
+// its summary or evidence stores nothing and takes no bond.
 func TestChallengeSizeLimits(t *testing.T) {
 	cf := newChallengeFixture(t)
 	lim := cf.Config.Limits
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
-	file := func(summary, uri string) error {
+	file := func(summary string, ev *types.EvidenceInput) error {
 		_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
-			Summary: summary, EvidenceUri: uri})
+			Summary: summary, Evidence: ev})
 		return err
+	}
+	evidence := func(summary, uri string) *types.EvidenceInput {
+		return &types.EvidenceInput{Summary: summary, Uri: uri}
 	}
 	uri := func(n int) string {
 		base := "ipfs://" + cidV0 + "/"
 		return base + strings.Repeat("a", n-len(base))
 	}
-	require.ErrorIs(t, file(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), ""), types.ErrInvalidChallenge)
-	require.NoError(t, file(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)), ""))
-	require.ErrorIs(t, file("s", uri(int(lim.MaxUriBytes)+1)), types.ErrInvalidChallenge)
-	require.NoError(t, file("s", uri(int(lim.MaxUriBytes))))
-	require.ErrorIs(t, file("s", "https://example.com/x"), types.ErrInvalidChallenge)
-	require.ErrorIs(t, file("s", "ipfs://Qmnotacid"), types.ErrInvalidChallenge)
-	require.ErrorIs(t, file("s", "ipfs://"+cidV1+"/a b"), types.ErrInvalidChallenge)
-	require.ErrorIs(t, file("\xff", ""), types.ErrInvalidChallenge)
+	balance := cf.Bank.Balance(cf.challenger, "stake")
+	for name, err := range map[string]error{
+		"summary too long":          file(strings.Repeat("s", int(lim.MaxChallengeSummaryBytes)+1), nil),
+		"no summary":                file("", nil),
+		"summary of spaces":         file("  ", nil),
+		"summary not UTF-8":         file("\xff", nil),
+		"summary too long, with ev": file(strings.Repeat("s", int(lim.MaxChallengeSummaryBytes)+1), evidence("e", "")),
+	} {
+		require.ErrorIs(t, err, types.ErrInvalidChallenge, name)
+	}
+	for name, err := range map[string]error{
+		"evidence with no summary":    file("s", evidence("", "")),
+		"evidence with only a link":   file("s", evidence("", "ipfs://"+cidV0)),
+		"evidence summary too long":   file("s", evidence(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), "")),
+		"evidence link too long":      file("s", evidence("e", uri(int(lim.MaxUriBytes)+1))),
+		"evidence link not ipfs":      file("s", evidence("e", "https://example.com/x")),
+		"evidence link not a CID":     file("s", evidence("e", "ipfs://Qmnotacid")),
+		"evidence link with a space":  file("s", evidence("e", "ipfs://"+cidV1+"/a b")),
+		"evidence summary not UTF-8":  file("s", evidence("\xff", "")),
+		"evidence summary of a space": file("s", evidence(" ", "")),
+	} {
+		require.ErrorIs(t, err, types.ErrInvalidEvidence, name)
+	}
+	// Nothing was stored, and no bond taken.
+	seq, err := cf.Keeper.ChallengeSeq.Peek(cf.Ctx)
+	require.NoError(t, err)
+	require.Zero(t, seq)
+	require.Equal(t, balance, cf.Bank.Balance(cf.challenger, "stake"))
+	require.True(t, cf.Bank.BondBalance().IsZero())
+
+	// At the limits.
+	require.NoError(t, file(strings.Repeat("s", int(lim.MaxChallengeSummaryBytes)), nil))
+	require.NoError(t, file("s", evidence(strings.Repeat("e", int(lim.MaxEvidenceSummaryBytes)), uri(int(lim.MaxUriBytes)))))
 
 	id := cf.file(t, ctx, "2026-11-02")
-	add := func(summary, uri string) error {
-		_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id,
-			Summary: summary, EvidenceUri: uri})
+	add := func(ev *types.EvidenceInput) error {
+		_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id, Evidence: ev})
 		return err
 	}
-	require.ErrorIs(t, add(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), ""), types.ErrInvalidEvidence)
-	require.ErrorIs(t, add("s", uri(int(lim.MaxUriBytes)+1)), types.ErrInvalidEvidence)
-	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.reviewer, ChallengeId: id, Summary: "s"})
-	require.ErrorIs(t, err, types.ErrNotChallenger)
-	for i := uint32(0); i < lim.MaxEvidenceAdditions; i++ {
-		require.NoError(t, add(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)), uri(int(lim.MaxUriBytes))))
+	before := challengeOf(t, cf.Fixture, id)
+	for name, err := range map[string]error{
+		"no evidence":                 add(nil),
+		"evidence with no summary":    add(evidence("", "")),
+		"evidence with only a link":   add(evidence("", "ipfs://"+cidV0)),
+		"evidence summary too long":   add(evidence(strings.Repeat("s", int(lim.MaxEvidenceSummaryBytes)+1), "")),
+		"evidence link too long":      add(evidence("e", uri(int(lim.MaxUriBytes)+1))),
+		"evidence link not ipfs":      add(evidence("e", "https://example.com/x")),
+		"evidence link not a CID":     add(evidence("e", "ipfs://Qmnotacid")),
+		"evidence summary of a space": add(evidence(" ", "")),
+	} {
+		require.ErrorIs(t, err, types.ErrInvalidEvidence, name)
 	}
-	require.ErrorIs(t, add("s", ""), types.ErrTooManyEvidenceAdditions)
-	require.Len(t, challengeOf(t, cf.Fixture, id).Evidence, int(lim.MaxEvidenceAdditions)+1)
+	require.Equal(t, before, challengeOf(t, cf.Fixture, id), "nothing is stored")
+	require.NoError(t, add(evidence(strings.Repeat("e", int(lim.MaxEvidenceSummaryBytes)), uri(int(lim.MaxUriBytes)))))
+	_, err = cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.reviewer, ChallengeId: id, Evidence: evidence("s", "")})
+	require.ErrorIs(t, err, types.ErrNotChallenger)
 
 	reason := func(n uint32) string { return strings.Repeat("r", int(n)) }
-	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes + 1)})
-	require.ErrorIs(t, err, types.ErrInvalidReason)
-	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: reason(lim.MaxReasonBytes)})
+	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id})
 	require.NoError(t, err)
 	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: reason(lim.MaxReasonBytes + 1)})
 	require.ErrorIs(t, err, types.ErrInvalidResolution)
@@ -923,6 +959,60 @@ func TestChallengeSizeLimits(t *testing.T) {
 	c := challengeOf(t, cf.Fixture, id)
 	require.Equal(t, reason(lim.MaxReasonBytes), c.ResolutionSummary)
 	require.Equal(t, uri(int(lim.MaxUriBytes)), c.ResolutionUri)
+}
+
+// limits.max_evidence_entries counts every entry a challenge has, any given
+// at filing included: with the default of 10, a challenge filed with
+// evidence takes nine more, and one filed without takes ten; the next fails
+// with ErrTooManyEvidenceEntries, which keeps the code of the old
+// ErrTooManyEvidenceAdditions. With a limit of 1, the single entry is the
+// one given at filing, or the first added.
+func TestEvidenceEntriesLimit(t *testing.T) {
+	cf := newChallengeFixture(t)
+	require.Equal(t, uint32(10), cf.Config.Limits.MaxEvidenceEntries)
+	require.Equal(t, uint32(1150), types.ErrTooManyEvidenceEntries.ABCICode())
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	fileWith := func(ev *types.EvidenceInput) uint64 {
+		t.Helper()
+		res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
+			Summary: "the tree is wrong", Evidence: ev})
+		require.NoError(t, err)
+		return res.ChallengeId
+	}
+	add := func(id uint64, i int) error {
+		_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id,
+			Evidence: &types.EvidenceInput{Summary: "entry " + strconv.Itoa(i)}})
+		return err
+	}
+	withEvidence := fileWith(&types.EvidenceInput{Summary: "entry 0"})
+	without := fileWith(nil)
+	for i := 1; i < 10; i++ {
+		require.NoError(t, add(withEvidence, i))
+	}
+	for i := 0; i < 10; i++ {
+		require.NoError(t, add(without, i))
+	}
+	for _, id := range []uint64{withEvidence, without} {
+		require.ErrorIs(t, add(id, 10), types.ErrTooManyEvidenceEntries)
+		ev := challengeOf(t, cf.Fixture, id).Evidence
+		require.Len(t, ev, 10)
+		for i, e := range ev {
+			require.Equal(t, "entry "+strconv.Itoa(i), e.Summary, "entry %d is at index %d", i, i)
+		}
+	}
+
+	c := cf.Config
+	c.Limits.MaxEvidenceEntries = 1
+	cf.SetConfig(c)
+	cf.ms = newMsgServer(cf.Fixture)
+	withEvidence = fileWith(&types.EvidenceInput{Summary: "entry 0"})
+	require.ErrorIs(t, add(withEvidence, 1), types.ErrTooManyEvidenceEntries)
+	without = fileWith(nil)
+	require.NoError(t, add(without, 0))
+	require.ErrorIs(t, add(without, 1), types.ErrTooManyEvidenceEntries)
+	require.Len(t, challengeOf(t, cf.Fixture, withEvidence).Evidence, 1)
+	require.Len(t, challengeOf(t, cf.Fixture, without).Evidence, 1)
+	requireBondsHeld(t, cf.Fixture)
 }
 
 // An extension leaves at least min_remaining of an APPROVED date's period,
@@ -1101,7 +1191,7 @@ func challengesInEveryState(t *testing.T) *challengeFixture {
 		_, err := cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter, ChallengeId: ids[i]})
 		require.NoError(t, err)
 	}
-	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: ids[0], Summary: "more"})
+	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: ids[0], Evidence: &types.EvidenceInput{Summary: "more"}})
 	require.NoError(t, err)
 	ctx = cf.tx(t, "2026-11-18T00:40:00Z")
 	for _, id := range ids[1:] {
@@ -1156,7 +1246,7 @@ func TestGenesisRoundTripWithChallenges(t *testing.T) {
 	require.Len(t, statuses, 5)
 	require.NoError(t, exported.Validate())
 
-	held := cf.Bank.ModuleBalance()
+	held := cf.Bank.BondBalance()
 	_, err = importChallenges(t, cf, exported, held.Sub(stake(1)))
 	require.ErrorIs(t, err, types.ErrRecordMismatch, "the module account must hold the bonds")
 	f, err := importChallenges(t, cf, exported, held)
@@ -1210,9 +1300,15 @@ func TestGenesisChallengeValidation(t *testing.T) {
 		"no distribution":      func(gs *types.GenesisState) { gs.Challenges[0].Day = day(t, "2027-01-01") },
 		"open count":           func(gs *types.GenesisState) { dist(gs, voteDate).OpenChallengeCount++ },
 		"open on waiting date": func(gs *types.GenesisState) { dist(gs, "2026-11-15").Status = types.StatusWaiting },
-		"no evidence":          func(gs *types.GenesisState) { gs.Challenges[0].Evidence = nil },
-		"no bond":              func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
-		"open with summary":    func(gs *types.GenesisState) { byStatus(gs, types.ChallengeOpen).ResolutionSummary = "x" },
+		"too many evidence entries": func(gs *types.GenesisState) {
+			c := &gs.Challenges[0]
+			for len(c.Evidence) <= int(types.MaxEvidenceEntriesCeiling) {
+				c.Evidence = append(c.Evidence, c.Evidence[0])
+			}
+		},
+		"no summary":        func(gs *types.GenesisState) { gs.Challenges[0].Summary = "" },
+		"no bond":           func(gs *types.GenesisState) { gs.Challenges[0].Bond = sdk.Coin{} },
+		"open with summary": func(gs *types.GenesisState) { byStatus(gs, types.ChallengeOpen).ResolutionSummary = "x" },
 		"review with uri": func(gs *types.GenesisState) {
 			byStatus(gs, types.ChallengeUnderReview).ResolutionUri = "ipfs://" + cidV1
 		},

@@ -1323,6 +1323,9 @@ message ChallengeView {
   string challenger = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // bond is the bond posted.
   cosmos.base.v1beta1.Coin bond = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // summary is what is wrong with the distribution, in the challenger's own
+  // words. Apps can show it to identify the challenge.
+  string summary = 20;
   // status is its status.
   ChallengeStatus status = 8;
   // filed_height is the block that filed it.
@@ -1346,7 +1349,8 @@ message ChallengeView {
   // slashed_amount is how much of the bond was slashed; null until it is
   // resolved.
   cosmos.base.v1beta1.Coin slashed_amount = 19;
-  // evidence is its evidence, in the order it was added.
+  // evidence is its evidence, in the order it was added; empty if there is
+  // none.
   repeated ChallengeEvidence evidence = 6 [(gogoproto.nullable) = false];
 }
 

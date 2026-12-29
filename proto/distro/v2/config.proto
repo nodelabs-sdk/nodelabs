@@ -75,17 +75,24 @@ message ExtensionRange {
 
 // LimitsConfig are size and count limits on messages.
 message LimitsConfig {
+  // max_challenge_summary_bytes is the longest challenge summary, 32 to
+  // 4096 (default 512) (D-141).
+  uint32 max_challenge_summary_bytes = 11;
   // max_evidence_summary_bytes is the longest evidence summary (D-58).
   uint32 max_evidence_summary_bytes = 1;
-  // max_evidence_additions is the most evidence entries added after filing
-  // (D-59, D-141).
-  uint32 max_evidence_additions = 2;
+  // 2 held max_evidence_additions, which counted only the entries added
+  // after filing. max_evidence_entries counts every entry.
+  reserved 2;
+  reserved "max_evidence_additions";
+  // max_evidence_entries is the most evidence entries a challenge can have,
+  // counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
+  uint32 max_evidence_entries = 10;
   // max_reason_bytes is the longest ruling, pause, resume or reset reason.
   uint32 max_reason_bytes = 3;
   // max_implementation_id_bytes is the longest implementation id on a vote,
   // 16 to 64 (default 32).
   uint32 max_implementation_id_bytes = 4;
-  // max_uri_bytes is the longest evidence_uri.
+  // max_uri_bytes is the longest evidence uri or resolution_uri.
   uint32 max_uri_bytes = 5;
   // max_proof_depth is the longest Merkle proof a claim may carry.
   uint32 max_proof_depth = 6;

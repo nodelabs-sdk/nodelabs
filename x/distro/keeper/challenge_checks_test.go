@@ -25,7 +25,7 @@ import (
 )
 
 // The BURN destination is judged by the module account stored at the
-// module address, which the bank keeper's BurnCoins loads, not by the app's
+// distro_bonds address, which the bank keeper's BurnCoins loads, not by the app's
 // permission map: with the map giving Burner but the stored account
 // lacking it, the settings and a slashing ruling are refused with
 // ErrSlashDestinationUnavailable, and the mock bank, which panics as the
@@ -48,8 +48,8 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	id := cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
-	require.Contains(t, cf.Accounts.Permissions[types.ModuleName], authtypes.Burner, "the app's map gives Burner")
-	cf.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Minter)
+	require.Contains(t, cf.Accounts.Permissions[types.BondAccountName], authtypes.Burner, "the app's map gives Burner")
+	cf.Accounts.StoreModuleAccount(types.BondAccountName, authtypes.Minter)
 
 	err := setDestination(cf, burn)
 	require.ErrorIs(t, err, types.ErrSlashDestinationUnavailable)
@@ -61,7 +61,7 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 	requireBondsHeld(t, cf.Fixture)
 	require.True(t, cf.Bank.Burned.IsZero())
 	// The mock bank panics as the SDK's does.
-	require.Panics(t, func() { _ = cf.Bank.BurnCoins(ctx, types.ModuleName, sdk.NewCoins(stake(1))) })
+	require.Panics(t, func() { _ = cf.Bank.BurnCoins(ctx, types.BondAccountName, sdk.NewCoins(stake(1))) })
 
 	require.NoError(t, cf.reject(ctx, id, "0", nil), "a ruling that slashes nothing sends nothing to the destination")
 	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
@@ -69,8 +69,8 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 
 	// With Burner on the stored account the slash is burned, even if the
 	// map no longer gives it.
-	cf.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Minter, authtypes.Burner)
-	cf.Accounts.Permissions[types.ModuleName] = []string{authtypes.Minter}
+	cf.Accounts.StoreModuleAccount(types.BondAccountName, authtypes.Minter, authtypes.Burner)
+	cf.Accounts.Permissions[types.BondAccountName] = []string{authtypes.Minter}
 	id = cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
 	require.NoError(t, setDestination(cf, burn))
@@ -78,9 +78,9 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 	require.Equal(t, sdk.NewCoins(stake(500)), cf.Bank.Burned)
 	requireBondsHeld(t, cf.Fixture)
 
-	// An account stored at the module address that is not a module account:
+	// An account stored at the distro_bonds address that is not a module account:
 	// no destination is available, the community pool included.
-	module := keepertest.ModuleAddress(types.ModuleName)
+	module := keepertest.ModuleAddress(types.BondAccountName)
 	id = cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
 	cf.Accounts.Stored[module.String()] = authtypes.NewBaseAccountWithAddress(module)
@@ -100,16 +100,16 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 	gs.Params = validParams()
 	withTypes(f, gs, distType("network"))
 	gs.Params.Challenges.Slashing = burn
-	f.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Minter)
+	f.Accounts.StoreModuleAccount(types.BondAccountName, authtypes.Minter)
 	g, _ := f.Ctx.CacheContext()
 	require.ErrorIs(t, f.Keeper.InitGenesis(g, gs), types.ErrSlashDestinationUnavailable)
-	f.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Burner)
+	f.Accounts.StoreModuleAccount(types.BondAccountName, authtypes.Burner)
 	g, _ = f.Ctx.CacheContext()
 	require.NoError(t, f.Keeper.InitGenesis(g, gs))
 }
 
 // NewKeeper refuses to build when the account keeper's permission map has
-// no entry for the module, rather than leaving the bank keeper to panic at
+// no entry for the module or for its bond account, distro_bonds, rather than leaving the bank keeper to panic at
 // the first filing.
 func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 	build := func(accounts *keepertest.Accounts, bank *keepertest.Bank) {
@@ -119,16 +119,19 @@ func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, keepertest.DefaultTreeFormats())
 	}
 	bank := keepertest.NewBank()
-	accounts := keepertest.NewAccounts(bank)
-	require.NotPanics(t, func() { build(accounts, bank) })
-	delete(accounts.Permissions, types.ModuleName)
-	defer func() {
-		r := recover()
-		require.NotNil(t, r, "NewKeeper must refuse a missing entry")
+	require.NotPanics(t, func() { build(keepertest.NewAccounts(bank), bank) })
+	for _, name := range []string{types.ModuleName, types.BondAccountName} {
+		accounts := keepertest.NewAccounts(bank)
+		delete(accounts.Permissions, name)
+		r := func() (r any) {
+			defer func() { r = recover() }()
+			build(accounts, bank)
+			return nil
+		}()
+		require.NotNil(t, r, "NewKeeper must refuse a missing entry for %s", name)
 		require.Contains(t, fmt.Sprint(r), "maccPerms")
-		require.Contains(t, fmt.Sprint(r), types.ModuleName)
-	}()
-	build(accounts, bank)
+		require.Contains(t, fmt.Sprint(r), name)
+	}
 }
 
 // A ruling makes every check before it moves a coin: with its date's
@@ -151,7 +154,7 @@ func TestRulingChecksBeforeMovingCoins(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.Equal(t, before, challengeOf(t, cf.Fixture, id))
 	require.Equal(t, stake(9_000), cf.Bank.Balance(cf.challenger, "stake"))
-	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.ModuleBalance())
+	require.Equal(t, sdk.NewCoins(stake(1_000)), cf.Bank.BondBalance())
 	require.True(t, cf.Pool.Balance().IsZero())
 	require.Zero(t, distributionOf(t, cf.Fixture, "network", "2026-11-02").OpenChallengeCount)
 }
@@ -177,9 +180,7 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	require.Equal(t, stake(10_000), cf.Bank.Balance(cf.challenger, "stake"))
 	require.NoError(t, file("node X is paid twice\nsee the tree"))
 	id := uint64(1)
-	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id, Summary: "\u2066x"})
-	require.ErrorIs(t, err, types.ErrInvalidText)
-	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "\x1b[31m"})
+	_, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id, Evidence: &types.EvidenceInput{Summary: "\u2066x"}})
 	require.ErrorIs(t, err, types.ErrInvalidText)
 	cf.review(t, ctx, id)
 	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "\u200b"})
@@ -266,8 +267,8 @@ func TestGenesisOpenCountErrorIsStable(t *testing.T) {
 	}
 }
 
-// Genesis refuses a challenge whose filing entry was not added at its
-// filed height and time, and one filed before its round opened.
+// Genesis refuses a challenge with an evidence entry added before it was
+// filed, and one filed before its round opened.
 func TestGenesisChallengeFilingChecks(t *testing.T) {
 	cf := challengesInEveryState(t)
 	fresh := func() *types.GenesisState {
@@ -277,8 +278,8 @@ func TestGenesisChallengeFilingChecks(t *testing.T) {
 		return gs
 	}
 	gs := fresh()
-	gs.Challenges[0].Evidence[0].Height++
-	require.ErrorContains(t, gs.Validate(), "evidence entry 0 is the filing's")
+	gs.Challenges[0].Evidence[0].Time = gs.Challenges[0].FiledTime.Add(-time.Second)
+	require.ErrorContains(t, gs.Validate(), "evidence entry 0 was added before the challenge was filed")
 
 	gs = fresh()
 	c := &gs.Challenges[0]
@@ -311,4 +312,43 @@ func TestGenesisChallengeFilingChecks(t *testing.T) {
 	}
 	require.ErrorIs(t, gs.Validate(), types.ErrInvalidResolution)
 	require.True(t, strings.Contains(gs.Validate().Error(), "no visible character"))
+}
+
+// Genesis refuses a reviewed challenge whose last evidence entry was added
+// after its review, and takes a reviewed challenge with no evidence at all.
+func TestGenesisChallengeEvidenceAfterReview(t *testing.T) {
+	cf := challengesInEveryState(t)
+	fresh := func() *types.GenesisState {
+		gs, err := cf.Keeper.ExportGenesis(cf.Ctx)
+		require.NoError(t, err)
+		require.NoError(t, gs.Validate())
+		return gs
+	}
+	reviewed := func(gs *types.GenesisState) []int {
+		var out []int
+		for i, c := range gs.Challenges {
+			if c.Status != types.ChallengeOpen && len(c.Evidence) > 0 {
+				out = append(out, i)
+			}
+		}
+		require.NotEmpty(t, out)
+		return out
+	}
+	for _, i := range reviewed(fresh()) {
+		gs := fresh()
+		c := &gs.Challenges[i]
+		c.Evidence[len(c.Evidence)-1].Time = c.ReviewedTime.Add(time.Second)
+		require.ErrorContains(t, gs.Validate(), "evidence was added after the challenge was reviewed", "%s", c.Status.ShortName())
+
+		// Added in the review's own block is not after it.
+		gs = fresh()
+		c = &gs.Challenges[i]
+		c.Evidence[len(c.Evidence)-1].Time = *c.ReviewedTime
+		require.NoError(t, gs.Validate(), "%s", c.Status.ShortName())
+
+		gs = fresh()
+		c = &gs.Challenges[i]
+		c.Evidence = nil
+		require.NotPanics(t, func() { require.NoError(t, gs.Validate(), "%s", c.Status.ShortName()) })
+	}
 }
