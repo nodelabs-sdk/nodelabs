@@ -138,7 +138,7 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount), balance(lc.Fixture, b))
 	lc.roundTrip(t)
 
-	require.NoError(t, lc.resume(t, "2026-11-27T13:00:00Z", "", 0))
+	require.NoError(t, lc.resume(t, "2026-11-27T13:00:00Z", "", nil))
 	_, err = lc.claim(t, "2026-11-27T13:00:01Z", tr19.claim(b, 0))
 	require.NoError(t, err, "Nov 19 pays again from the next transaction")
 	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount).Add(tr19.specs[0].amount), balance(lc.Fixture, b))

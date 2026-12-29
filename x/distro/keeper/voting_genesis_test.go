@@ -20,11 +20,12 @@ import (
 
 // votedFixture has three voters: a and b voted (b twice, paying), c's
 // voting agent is revoked after it voted, and a's vote was zero-fee, through admission.
-// Each operator has a daily count of its voting-agent changes.
+// Each operator has a daily count of its voting-agent changes: their
+// authorizations and c's revocation are zero-fee, which is what is counted.
 func votedFixture(t *testing.T) (*votingFixture, voter, voter, voter) {
 	t.Helper()
 	vf := newVotingFixture(t)
-	a, b, c := vf.newVoter(t), vf.newVoter(t), vf.newVoter(t)
+	a, b, c := vf.newZeroFeeVoter(t), vf.newZeroFeeVoter(t), vf.newZeroFeeVoter(t)
 	first := a.vote("one")
 	ctx, err := admit(t, gate(t, vf.Fixture, false), vf.Ctx, first)
 	require.NoError(t, err)
@@ -34,7 +35,10 @@ func votedFixture(t *testing.T) (*votingFixture, voter, voter, voter) {
 		_, err := vf.ms.Vote(vf.Ctx, m)
 		require.NoError(t, err)
 	}
-	_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: c.operator, Agent: c.agent})
+	revoke := &types.MsgRevokeVotingAgent{Operator: c.operator, Agent: c.agent}
+	ctx, err = admit(t, gate(t, vf.Fixture, true), vf.Ctx, revoke)
+	require.NoError(t, err)
+	_, err = vf.ms.RevokeVotingAgent(ctx, revoke)
 	require.NoError(t, err)
 	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 	return vf, a, b, c

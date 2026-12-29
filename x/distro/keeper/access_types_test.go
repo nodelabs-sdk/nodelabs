@@ -40,11 +40,11 @@ func TestProtectedMessagesForEveryType(t *testing.T) {
 	}
 	cases := []protected{
 		{types.ActionDistributionPause, func(ctx sdk.Context, signer, typ string) error {
-			_, err := ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: signer, DistributionType: typ, EffectiveDay: "2026-11-25"})
+			_, err := ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: signer, DistributionType: typ, FromDate: "2026-11-25"})
 			return err
 		}},
 		{types.ActionDistributionResume, func(ctx sdk.Context, signer, typ string) error {
-			_, err := ms.ResumeDistributions(ctx, &types.MsgResumeDistributions{Signer: signer, DistributionType: typ, EffectiveDay: "2026-11-25"})
+			_, err := ms.ResumeDistributions(ctx, &types.MsgResumeDistributions{Signer: signer, DistributionType: typ, ThroughDate: "2026-11-25"})
 			return err
 		}},
 		{types.ActionDistributionReset, func(ctx sdk.Context, signer, typ string) error {

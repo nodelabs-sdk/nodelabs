@@ -85,7 +85,7 @@ func distroDays(t *testing.T) *keepertest.Fixture {
 	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-18"), UpdatedHeight: 15, UpdatedTime: at(t, "2026-11-19T08:00:00Z"),
-		UpdatedBy: sample.AccAddress(), Reason: "endpoint misconfiguration"}
+		UpdatedBy: sample.AccAddress()}
 	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 	return f
 }
@@ -389,7 +389,7 @@ func TestDistributionTypeEntries(t *testing.T) {
 	from := "2026-11-18"
 	require.Equal(t, types.DistributionTypeView{Id: "network", LastFinalizedDate: "2026-11-13", Pause: &types.DistributionTypePauseView{
 		FromDate: &from, UpdatedHeight: 15, UpdatedTime: at(t, "2026-11-19T08:00:00Z"),
-		UpdatedBy: ns.Pause.UpdatedBy, Reason: "endpoint misconfiguration",
+		UpdatedBy: ns.Pause.UpdatedBy,
 	}}, dt.DistributionType)
 	// Unknown: the same error and status as before.
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "nosuch"})

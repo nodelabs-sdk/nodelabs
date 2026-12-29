@@ -118,9 +118,11 @@ service Msg {
 
   // AuthorizeVotingAgent authorizes one of the operator's own active nodes to
   // vote for it (D-16, D-17). Signer is the operator; a validator signs with
-  // its own operator account. It counts against the operator's
-  // voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
-  // A network may make it fee-exempt (D-143); nodelabsd does not.
+  // its own operator account. A network may make it fee-exempt (D-143);
+  // nodelabsd does not. Only a zero-fee one counts against the operator's
+  // voting.agents.max_changes_per_day, at fee-exempt admission, and its
+  // count stays if it then fails; one that pays a fee has no daily limit
+  // (D-142).
   rpc AuthorizeVotingAgent(MsgAuthorizeVotingAgent) returns (MsgAuthorizeVotingAgentResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/authorize_voting_agent"
@@ -130,8 +132,8 @@ service Msg {
 
   // RevokeVotingAgent removes one of the operator's voting agents. A vote
   // the agent already cast is kept and keeps counting (D-221); the agent can
-  // send no new vote. Signer is the operator. It counts against voting.agents.max_changes_per_day as
-  // authorizing does.
+  // send no new vote. Signer is the operator. Only a zero-fee one counts
+  // against voting.agents.max_changes_per_day, as for authorizing.
   rpc RevokeVotingAgent(MsgRevokeVotingAgent) returns (MsgRevokeVotingAgentResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/revoke_voting_agent"
@@ -255,13 +257,14 @@ service Msg {
     };
   }
 
-  // PauseDistributions pauses a distribution type from an effective date
-  // onward, dates not yet created included, or moves the effective date of
-  // its pause earlier (D-127). A paused date is not approved or finalized;
-  // voting, opening and challenges continue. A pause with the date already
-  // in force succeeds and changes nothing; one with a later date fails:
-  // releasing dates is a resume. Signer holds distribution.pause. Pays a
-  // normal fee.
+  // PauseDistributions pauses a distribution type from a date onward, dates
+  // not yet created included, or moves its pause to an earlier date
+  // (D-127). A paused date is not approved or finalized and its rewards
+  // cannot be claimed; voting, opening and challenges continue. A valid
+  // pause always succeeds: one whose dates are already paused changes
+  // nothing and emits nothing, so one transaction can pause every type
+  // whether or not one is already paused. It never releases a date: that is
+  // a resume. Signer holds distribution.pause. Pays a normal fee.
   rpc PauseDistributions(MsgPauseDistributions) returns (MsgPauseDistributionsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/pause_distributions"
@@ -269,12 +272,14 @@ service Msg {
     };
   }
 
-  // ResumeDistributions lifts a type's pause, or moves its effective date
-  // later, releasing the dates before it (D-37, D-127). Each released date
-  // still VOTING or APPROVED is held at least MAX(extend,
-  // extensions.resume.min) from now before its next approval or
-  // finalization (D-38, D-52); the extension is applied, not stored. Signer
-  // holds distribution.resume. Pays a normal fee.
+  // ResumeDistributions releases a paused type's dates through through_date,
+  // or ends its pause with resume_all (D-37, D-127): one of the two, never
+  // both. Each released VOTING date's next tally, and APPROVED date's
+  // challenge period end, is at least extensions.resume.min from now, or
+  // the message's min_voting_period_remaining or
+  // min_challenge_period_remaining if longer (D-38, D-52); the times are
+  // applied, not stored. Claims are never held up. Signer holds
+  // distribution.resume. Pays a normal fee.
   rpc ResumeDistributions(MsgResumeDistributions) returns (MsgResumeDistributionsResponse) {
     option (google.api.http) = {
       post: "/nodelabs/distro/tx/resume_distributions"
@@ -684,7 +689,7 @@ message MsgUpholdChallenge {
   // the challenge's own.
   string date = 6;
   // resolution_summary is a short explanation of the ruling: optional,
-  // plain text of at most limits.max_reason_bytes (D-126).
+  // plain text of at most limits.max_resolution_summary_bytes (D-126).
   string resolution_summary = 3;
   // resolution_uri is a longer explanation: optional, ipfs:// followed by a
   // valid CID, at most limits.max_uri_bytes (D-126).
@@ -791,11 +796,15 @@ message MsgPauseDistributions {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the type paused.
   string distribution_type = 2;
-  // effective_day is the first date paused, YYYY-MM-DD. Empty pauses every
-  // date of the type.
-  string effective_day = 3;
-  // reason is why, at most limits.max_reason_bytes. Optional.
-  string reason = 4;
+  // from_date is the first date paused, YYYY-MM-DD: optional. Empty pauses
+  // every date of the type. A valid pause always succeeds: a type already
+  // paused from this date or an earlier one is left as it is, and one
+  // paused from a later date has its pause moved back to this one. A pause
+  // never releases a date (D-127).
+  string from_date = 3;
+  // 4 held reason, which nothing used.
+  reserved 4;
+  reserved "reason";
 }
 
 // MsgPauseDistributionsResponse is the Msg/PauseDistributions response type.
@@ -810,16 +819,33 @@ message MsgResumeDistributions {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the type resumed.
   string distribution_type = 2;
-  // effective_day, YYYY-MM-DD, moves the pause to this later date instead of
-  // lifting it, releasing the dates before it. Empty lifts the pause.
-  string effective_day = 3;
-  // extend is how long, from now, each released VOTING or APPROVED date is
-  // held before its next approval or finalization, at least
-  // extensions.resume.min whatever is given: 0 or more, at most
-  // extensions.resume.max (D-38, D-52). Applied, not stored.
-  google.protobuf.Duration extend = 4 [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // reason is why, at most limits.max_reason_bytes. Optional.
-  string reason = 5;
+  // 3 held effective_day, the first date that stayed paused; 4 held extend,
+  // one time for both voting and challenges; 5 held reason, which nothing
+  // used.
+  reserved 3, 4, 5;
+  reserved "effective_day", "extend", "reason";
+  // through_date is the last date released, YYYY-MM-DD: the first paused
+  // date or later, else ErrInvalidResumeDate. Every later date stays paused,
+  // including dates that do not exist yet: the pause then starts the day
+  // after it. Needed unless resume_all is true, and not given with it.
+  string through_date = 6;
+  // resume_all true ends the type's pause, so none of its dates is paused,
+  // including dates that do not exist yet. It does not affect other types.
+  // Default false.
+  bool resume_all = 7;
+  // min_voting_period_remaining is, for each released VOTING distribution,
+  // the least time that must be left before its next tally, counted from
+  // now (D-38): optional, at least extensions.resume.min and at most
+  // extensions.resume.max, else ErrInvalidDuration. next_tally_time becomes
+  // the latest of its current value, now + extensions.resume.min and now +
+  // this, if given. Applied, not stored.
+  google.protobuf.Duration min_voting_period_remaining = 8 [(gogoproto.stdduration) = true];
+  // min_challenge_period_remaining is, for each released APPROVED
+  // distribution, the least time that must be left in its challenge
+  // period, counted from now (D-38): optional, with the same limits.
+  // challenge_period_end_time becomes the latest of its current value, now +
+  // extensions.resume.min and now + this, if given. Applied, not stored.
+  google.protobuf.Duration min_challenge_period_remaining = 9 [(gogoproto.stdduration) = true];
 }
 
 // MsgResumeDistributionsResponse is the Msg/ResumeDistributions response type.

@@ -56,7 +56,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1154 | `ErrAlreadySupported` | challenge already supported | Unknown |
 | 1156 | `ErrInvalidSlashFraction` | invalid slash fraction | Unknown |
 | 1158 | `ErrInvalidDuration` | invalid duration | Unknown |
-| 1159 | `ErrAlreadyPaused` | already paused | Unknown |
 | 1160 | `ErrNotPaused` | not paused | Unknown |
 | 1161 | `ErrInvalidResumeDate` | invalid resume date | Unknown |
 | 1162 | `ErrDistributionPaused` | distribution paused | Unknown |
@@ -74,7 +73,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1182 | `ErrInvalidSeededSnapshot` | invalid seeded snapshot | Unknown |
 | 1183 | `ErrRecordMismatch` | record mismatch | Unknown |
 | 1184 | `ErrApprovedRootMismatch` | the distribution's roots don't match its approved root | Unknown |
-| 1185 | `ErrInvalidReason` | invalid reason | Unknown |
 | 1186 | `ErrInvalidText` | invalid text | Unknown |
 | 1187 | `ErrChallengesOpen` | challenges still open | Unknown |
 | 1188 | `ErrDuplicateClaim` | two claim items for the same leaf | Unknown |
@@ -103,3 +101,4 @@ after what the module adds. A code missing from the list is retired and is never
 | 1213 | `ErrPageTooLarge` | page too large | Unknown |
 | 1214 | `ErrChallengeBondMismatch` | bond is not the network's challenge bond | Unknown |
 | 1215 | `ErrChallengeDistributionMismatch` | distribution is not the challenged one | Unknown |
+| 1216 | `ErrSummaryCheckUnavailable` | summary check unavailable | Unknown |

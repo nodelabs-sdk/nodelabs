@@ -14,6 +14,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -347,7 +348,9 @@ func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 // weights. Block 9,555,519 is at Nov 23 23:59:55 and 9,555,520 at Nov 24
 // 00:00:00, so H(Nov 23) is 9,555,519; the bug is simulated by overwriting
 // it with 9,555,520 in that block. Two voters vote at the recorded height,
-// two at 9,555,519: theirs are flagged, and neither root can be approved.
+// two at 9,555,519: theirs are counted by distro_vote_snapshot_mismatch,
+// their root's stored summary states that height, and neither root can be
+// approved.
 // Leo challenges both Nov 23 dates at Nov 24 10:00; both are upheld at Nov
 // 25 12:00, making Nov 23 and Nov 24 of both types stale. The upgrade at
 // Nov 28 12:00 corrects H(Nov 23) before the block's BeginBlock; the
@@ -362,6 +365,10 @@ func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	lc := newLiveChainWith(t, "2026-11-23", 4, lifecycleTypes(t, "2026-11-23"))
 	lc.noVotes = true
+	// In block execution, so distro_vote_snapshot_mismatch counts the
+	// votes at the wrong height.
+	inBlockExecution(lc.Fixture)
+	sink := useMetricsSink(t)
 	var entries []accesstypes.ActionScopes
 	for _, a := range types.ValidActions {
 		entries = append(entries, accesstypes.ActionScopes{Action: a})
@@ -441,12 +448,23 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	require.Equal(t, int64(9_555_520), ctx.BlockHeight())
 	require.Equal(t, int64(9_555_519), snapshotOf(t, lc.Fixture, "2026-11-23").Height, "the module itself records the right height")
 	require.NoError(t, lc.Keeper.Snapshots.Set(ctx, day(t, "2026-11-23"), types.Snapshot{Day: day(t, "2026-11-23"), Height: 9_555_520}))
+	requireCounter(t, sink, 0, keeper.MetricVoteSnapshotMismatch, net...)
 	castAll(ctx)
-	flagged := eventsOf(ctx, types.EventTypeSnapshotHeightMismatch)
-	require.Len(t, flagged, 4, "two voters' votes on each type's Nov 23 are flagged")
-	for _, e := range flagged {
-		require.Equal(t, "9555519", attr(t, e, types.AttributeKeyVoteSnapshotHeight))
-		require.Equal(t, "9555520", attr(t, e, types.AttributeKeySnapshotHeight))
+	// The votes at 9,555,519 are stored, with only EventVote: the metric
+	// counts them, two on each type's Nov 23, and the root they voted for
+	// has a stored summary stating that height. The others' root states
+	// the recorded 9,555,520.
+	require.Empty(t, eventsOf(ctx, "snapshot_height_mismatch"))
+	for _, typ := range []string{"network", "staking"} {
+		requireCounter(t, sink, 2, keeper.MetricVoteSnapshotMismatch, keeper.LabelDistributionType, typ)
+		heights := map[int64]int{}
+		require.NoError(t, lc.Keeper.CandidateRoots.Walk(ctx,
+			collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, []byte](typ, day(t, "2026-11-23"), 1),
+			func(_ collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (bool, error) {
+				heights[r.Summary.SnapshotHeight]++
+				return false, nil
+			}))
+		require.Equal(t, map[int64]int{9_555_519: 1, 9_555_520: 1}, heights, typ)
 	}
 
 	// Leo's challenges and the rulings.

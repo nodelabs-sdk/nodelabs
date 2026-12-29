@@ -64,7 +64,7 @@ func TestDistroQueriesOverREST(t *testing.T) {
 	}
 	pausedAt := time.Date(2026, 1, 9, 8, 0, 0, 0, time.UTC)
 	require.NoError(t, k.DistributionTypes.Set(ctx, "network", distrotypes.DistributionType{Id: "network", LastFinalizedDay: day("2026-01-09"),
-		Pause: &distrotypes.DistributionTypePause{FromDay: 0, UpdatedHeight: 7, UpdatedTime: pausedAt, UpdatedBy: f.operator.addr.String(), Reason: "every date"}}))
+		Pause: &distrotypes.DistributionTypePause{FromDay: 0, UpdatedHeight: 7, UpdatedTime: pausedAt, UpdatedBy: f.operator.addr.String()}}))
 	require.NoError(t, k.DistributionTypes.Set(ctx, "staking", distrotypes.DistributionType{Id: "staking", LastFinalizedDay: day("2026-01-09")}))
 	for _, d := range []distrotypes.Distribution{
 		{DistributionType: "network", Day: day("2026-01-10"), Status: distrotypes.StatusVoting, Round: 1},
@@ -89,7 +89,7 @@ func TestDistroQueriesOverREST(t *testing.T) {
 	pause := typ["pause"].(map[string]any)
 	require.Contains(t, pause, "from_date")
 	require.Nil(t, pause["from_date"])
-	require.Equal(t, "every date", pause["reason"])
+	require.NotContains(t, pause, "reason", "a pause has no reason")
 	code, body = get(t, h, "/nodelabs/distro/distribution_types/staking")
 	require.Equal(t, http.StatusOK, code, body)
 	require.Nil(t, body["distribution_type"].(map[string]any)["pause"], "null when not paused")

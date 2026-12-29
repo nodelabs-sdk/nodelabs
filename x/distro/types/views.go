@@ -23,7 +23,7 @@ func NewDistributionTypePauseView(p *DistributionTypePause) *DistributionTypePau
 		return nil
 	}
 	v := &DistributionTypePauseView{
-		UpdatedHeight: p.UpdatedHeight, UpdatedTime: p.UpdatedTime, UpdatedBy: p.UpdatedBy, Reason: p.Reason,
+		UpdatedHeight: p.UpdatedHeight, UpdatedTime: p.UpdatedTime, UpdatedBy: p.UpdatedBy,
 	}
 	if p.FromDay != 0 {
 		date := DateFromDay(p.FromDay)

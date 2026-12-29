@@ -244,7 +244,7 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `limits.max_challenge_summary_bytes` | 512 | 32 to 4096 |
 | `limits.max_evidence_summary_bytes` | 1024 | 64 to 4096 |
 | `limits.max_evidence_entries` | 10 | 1 to 50 |
-| `limits.max_reason_bytes` | 512 | 32 to 4096 |
+| `limits.max_resolution_summary_bytes` | 512 | 32 to 4096 |
 | `limits.max_implementation_id_bytes` | 32 | 16 to 64 |
 | `limits.max_uri_bytes` | 256 | 32 to 2048 |
 | `limits.max_proof_depth` | 32 (up to 2^32 leaves) | 1 to 64 |
@@ -677,9 +677,10 @@ It is never called at a claim, and not at start-up, where there is no
 summary to give it. It is given a copy of the summary, so it cannot change
 the one the module goes on to use, and it runs under the same recover as the
 limit rules. An error, a panic, a reason `Reasons` does not list, or a
-reason given twice in one answer is a failure of the check, handled as a
-failure of the limit rules is (`ErrLimitUnavailable`, with source
-`summary_check`).
+reason given twice in one answer is a failure of the check. A vote fails
+with `ErrSummaryCheckUnavailable`, the check's own error; a tally and
+finalization handle it as a failure of the limit rules, with source
+`summary_check` on their events.
 
 This app's check is an example: on the `staking` type, the standard
 staking rewards (`staking.validator` and `staking.delegator` together) and
@@ -857,11 +858,11 @@ The app must also:
 2. Register the messages with the distro keeper as their admission check
    (`Admission: app.DistroKeeper`). `Keeper.AdmitFeeExempt` makes the vote's
    checks and counts the agent's allowance, makes an authorization's or
-   revocation's checks and counts the operator's daily changes, or makes a
-   zero-fee claim's checks and keeps the rewards it will pay for the rest
-   of the block. The handlers count nothing for a transaction the gate
-   admitted, so any other admission check would let zero-fee messages
-   through uncounted.
+   revocation's checks and counts the operator's free changes for the day,
+   or makes a zero-fee claim's checks and keeps the rewards it will pay for
+   the rest of the block. The vote handler counts nothing for a transaction
+   the gate admitted, and the voting-agent handlers never count, so any
+   other admission check would let zero-fee messages through uncounted.
 3. Never make fee-exempt a message that carries other messages (authz or
    group `MsgExec`).
 
@@ -1046,9 +1047,11 @@ call:
   to below the current height, differ from the recorded one, and lie between
   the neighbouring dates' heights; and every distribution of the date must be
   `WAITING` or `STALE`. Otherwise `ErrInvalidSnapshotCorrection`. It emits
-  `snapshot_corrected`. The usual course: the wrong height shows in
-  `snapshot_height_mismatch` events, the dates are challenged and upheld (so
-  they are stale), the upgrade fixes the code and corrects the snapshot, and
+  `snapshot_corrected`. The usual course: the wrong height shows in the
+  metric `distro_vote_snapshot_mismatch` and in the stored summaries of the
+  roots voted for (`candidate-roots`, whose `snapshot_height` differs from
+  the date's `snapshot`), and in a tally's `snapshot_mismatch` blocked
+  reason; the dates are challenged and upheld (so they are stale), the upgrade fixes the code and corrects the snapshot, and
   the dates are reset and voted again.
 
 #### First date before the upgrade day
@@ -1065,7 +1068,9 @@ on Jan 1 and the upgrade runs on Jan 9:
    cannot check this: it only refuses heights that decrease or that are not
    below the upgrade block's, dates that have not ended, and a run that stops
    before yesterday (`ErrInvalidSeededSnapshot`). Votes at any other height
-   are flagged against the recorded one (`snapshot_height_mismatch`).
+   are stored, but their roots can never be approved: the metric
+   `distro_vote_snapshot_mismatch` counts them, and their roots' stored
+   summaries state the height they used.
 3. The upgrade block's `BeginBlock` creates and opens every date from Jan 1 to
    Jan 8 of each type, in date order, and nothing for Jan 9. The first block
    after the next midnight records Jan 9 at the previous block's height and
@@ -1154,8 +1159,9 @@ missed all get that height. Snapshots run every day, without a gap, from the
 earliest first date of any type. Query them with `snapshot` and `snapshots`.
 
 A vote names the height its tree was computed at. A vote with another height
-is recorded, with `snapshot_height_mismatch`, but its root can never be
-approved.
+is recorded, with the usual `vote` event, but its root can never be
+approved. The root's stored summary states the height, and the metric
+`distro_vote_snapshot_mismatch` counts such votes.
 
 ### Algorithms
 
@@ -1360,9 +1366,14 @@ records the trusted operators and which of them voted for the root.
 An operator votes through voting agents: nodes activated under it in
 `x/network`. `MsgAuthorizeVotingAgent` authorizes an active node to vote for
 its operator, up to `voting.agents.max_per_operator` agents (default 5).
-`MsgRevokeVotingAgent` revokes it. Each authorization and revocation counts
-against `voting.agents.max_changes_per_day` (default 10) for the operator, per
-UTC day; revocations count too.
+`MsgRevokeVotingAgent` revokes it. Where a network makes the two messages
+fee-exempt, each zero-fee authorization or revocation counts against
+`voting.agents.max_changes_per_day` (default 5) for the operator, per UTC
+day, both kinds together. It is counted at fee-exempt admission, and the
+count stays even if the message then fails. A message that pays a fee is
+not counted and has no daily limit (D-142): an operator at the limit can
+still pay the normal fee to make a change, such as revoking an agent it no
+longer trusts.
 
 An operator has one vote per date and round; within a round a new vote
 replaces the old one, whichever of its agents sends it. A new round leaves
@@ -1479,14 +1490,19 @@ dates may be reset in any order.
 date on, or all of them. A paused date is not approved or finalized, and a
 claim naming any reward of it fails with `ErrDistributionPaused`, whatever it
 skips and whether or not the reward is already paid; voting, challenges and
-opening go on. A pause may only move
-earlier.
+opening go on. A pause may only move earlier, and never releases a date. A
+valid pause always succeeds: one naming dates already paused changes
+nothing and emits nothing, so one transaction can pause every type.
 
-`MsgResumeDistributions` (`distribution.resume`) lifts the pause, or moves it
-to a later date. Each released `VOTING` or `APPROVED` date after the type's
-last finalized date is held until `now + max(extend,
-extensions.resume.min)`: its `next_tally_time` or `challenge_period_end_time`
-moves to that time if it is later.
+`MsgResumeDistributions` (`distribution.resume`) releases the paused dates
+through `through_date`, which leaves the type paused from the day after it,
+or ends the pause with `resume_all`; it must give exactly one, and fails if
+it would release nothing. Each released `VOTING` date after the type's last
+finalized date gets a `next_tally_time` of at least now + MAX(`min_voting_period_remaining`,
+`extensions.resume.min`), and each released `APPROVED` one a
+`challenge_period_end_time` of at least now + MAX(`min_challenge_period_remaining`,
+`extensions.resume.min`); a time already later stays. Claims are never held
+up by a resume.
 
 ### Finalization
 
@@ -1854,7 +1870,7 @@ There are no messages for algorithms: they are code (see
 | `challenges.bond` | unset | a positive coin, or unset |
 | `challenges.slashing.destination` | `SLASH_DESTINATION_COMMUNITY_POOL` | `BURN`, `COMMUNITY_POOL`, or `RECIPIENT` with a `recipient` |
 | `voting.agents.max_per_operator` | 5 | 1 to 50 |
-| `voting.agents.max_changes_per_day` | 10 | 1 to 1000 |
+| `voting.agents.max_changes_per_day` | 5 | 1 to 1000 |
 | `voting.agents.max_votes_per_round` | 5 | 1 to 1000 |
 
 `finalization.min_challenge_window` (D-201) is the least time from the end
@@ -1979,8 +1995,11 @@ Checks, in order:
    (`ErrAgentAlreadyAuthorized`).
 4. The operator has fewer than `voting.agents.max_per_operator` agents
    (`ErrTooManyVotingAgents`).
-5. The operator's changes today are below
-   `voting.agents.max_changes_per_day` (`ErrVotingAgentChangeLimit`).
+5. Only for a zero-fee message, at fee-exempt admission: the operator's
+   zero-fee changes today are below `voting.agents.max_changes_per_day`
+   (`ErrVotingAgentChangeLimit`). The message adds 1, which stays even if
+   it then fails. A message that pays a fee skips this check and is not
+   counted.
 
 Event: `voting_agent_authorized`.
 
@@ -1995,8 +2014,10 @@ the [network module](../network/README.md)).
 
 Signer: the operator. Fields: `operator`, `agent`. Optionally fee-exempt.
 Checks: the agent is a voting agent (`ErrVotingAgentNotFound`) of the signer
-(`ErrNotVotingAgentOperator`); the daily limit (`ErrVotingAgentChangeLimit`).
-The agent's votes stay recorded but no longer count. Event: `voting_agent_revoked`.
+(`ErrNotVotingAgentOperator`); for a zero-fee message only, the daily limit
+at fee-exempt admission (`ErrVotingAgentChangeLimit`), as for authorizing.
+The votes the agent already cast stay and keep counting (D-221); it can send
+no new vote. Event: `voting_agent_revoked`.
 
 ```bash
 nodelabsd tx distro revoke-voting-agent $(nodelabsd keys show dev0 -a --keyring-backend test) --from validator $FLAGS
@@ -2063,15 +2084,16 @@ Checks, in order:
     cast (`ErrAllocationExceeded`; `ErrLimitUnavailable` if the rules fail
     or give an answer the module cannot use).
 12. The network's summary check gives no reason for the summary
-    (`ErrSummaryCheckFailed`, naming the reasons; `ErrLimitUnavailable` if
-    the check fails).
+    (`ErrSummaryCheckFailed`, naming the reasons;
+    `ErrSummaryCheckUnavailable` if the check fails, panics or gives a
+    reason it does not list).
 
 The vote replaces the operator's previous one. A vote that sends no
 implementation stores an empty one. The first vote for a root in a round
 stores the root's distribution summary, whose `algorithm` is the
-vote's. No weight is read. Events: `vote`, and
-`snapshot_height_mismatch` if `summary.snapshot_height` differs from the
-recorded snapshot.
+vote's. No weight is read. Event: `vote`, also when
+`summary.snapshot_height` differs from the recorded snapshot (then the
+metric `distro_vote_snapshot_mismatch` counts the vote).
 
 The CLI reads a `MsgVote` in JSON (bytes in base64, 64-bit numbers as
 strings); the agent is the `--from` key:
@@ -2218,7 +2240,7 @@ nodelabsd tx distro review-challenge 1 network $DATE --from validator $FLAGS
 
 Signer: a holder of `challenge.uphold`. Fields: `signer`, `challenge_id`,
 `distribution_type`, `date`, `resolution_summary` and `resolution_uri` (both
-optional, each without the other, D-126). Checks: the summary, at most `limits.max_reason_bytes` and
+optional, each without the other, D-126). Checks: the summary, at most `limits.max_resolution_summary_bytes` and
 the text rule, and the URI, empty or `ipfs://` with a valid CID and path, at
 most `limits.max_uri_bytes` (`ErrInvalidResolution`, `ErrInvalidText`); the
 challenge exists; it names the distribution
@@ -2302,34 +2324,69 @@ nodelabsd tx distro extend-challenge-period network $DATE 48h --from validator $
 ### MsgPauseDistributions
 
 Signer: a holder of `distribution.pause`. Fields: `signer`,
-`distribution_type`, `effective_day` (optional; empty pauses every date),
-`reason` (optional). Checks: the reason; the type; the grant; on a paused
-type the new date must be earlier (`ErrAlreadyPaused`); the same date does
-nothing. Event: `distributions_paused`.
+`distribution_type`, `from_date` (optional: the first date paused; empty
+pauses every date). Checks: `from_date` is a date (`ErrInvalidDate`); the
+type (`ErrUnknownDistributionType`); the grant (`ErrUnauthorized`). A valid
+pause always succeeds (D-127):
+
+| The type | Effect |
+|---|---|
+| Is not paused | Paused from `from_date`, stored as `pause.from_day` (0 for every date) |
+| Is paused from a later date | The pause moves back to `from_date` |
+| Is paused from the same or an earlier date | Nothing changes: the stored pause, its `updated_height`, `updated_time` and `updated_by` stay as they were, and no event is emitted |
+
+So one transaction can pause every type, whether or not one is already
+paused. A pause never releases a date: only a resume does. Event:
+`distributions_paused`, when the pause starts or moves.
 
 ```bash
-nodelabsd tx distro pause-distributions network --effective-day $DATE --reason "Endpoint misconfiguration" --from validator $FLAGS
+nodelabsd tx distro pause-distributions network --from-date $DATE --from validator $FLAGS
 ```
 
 ### MsgResumeDistributions
 
 Signer: a holder of `distribution.resume`. Fields: `signer`,
-`distribution_type`, `effective_day` (optional: move the pause to this later
-date), `extend` (optional, at most `extensions.resume.max`), `reason`.
-Checks: the reason; `extend` (`ErrInvalidDuration`); the type; the grant; the
-type is paused (`ErrNotPaused`); a new date is later than the pause's
-(`ErrInvalidResumeDate`). Events: `challenge_period_extended` (cause
+`distribution_type`, `through_date` (the last date released; later dates,
+including dates not yet created, stay paused), `resume_all` (true ends the
+pause), `min_voting_period_remaining` and `min_challenge_period_remaining`
+(both optional durations). The message says what it releases, so leaving a
+field out never releases everything:
+
+| `through_date` | `resume_all` | Result |
+|---|---|---|
+| given | false | Releases the paused dates through `through_date`; the pause's `from_day` becomes the day after it |
+| empty | true | Ends the pause |
+| given | true | Fails: `ErrInvalidResumeDate` |
+| empty | false | Fails: `ErrInvalidResumeDate` |
+
+Checks, in order: the four rows above (`ErrInvalidResumeDate`);
+`through_date` is a date (`ErrInvalidDate`); each duration, when given, is
+at least `extensions.resume.min` and at most `extensions.resume.max`
+(`ErrInvalidDuration`; an explicit 0 fails unless the minimum is 0); the
+type (`ErrUnknownDistributionType`); the grant (`ErrUnauthorized`); the type
+is paused (`ErrNotPaused`); `through_date` is the first paused date or later
+(`ErrInvalidResumeDate`: a resume that would release nothing fails). A
+resume that fails changes nothing.
+
+Effects (D-38, D-52): each released `VOTING` date's `next_tally_time`
+becomes the latest of its current value and now + MAX(`min_voting_period_remaining`,
+`extensions.resume.min`); each released `APPROVED` date's
+`challenge_period_end_time` the latest of its current value and now +
+MAX(`min_challenge_period_remaining`, `extensions.resume.min`). A duration
+not given counts as `extensions.resume.min`; no time moves earlier. Claims
+are never held up by a resume. Events: `challenge_period_extended` (cause
 `resume`) for each `APPROVED` date whose end moved, then
 `distributions_resumed`.
 
 ```bash
-nodelabsd tx distro resume-distributions network --extend 6h --reason "Endpoints fixed" --from validator $FLAGS
+nodelabsd tx distro resume-distributions network --through-date $DATE --min-challenge-period-remaining 12h --from validator $FLAGS
+nodelabsd tx distro resume-distributions network --resume-all --min-voting-period-remaining 24h --from validator $FLAGS
 ```
 
 ### MsgResetDistribution
 
 Signer: a holder of `distribution.reset`. Fields: `signer`,
-`distribution_type`, `day`.
+`distribution_type`, `date`.
 
 Checks, in order: the type; the grant; the date exists; it is not
 finalized (`ErrDistributionFinalized`) and is `STALE` (`ErrNotStale`); its
@@ -2790,7 +2847,7 @@ keeper is built and at start-up (see [Start-up checks](#start-up-checks)).
 
 Every event about a distribution carries `distribution_type`, `date`
 (`YYYY-MM-DD`) and `round`; every challenge event carries `challenge_id`,
-`distribution_type`, `date` and `round`. Dates are `YYYY-MM-DD` in attributes named `date` or ending in `_date`; the pause events keep `effective_day` and `previous_effective_day`, also `YYYY-MM-DD`. `allocation_for_date` is an amount. Roots are lowercase hex. Times are
+`distribution_type`, `date` and `round`. Dates are `YYYY-MM-DD` in attributes named `date` or ending in `_date`. `allocation_for_date` is an amount. Roots are lowercase hex. Times are
 RFC 3339 in UTC. An empty value means "none".
 
 **From the block step** (begin-block events):
@@ -2837,8 +2894,7 @@ root in the same form.
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` (empty) | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` (the pairs removed, positionally paired, each scope empty since every action is module-wide; none emitted when nothing was removed) | `MsgRevokeAccess`, `MsgRenounceAccess`; `MsgClearAccess` emits one per account |
 | `voting_agent_authorized` / `voting_agent_revoked` | `operator`, `agent` | authorize / revoke |
-| `vote` | distribution, `operator`, `agent`, `root`, `previous_root`, `algorithm` (the summary's), and, only if the vote sent an implementation, `implementation_id` and `implementation_version` (`major.minor.patch`) | `MsgVote`. `previous_root` is the operator's vote in this round, or empty. |
-| `snapshot_height_mismatch` | distribution, `operator`, `agent`, `root`, `vote_snapshot_height`, `snapshot_height` | `MsgVote` with another height |
+| `vote` | distribution, `operator`, `agent`, `root` | `MsgVote`, the operator's first vote in the round or one replacing its earlier vote, also with another snapshot height. It does not say whether it replaced one: the operator's latest `vote` in the round is its vote. The summary is in the root's `candidate-roots` record and the implementation in the stored vote (`votes`). |
 | `challenge_filed` | challenge, `challenger`, `bond` | file |
 | `challenge_evidence_added` | challenge, `challenger`, `evidence_index` | add evidence; file with evidence (index 0, after `challenge_filed` and `challenge_supported`) |
 | `challenge_supported` | challenge, `supporter` | file (for the challenger), support |
@@ -2849,9 +2905,9 @@ root in the same form.
 | `challenge_closed` | challenge, `signer`, `returned_amount` (the whole bond) | close |
 | `distribution_marked_stale` | distribution, `challenge_id` | uphold, one per date made `STALE`, in date order, after `challenge_upheld` |
 | `challenge_period_extended` | distribution, `cause` (`extension`, `rejection`, `close`, `resume`), `challenge_id`, `signer`, `challenge_period_end_time` | extend, reject, close, resume; only when the end moved |
-| `distributions_paused` | `distribution_type`, `effective_day`, `previous_effective_day`, `signer`, `reason` | pause |
-| `distributions_resumed` | `distribution_type`, `effective_day`, `lifted`, `released_from`, `released_to`, `extend`, `held_until`, `times_moved`, `signer`, `reason` | resume |
-| `distribution_reset` | distribution, `root` (the ended round's approved root), `signer`, `reason` | reset |
+| `distributions_paused` | `distribution_type`, `from_date` (empty: every date), `signer` | A pause that starts or moves; a pause that changes nothing emits none |
+| `distributions_resumed` | `distribution_type`, `through_date` (empty with `resume_all`), `resume_all`, `signer` | resume |
+| `distribution_reset` | distribution, `signer` | reset; the ended round's record keeps its approved root |
 | `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 
 
@@ -2936,7 +2992,7 @@ network's code.
 | `distro_msg` | counter | `msg`, `result`, `codespace`, `code` | One per message the module handled. `msg` is the handler's name (`AddChallengeEvidence`, `AddTrustedOperators`, `AuthorizeVotingAgent`, `Claim`, `ClearAccess`, `CloseChallenge`, `ExtendChallengePeriod`, `FileChallenge`, `GrantAccess`, `PauseDistributions`, `RejectChallenge`, `RemoveTrustedOperators`, `RenounceAccess`, `ResetDistribution`, `ResumeDistributions`, `ReviewChallenge`, `RevokeAccess`, `RevokeVotingAgent`, `SetOwner`, `SupportChallenge`, `TransferOwnership`, `UpdateParams`, `UpholdChallenge`, `Vote`). `result` is `ok`, `error` or `panic` (the handler panicked, usually out of gas). `codespace` and `code` are the error's (`""` and `0` when `ok`; an error the SDK does not know is codespace `undefined`, code `1`). |
 | `distro_msg_duration` | summary | `msg` | How long each handler took, in milliseconds. |
 | `distro_vote_accepted` | counter | `distribution_type` | Votes accepted. |
-| `distro_vote_snapshot_mismatch` | counter | `distribution_type` | Votes accepted whose snapshot height is not the date's (the `snapshot_height_mismatch` event). |
+| `distro_vote_snapshot_mismatch` | counter | `distribution_type` | Votes accepted whose snapshot height is not the date's. No event says so: the root's stored summary states the height. |
 | `distro_claim_rewards_paid` | counter | `distribution_type` | Rewards paid by claims. |
 | `distro_claim_amount_paid` | counter | `distribution_type` | Amount paid by claims, in base units of the reward denom (approximate). |
 | `distro_claim_rewards_skipped` | counter | `distribution_type`, `reason` | Rewards a successful claim did not pay, by reason (`claim.already_paid` or a reason the network's claim check lists). A reward skipped for two reasons counts under each. |
@@ -3034,7 +3090,7 @@ statuses by their short names, such as `VOTING`.
 | 1129 | `ErrTooManyVotingAgents` | The operator has the most agents allowed. |
 | 1130 | `ErrVotingAgentNotFound` | Revoking, or querying, an address that is not a voting agent. |
 | 1131 | `ErrNotVotingAgentOperator` | The voting agent belongs to another operator. |
-| 1132 | `ErrVotingAgentChangeLimit` | The operator's daily voting-agent changes are used up. |
+| 1132 | `ErrVotingAgentChangeLimit` | A zero-fee voting-agent change at fee-exempt admission when the operator's zero-fee changes for the day are used up. The same change with a fee works. |
 | 1133 | `ErrWrongRound` | A vote names another round. |
 | 1134 | `ErrDuplicateVote` | The operator's counting vote in this round is already for this root. |
 | 1135 | `ErrVoteLimitReached` | The agent's allowance for the round is used up. |
@@ -3060,10 +3116,10 @@ statuses by their short names, such as `VOTING`.
 | 1155 | (retired) | Was `ErrNoVotingWeight`: support needs no weight (D-223); the code is never reused. |
 | 1156 | `ErrInvalidSlashFraction` | A rejection with no `slash_fraction` (required; 0 slashes nothing), or one outside 0 to 1. |
 | 1157 | (retired) | Was `ErrBelowMinExtend`. A ruling's `min_challenge_period_remaining` outside its limits fails with `ErrInvalidDuration`; the code is never reused. |
-| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum, or an extension that would not move the challenge period end later. |
-| 1159 | `ErrAlreadyPaused` | Pausing from a later date than the current pause. |
+| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum (a resume's times against `extensions.resume`), or an extension that would not move the challenge period end later. |
+| 1159 | (retired) | Was `ErrAlreadyPaused`. A valid pause always succeeds; one that changes nothing emits nothing. The code is never reused. |
 | 1160 | `ErrNotPaused` | Resuming a type not paused. |
-| 1161 | `ErrInvalidResumeDate` | Resuming to a date not after the pause's. |
+| 1161 | `ErrInvalidResumeDate` | A resume that gives neither `through_date` nor `resume_all`, gives both, or whose `through_date` is before the first paused date, so it would release nothing. |
 | 1162 | `ErrDistributionPaused` | A claim names a reward of a paused date, whether or not it is already paid, whatever `skip` names. The error names every paused date. |
 | 1163 | `ErrNotStale` | Resetting a date that is not `STALE`. |
 | 1164 | `ErrDistributionFinalized` | Resetting a finalized date. |
@@ -3087,14 +3143,14 @@ statuses by their short names, such as `VOTING`.
 | 1182 | `ErrInvalidSeededSnapshot` | `SeedSnapshots` refused, or `ReplaceEarlierModule` refused the genesis's snapshots. |
 | 1183 | `ErrRecordMismatch` | A stored record does not match its key or its date (state fault). |
 | 1184 | `ErrApprovedRootMismatch` | A date does not match its approved root: its `root` is not the round's `approved_root`, its summary and rewards roots do not join to it, or its `summary` is not the one in the approved root's `CandidateRoots` record. |
-| 1185 | `ErrInvalidReason` | A reason too long, missing where required, or without a visible character. |
+| 1185 | (retired) | Was `ErrInvalidReason`. No pause, resume or reset carries a reason; the code is never reused. |
 | 1186 | `ErrInvalidText` | Text with a refused character. |
 | 1187 | `ErrChallengesOpen` | Resetting a date with an open challenge. |
 | 1188 | `ErrDuplicateClaim` | Two claim items for one leaf. |
 | 1189 | `ErrMinterUnavailable` | The app gives the module account no `Minter` permission or the stored module account cannot mint (checked before a claim mints), or, at genesis, the account at the module address is not the `distro` module account. |
 | 1190 | `ErrInvalidSnapshotCorrection` | `CorrectSnapshot` refused: the date has no snapshot or already has the height; the height is not below the block's or not between its neighbours'; a distribution of the date is not `WAITING` or `STALE`. |
 | 1191 | `ErrUnsupportedAlgorithm` | The running code does not define an algorithm: a vote naming it, or a claim whose distribution's approved summary names it. Was `ErrUnsupportedAlgorithmVersion`. |
-| 1192 | `ErrLimitUnavailable` | The limit rules or the summary check failed, panicked or gave an answer the module cannot use: a vote, the `allocations` and `totals` queries, or a claim that pays, whose schedule read (`AllocationThroughDay`) failed. At a tally nothing is approved (`limit_unavailable`); at finalization the date is blocked (`finalization_blocked`). |
+| 1192 | `ErrLimitUnavailable` | The limit rules failed, panicked or gave an answer the module cannot use: a vote, the `allocations` and `totals` queries, or a claim that pays, whose schedule read (`AllocationThroughDay`) failed. At a tally nothing is approved (`limit_unavailable`); at finalization the date is blocked (`finalization_blocked`). |
 | 1193 | `ErrMintExceedsFinalized` | A claim would take `minted_total` past `finalized_total`, or past 2^256 − 1. |
 | 1194 | `ErrMintExceedsSchedule` | A claim would take `minted_total` past the schedule's emission from the earliest type's first date through yesterday. |
 | 1195 | `ErrSupplyExceedsSchedule` | A claim would take the reward coin's whole supply past the schedule's total through yesterday (always checked, D-164). |
@@ -3118,6 +3174,7 @@ statuses by their short names, such as `VOTING`.
 | 1213 | `ErrPageTooLarge` | A paged query's `pagination.limit` is above the node's largest page (`distro.queries.max-page-size`, 1,000 unless changed); the text gives the maximum. Nothing is read. |
 | 1214 | `ErrChallengeBondMismatch` | A filing's `bond` is not exactly `challenges.bond`; the text gives the current bond. No coin moves. |
 | 1215 | `ErrChallengeDistributionMismatch` | A message about a challenge names no distribution type, or a type or date that is not the challenge's. Nothing changes. |
+| 1216 | `ErrSummaryCheckUnavailable` | A vote whose summary the network's summary check could not check: it failed, panicked, or gave a reason it does not list (or one twice). A tally or finalization handles the same failure as the limit rules' (`limit_unavailable` with source `summary_check`). |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -3486,8 +3543,7 @@ date or a failed total check fails the message.
   `finalization_blocked`, `distribution_marked_stale`, `distribution_reset`,
   `distributions_paused`, `distributions_resumed`,
   `challenge_period_extended`.
-- Votes: `vote`, `snapshot_height_mismatch`, `voting_agent_authorized`,
-  `voting_agent_revoked`.
+- Votes: `vote`, `voting_agent_authorized`, `voting_agent_revoked`.
 - Challenges: `challenge_filed`, `challenge_evidence_added`,
   `challenge_supported`, `challenge_under_review`, `challenge_upheld`,
   `challenge_rejected`, `challenge_closed`.
@@ -3549,8 +3605,8 @@ that are a multiple of `pruning.interval`, at most
 
 - **A zero-fee vote that fails in its handler uses its allowance.** Admission
   makes only the cheap checks; a wrong denom, version or root fails later.
-- **An operator at its daily limit cannot revoke an agent** until the next
-  UTC day, even one it no longer trusts.
+- **An operator at its daily limit of free changes** must pay the normal
+  fee to revoke an agent before the next UTC day.
 - **Rotating agents multiplies the allowance**: the allowance is per agent.
 - **A revoke and re-authorization in the vote's own block** lets the vote
   count again: within a block the rule has only the block time to order them.
@@ -3724,16 +3780,29 @@ client or a chain's code uses changed. Stored state and leaf bytes did not
 change in any of the three.
 After `v0.4.3-alpha.11` every message, query and event gives dates as
 `YYYY-MM-DD` text in fields named `date` or ending in `_date` (the messages
-keep their field numbers; the pause and resume messages keep
-`effective_day`), queries answer with views of the stored records and take
+keep their field numbers), queries answer with views of the stored records and take
 the round in the path, `VotedRoots` is `CandidateRoots` everywhere (genesis
 field 12 is `candidate_roots`), the queries `Limits`, `AgentChanges`,
 `RewardType`, `RewardTypes`, `ActiveAlgorithm`, `AlgorithmsInUse`,
 `TreeFormatVersion`, `TreeFormatVersionsInUse`, `GrantsByScope` and `Can` are
 gone, `GrantsByGrantee` is `GranteeGrants`, `Allocations`, `TreeFormats` and
 `DistributionRound` are new, and `types.TreeFormats` is a list that
-`networktest.CheckNetwork` takes as an argument. Stored state and leaf bytes
-did not change.
+`networktest.CheckNetwork` takes as an argument. Leaf bytes did not change.
+The pause and resume messages are reshaped: a pause takes `from_date` (field
+3, was `effective_day`) and always succeeds (error 1159 is retired); a
+resume takes `through_date` (field 6) or `resume_all` (field 7) and the
+optional `min_voting_period_remaining` and `min_challenge_period_remaining`
+(fields 8 and 9), with fields 3 to 5 (`effective_day`, `extend`, `reason`)
+reserved. No pause, resume or reset carries a reason: the stored pause's
+`reason` (field 5) is reserved, as is the pause message's field 4, error
+1185 is retired, and `limits.max_reason_bytes` is
+`limits.max_resolution_summary_bytes` (config field 3, `types.Config`'s
+`MaxResolutionSummaryBytes`). The `vote` event has six fields and
+`snapshot_height_mismatch` is gone (the `distro_vote_snapshot_mismatch`
+metric and the stored summary remain), `distribution_reset` has no `root`,
+a summary check that fails at a vote gives `ErrSummaryCheckUnavailable`
+(1216), and only zero-fee agent changes count against
+`voting.agents.max_changes_per_day`, whose default is 5.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

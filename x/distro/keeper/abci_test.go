@@ -652,7 +652,7 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedHeight: 10, UpdatedTime: at(t, "2026-11-14T10:00:00Z"),
-		UpdatedBy: f.Authority, Reason: "test"}
+		UpdatedBy: f.Authority}
 	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 
 	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:01Z")).WithEventManager(sdk.NewEventManager())

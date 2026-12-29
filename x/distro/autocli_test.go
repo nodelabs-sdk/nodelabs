@@ -76,6 +76,59 @@ func TestAutoCLIChallengeCommands(t *testing.T) {
 	require.Nil(t, rpcOptions(q, "ChallengeSupports"))
 }
 
+// pause-distributions takes the type and --from-date; resume-distributions
+// the type, --through-date or --resume-all, and the two optional durations.
+// Neither has a reason, an effective day or an extend flag.
+func TestAutoCLIPauseResumeCommands(t *testing.T) {
+	tx := NewAppModule(nil, keeper.Keeper{}).AutoCLIOptions().Tx.RpcCommandOptions
+	b := autocliQueryFlagBuilder()
+	build := func(method string, flags ...string) protoreflect.Message {
+		t.Helper()
+		o := rpcOptions(tx, method)
+		require.NotNil(t, o, method)
+		require.Equal(t, []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}}, o.PositionalArgs, method)
+		mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName("distro.v2.Msg" + method))
+		require.NoError(t, err)
+		fs := (&cobra.Command{}).Flags()
+		ctx := context.Background()
+		binder, err := b.AddMessageFlags(&ctx, fs, mt, o)
+		require.NoError(t, err, method)
+		for _, gone := range []string{"reason", "effective-day", "extend"} {
+			require.Nil(t, fs.Lookup(gone), "%s has no --%s", method, gone)
+		}
+		for name := range o.FlagOptions {
+			require.NotNil(t, mt.Descriptor().Fields().ByName(protoreflect.Name(name)), "%s: %s", method, name)
+		}
+		require.NoError(t, fs.Parse(flags))
+		m, err := binder.BuildMessage([]string{"network"})
+		require.NoError(t, err, method)
+		require.Equal(t, "network", m.Get(m.Descriptor().Fields().ByName("distribution_type")).String())
+		return m
+	}
+	get := func(m protoreflect.Message, name string) protoreflect.Value {
+		return m.Get(m.Descriptor().Fields().ByName(protoreflect.Name(name)))
+	}
+
+	p := build("PauseDistributions", "--from-date", "2026-11-20")
+	require.Equal(t, "2026-11-20", get(p, "from_date").String())
+
+	r := build("ResumeDistributions", "--through-date", "2026-11-21", "--min-voting-period-remaining", "24h",
+		"--min-challenge-period-remaining", "12h")
+	require.Equal(t, "2026-11-21", get(r, "through_date").String())
+	require.False(t, get(r, "resume_all").Bool())
+	durations := map[string]int64{"min_voting_period_remaining": 86400, "min_challenge_period_remaining": 43200}
+	for name, seconds := range durations {
+		d := get(r, name).Message()
+		require.Equal(t, seconds, d.Get(d.Descriptor().Fields().ByName("seconds")).Int(), name)
+	}
+	r = build("ResumeDistributions", "--resume-all")
+	require.True(t, get(r, "resume_all").Bool())
+	require.Empty(t, get(r, "through_date").String())
+	for name := range durations {
+		require.False(t, r.Has(r.Descriptor().Fields().ByName(protoreflect.Name(name))), "%s not given", name)
+	}
+}
+
 // Every Query method has a command or is the custom claimed-rewards command,
 // every positional argument names a field of its request, and the flags of
 // each command build from the request descriptor.

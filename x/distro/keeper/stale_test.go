@@ -1,7 +1,6 @@
 package keeper_test
 
 import (
-	"encoding/hex"
 	"strconv"
 	"testing"
 	"time"
@@ -141,9 +140,13 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	require.NoError(t, err, "round 1's tally record is kept")
 	resets := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, resets, 11)
-	require.Equal(t, "1", attr(t, resets[0], types.AttributeKeyRound))
-	require.Equal(t, hex.EncodeToString(r1.ApprovedRoot), attr(t, resets[0], types.AttributeKeyRoot))
-	require.Equal(t, "", attr(t, resets[10], types.AttributeKeyRoot), "Nov 11 was never approved")
+	// Each event has the four fields only, whether the round was approved (Nov
+	// 1) or never was (Nov 11); the round record keeps its approved root.
+	for i, date := range dates(t, "2026-11-01", "2026-11-11") {
+		requireAttrs(t, resets[i], [][2]string{{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, date},
+			{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, lc.owner}})
+	}
+	require.Empty(t, lc.round(t, "2026-11-11", 1).ApprovedRoot, "Nov 11 was never approved")
 	require.Equal(t, types.ChallengeUpheld, challengeOf(t, lc.Fixture, hana).Status, "a reset never changes a challenge")
 	lc.roundTrip(t)
 

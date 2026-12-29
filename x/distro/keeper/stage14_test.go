@@ -231,7 +231,7 @@ func TestClaimCountersNeverCleared(t *testing.T) {
 	grantPause(t, rc.liveChain, kim)
 	require.NoError(t, rc.pause(t, kim, "2026-11-25T03:00:00Z", "2026-11-15"))
 	check("pause")
-	require.NoError(t, rc.resume(t, "2026-11-25T04:00:00Z", "", 0))
+	require.NoError(t, rc.resume(t, "2026-11-25T04:00:00Z", "", nil))
 	check("resume")
 	require.ErrorIs(t, rc.reset(rc.tx(t, "2026-11-25T05:00:00Z"), "2026-11-15"), types.ErrDistributionFinalized)
 	check("reset")

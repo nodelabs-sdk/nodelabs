@@ -51,13 +51,13 @@ const (
 	// EventTypeDistributionOpened is EventDistributionOpened, a block-level
 	// event: voting opened, with the new round and next_tally_time.
 	EventTypeDistributionOpened = "distribution_opened"
-	// EventTypeVote is EventVote: a vote is recorded, with the operator's
-	// previous root in the same distribution, if any.
+	// EventTypeVote is EventVote: a vote is stored, the operator's first in
+	// the round or one replacing its earlier vote for another root, with the
+	// distribution's type, date and round, the operator, the agent and the
+	// root, and nothing else. A vote stating a snapshot height other than
+	// the recorded one is stored with the same event; its root can never be
+	// approved (D-5), and distro_vote_snapshot_mismatch counts it.
 	EventTypeVote = "vote"
-	// EventTypeSnapshotHeightMismatch is EventSnapshotHeightMismatch: a
-	// recorded vote states a snapshot height other than the recorded one, so
-	// its root can never be approved (D-5).
-	EventTypeSnapshotHeightMismatch = "snapshot_height_mismatch"
 	// EventTypeTallyRun is EventTallyRun, a block-level event at every
 	// tally: the top roots' totals (the rest summed), the eligible totals,
 	// the groups and thresholds used, the votes counted, and the outcome.
@@ -200,27 +200,21 @@ const (
 	EventTypeDistributionMarkedStale = "distribution_marked_stale"
 
 	// EventTypeDistributionReset is EventDistributionReset: a STALE date
-	// returned to WAITING. round is the round it ended, which stays its
-	// round until it reopens; root is that round's approved root in hex, or
-	// empty if it was not approved; with the signer and the reason given.
+	// returned to WAITING, with its type, date and round and the signer, and
+	// nothing else. round is the round that was reset, which stays its round
+	// until voting opens again; that round's record keeps its approved root.
 	EventTypeDistributionReset = "distribution_reset"
 	// EventTypeDistributionsPaused is EventDistributionsPaused: a type's
-	// pause started or moved earlier (D-127). effective_day is the first date
-	// paused, empty for every date; previous_effective_day the pause's date
-	// before, empty when the type was not paused (a pause of every date can
-	// only stay as it is, which emits nothing). With the signer and reason.
+	// pause started or moved earlier (D-127), with the type, from_date, the
+	// first date paused (empty for every date), and the signer. A pause
+	// whose dates are already paused changes nothing and emits nothing.
 	EventTypeDistributionsPaused = "distributions_paused"
-	// EventTypeDistributionsResumed is EventDistributionsResumed: a type's
-	// pause was lifted (lifted true, effective_day empty) or moved later to
-	// effective_day. released_from and released_to are the first and last
-	// dates released, released_from empty for every date before the new one
-	// and released_to empty for every date after the old one. extend is the
-	// extension asked for; held_until the time released VOTING and APPROVED
-	// dates were held to, MAX(extend, extensions.resume.min) from now (D-38,
-	// D-52); times_moved each date whose time moved, as
-	// date:next_tally_time=time for a VOTING date and
-	// date:challenge_period_end_time=time for an APPROVED one, separated by
-	// commas. With the signer and reason.
+	// EventTypeDistributionsResumed is EventDistributionsResumed: a paused
+	// type's dates were released, with the type, through_date, the last
+	// date released (empty when resume_all), resume_all, true when the
+	// type's pause ended, and the signer. The times a resume moved are read
+	// from the distributions; each APPROVED date whose challenge period end
+	// moved also gets challenge_period_extended with cause resume.
 	EventTypeDistributionsResumed = "distributions_resumed"
 	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
 	// tally did not count a vote, or did not approve a root, or a date was
@@ -263,12 +257,6 @@ const (
 	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
-	// AttributeKeyEffectiveDay is the date a pause or a resume takes effect
-	// from; AttributeKeyPreviousEffectiveDay is a pause's date before it.
-	// They keep their names until the pause and resume messages are
-	// reshaped, which renames them with the messages' effective_day.
-	AttributeKeyEffectiveDay         = "effective_day"
-	AttributeKeyPreviousEffectiveDay = "previous_effective_day"
 	// AttributeKeyDate is a date, as YYYY-MM-DD text.
 	AttributeKeyDate = "date"
 	// AttributeKeySnapshotHeight is a snapshot's height.
@@ -337,20 +325,8 @@ const (
 	// that was authorized or revoked.
 	AttributeKeyOperator = "operator"
 	AttributeKeyAgent    = "agent"
-	// AttributeKeyRoot and AttributeKeyPreviousRoot are roots in hex. The
-	// previous root is empty on an operator's first vote in a distribution.
-	AttributeKeyRoot         = "root"
-	AttributeKeyPreviousRoot = "previous_root"
-	// AttributeKeyAlgorithm is the number of the algorithm a vote's summary
-	// names.
-	AttributeKeyAlgorithm = "algorithm"
-	// AttributeKeyImplementationID and AttributeKeyImplementationVersion are
-	// a vote's implementation: its id, and major.minor.patch.
-	AttributeKeyImplementationID      = "implementation_id"
-	AttributeKeyImplementationVersion = "implementation_version"
-	// AttributeKeyVoteSnapshotHeight is the snapshot height a vote states;
-	// AttributeKeySnapshotHeight is the recorded one.
-	AttributeKeyVoteSnapshotHeight = "vote_snapshot_height"
+	// AttributeKeyRoot is a root in hex.
+	AttributeKeyRoot = "root"
 
 	// Tally and approval attributes. A group's setting is its threshold
 	// when enabled, "disabled" otherwise. Eligible totals are whole numbers.
@@ -381,8 +357,8 @@ const (
 	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
 
 	// AttributeKeyReason is why finalization is blocked, on
-	// finalization_blocked, and the reason a message gave, on the events of
-	// messages that carry one.
+	// finalization_blocked, why closing is, on closing_blocked, and how the
+	// network's code failed, on limit_unavailable.
 	AttributeKeyReason = "reason"
 	// Claim attributes (7.8). AttributeKeyAmount is in base units of the
 	// reward denomination, AttributeKeyDenom.
@@ -414,14 +390,13 @@ const (
 	AttributeKeySlashRecipient   = "slash_recipient"
 	AttributeKeyReturnedAmount   = "returned_amount"
 
-	// Pause and resume attributes. Dates are YYYY-MM-DD, empty for "every
-	// date" as each event says.
-	AttributeKeyLifted       = "lifted"
-	AttributeKeyReleasedFrom = "released_from"
-	AttributeKeyReleasedTo   = "released_to"
-	AttributeKeyExtend       = "extend"
-	AttributeKeyHeldUntil    = "held_until"
-	AttributeKeyTimesMoved   = "times_moved"
+	// Pause and resume attributes. AttributeKeyFromDate is a pause's first
+	// date and AttributeKeyThroughDate a resume's last date released,
+	// YYYY-MM-DD, empty for every date as each event says;
+	// AttributeKeyResumeAll is whether a resume ended the pause.
+	AttributeKeyFromDate    = "from_date"
+	AttributeKeyThroughDate = "through_date"
+	AttributeKeyResumeAll   = "resume_all"
 )
 
 // The causes on EventTypeChallengePeriodExtended.
@@ -429,8 +404,9 @@ const (
 	CauseExtension = "extension"
 	CauseRejection = "rejection"
 	CauseClose     = "close"
-	// CauseResume: a resume held a released APPROVED date until now +
-	// MAX(extend, extensions.resume.min); no challenge id (D-38, D-52).
+	// CauseResume: a resume moved a released APPROVED date's end to the
+	// latest of now + extensions.resume.min and now +
+	// min_challenge_period_remaining; no challenge id (D-38, D-52).
 	CauseResume = "resume"
 )
 

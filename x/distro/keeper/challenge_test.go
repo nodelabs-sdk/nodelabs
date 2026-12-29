@@ -865,7 +865,7 @@ func TestChallengeBondEscrow(t *testing.T) {
 // summary (limits.max_evidence_summary_bytes) and link
 // (limits.max_uri_bytes), with the same rules and ErrInvalidEvidence at
 // filing and when evidence is added, a ruling's explanation
-// (limits.max_reason_bytes) and an extension's reason. A filing refused for
+// (limits.max_resolution_summary_bytes); an extension takes none. A filing refused for
 // its summary or evidence stores nothing and takes no bond.
 func TestChallengeSizeLimits(t *testing.T) {
 	cf := newChallengeFixture(t)
@@ -943,7 +943,7 @@ func TestChallengeSizeLimits(t *testing.T) {
 	reason := func(n uint32) string { return strings.Repeat("r", int(n)) }
 	_, err = cf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: cf.reviewer, ChallengeId: id})
 	require.NoError(t, err)
-	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: reason(lim.MaxReasonBytes + 1)})
+	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: reason(lim.MaxResolutionSummaryBytes + 1)})
 	require.ErrorIs(t, err, types.ErrInvalidResolution)
 	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionUri: uri(int(lim.MaxUriBytes) + 1)})
 	require.ErrorIs(t, err, types.ErrInvalidResolution)
@@ -952,10 +952,10 @@ func TestChallengeSizeLimits(t *testing.T) {
 		MinChallengePeriodRemaining: time.Hour})
 	require.NoError(t, err)
 	_, err = cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
-		ResolutionSummary: reason(lim.MaxReasonBytes), ResolutionUri: uri(int(lim.MaxUriBytes))})
+		ResolutionSummary: reason(lim.MaxResolutionSummaryBytes), ResolutionUri: uri(int(lim.MaxUriBytes))})
 	require.NoError(t, err)
 	c := challengeOf(t, cf.Fixture, id)
-	require.Equal(t, reason(lim.MaxReasonBytes), c.ResolutionSummary)
+	require.Equal(t, reason(lim.MaxResolutionSummaryBytes), c.ResolutionSummary)
 	require.Equal(t, uri(int(lim.MaxUriBytes)), c.ResolutionUri)
 }
 

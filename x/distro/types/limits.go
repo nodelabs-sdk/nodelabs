@@ -43,8 +43,9 @@ const (
 )
 
 // LimitError is a failure of the network's limit rules or summary check
-// (D-150). It wraps ErrLimitUnavailable and carries what events record:
-// which of the two failed, the reason and the detail.
+// (D-150). It wraps ErrLimitUnavailable, or ErrSummaryCheckUnavailable for
+// the summary check, and carries what events record: which of the two
+// failed, the reason and the detail.
 type LimitError struct {
 	// Source is LimitSourceRules or LimitSourceSummaryCheck.
 	Source string
@@ -74,13 +75,19 @@ func CutLimitDetail(s string) string {
 }
 
 // NewLimitError returns the failure of source for reason and detail,
-// wrapping ErrLimitUnavailable. what says which date it was.
+// wrapping ErrLimitUnavailable for the limit rules and
+// ErrSummaryCheckUnavailable for the summary check. what says which date it
+// was.
 func NewLimitError(source, reason, detail, what string) *LimitError {
+	base := ErrLimitUnavailable
+	if source == LimitSourceSummaryCheck {
+		base = ErrSummaryCheckUnavailable
+	}
 	var err error
 	if reason == LimitReasonPanic {
-		err = ErrLimitUnavailable.Wrapf("%s: the network's %s panicked", what, sourceName(source))
+		err = base.Wrapf("%s: the network's %s panicked", what, sourceName(source))
 	} else {
-		err = ErrLimitUnavailable.Wrapf("%s: the network's %s failed: %s", what, sourceName(source), detail)
+		err = base.Wrapf("%s: the network's %s failed: %s", what, sourceName(source), detail)
 	}
 	return &LimitError{Source: source, Reason: reason, Detail: detail, err: err}
 }

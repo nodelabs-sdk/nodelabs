@@ -162,6 +162,7 @@ func TestErrorTexts(t *testing.T) {
 		1119: "ErrInvalidLimitRule", 1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
 		1177: "ErrClaimQuotaExceeded", 1178: "ErrWalletAlreadyOnHold", 1179: "ErrWalletHoldNotFound",
 		1180: "ErrTooManyWallets", 1203: "ErrNoWallets", 1204: "ErrDuplicateWallet",
+		1159: "ErrAlreadyPaused", 1185: "ErrInvalidReason",
 	} {
 		require.NotContains(t, string(file), name)
 		require.NotContains(t, string(file), fmt.Sprintf("| %d |", code))

@@ -75,8 +75,9 @@ func failingChecks() map[string]struct {
 // vote with ErrSummaryCheckFailed naming every reason; a summary over the
 // allocation fails with ErrAllocationExceeded before the check is asked;
 // a check that fails, by an error, a panic, an unlisted reason or a reason
-// given twice, fails the vote with ErrLimitUnavailable from the summary
-// check; and the check cannot change the summary the module stores.
+// given twice, fails the vote with ErrSummaryCheckUnavailable from the
+// summary check, never ErrLimitUnavailable, which is the limit rules' own;
+// and the check cannot change the summary the module stores.
 func TestVoteSummaryCheck(t *testing.T) {
 	lc := limitChain(t, 10)
 	lc.blockAtString(t, "2026-11-15T00:00:02Z")
@@ -103,7 +104,8 @@ func TestVoteSummaryCheck(t *testing.T) {
 		// Each agent has five votes a round: these use the second voter's.
 		lc.Summary.Check = c.check
 		_, err := lc.voteFor(t, lc.Ctx, lc.voters[1], "2026-11-14", "failing", totalsOf(7, 3)...)
-		require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+		require.ErrorIs(t, err, types.ErrSummaryCheckUnavailable, name)
+		require.NotErrorIs(t, err, types.ErrLimitUnavailable, name)
 		require.NotErrorIs(t, err, types.ErrSummaryCheckFailed, name)
 		le, ok := types.AsLimitError(err)
 		require.True(t, ok, name)
@@ -145,7 +147,7 @@ func TestVoteSummaryCheckOutOfGasPropagates(t *testing.T) {
 	})
 	lc.Summary.Check = func(string, uint32, *types.DistributionSummary) ([]string, error) { panic("other") }
 	_, err := lc.voteFor(t, limited(), lc.voters[0], "2026-11-14", "other", totalsOf(6, 3)...)
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
+	require.ErrorIs(t, err, types.ErrSummaryCheckUnavailable)
 }
 
 // At the approving tally the summary check is asked only about the root

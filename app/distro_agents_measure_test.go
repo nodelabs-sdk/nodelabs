@@ -152,10 +152,9 @@ func TestDistroAgentsMeasure(t *testing.T) {
 		ctx := f.uncachedCtx()
 		_, err := distrokeeper.NewMsgServerImpl(f.app.DistroKeeper).AuthorizeVotingAgent(ctx, b.authorize())
 		require.NoError(t, err)
-		// That counted a change; the count goes back to 998.
-		require.NoError(t, f.app.DistroKeeper.AgentChangeCounters.Set(ctx, b.operator.addr.String(),
-			distrotypes.DailyCounter{Count: 998, LastTime: f.time}))
 		f.nextBlock(t)
+		// The handler counts nothing: the count is still 998.
+		require.Equal(t, uint32(998), f.agentChangesUsed(t, b.operator.addr.String()))
 		revokeFirst := f.deliver(t, b.operator, b.revoke())
 		authLater := f.deliver(t, b.operator, b.authorize())
 

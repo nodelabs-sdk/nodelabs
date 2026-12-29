@@ -211,7 +211,7 @@ func TestClaimPausedClosedDateFails(t *testing.T) {
 	require.Equal(t, sends, rc.Bank.Sends)
 
 	// Control: the pause lifted, the same reward is skipped as paid.
-	require.NoError(t, rc.resume(t, "2026-11-25T04:00:00Z", "", 0))
+	require.NoError(t, rc.resume(t, "2026-11-25T04:00:00Z", "", nil))
 	require.False(t, types.IsPaused(rc.state(t), day(t, "2026-11-16")))
 	res, err := rc.claim(t, "2026-11-25T05:00:00Z", skipPaid(claimOf(sample.AccAddress(), rc.tr16.item(0))))
 	require.NoError(t, err)

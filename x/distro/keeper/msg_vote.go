@@ -32,15 +32,12 @@ import (
 // a paid one may carry several, each counted (P-15).
 
 // voteTarget is what checkVote found: the agent's voting-agent record, the
-// distribution, the vote's key, and the operator's vote in this round, if
-// any.
+// distribution and the vote's key.
 type voteTarget struct {
-	day     uint32
-	agent   types.VotingAgent
-	dist    types.Distribution
-	key     collections.Quad[string, uint32, uint32, string]
-	prev    types.Vote
-	hasPrev bool
+	day   uint32
+	agent types.VotingAgent
+	dist  types.Distribution
+	key   collections.Quad[string, uint32, uint32, string]
 }
 
 // checkVote makes the checks admission and the handler share, in the
@@ -106,11 +103,10 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	}
 
 	t.key = collections.Join4(msg.DistributionType, day, msg.Round, t.agent.Operator)
-	t.prev, err = k.Votes.Get(ctx, t.key)
+	prev, err := k.Votes.Get(ctx, t.key)
 	switch {
 	case err == nil:
-		t.hasPrev = true
-		if bytes.Equal(t.prev.Root, msg.Root) {
+		if bytes.Equal(prev.Root, msg.Root) {
 			return t, types.ErrDuplicateVote.Wrapf("operator %s's current vote is already for this root", t.agent.Operator)
 		}
 	case !errors.Is(err, collections.ErrNotFound):
@@ -173,11 +169,13 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 // the network's code now (readAllocation, D-148, D-197;
 // ErrAllocationExceeded); and then the network's summary check, given a copy
 // of the summary, gives no reason (checkSummary, D-198; ErrSummaryCheckFailed,
-// naming every reason). Limit rules or a summary check that fail give
-// ErrLimitUnavailable (D-150).
+// naming every reason). Limit rules that fail give ErrLimitUnavailable, and
+// a summary check that fails, panics or gives a reason it does not list
+// gives ErrSummaryCheckUnavailable (D-150).
 //
 // A vote whose snapshot height differs from the recorded one is recorded,
-// with EventSnapshotHeightMismatch; its root can never be approved (D-5).
+// and counted by distro_vote_snapshot_mismatch; its root can never be
+// approved (D-5).
 // The vote replaces the operator's earlier one in the round, leaving its
 // votes in earlier rounds in place (D-168), and the root's summary, as
 // the vote sent it, is stored by the first vote for it in the round. A vote
@@ -280,35 +278,19 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 		}
 	}
 
-	// previous_root is the operator's earlier vote in this round. Its votes
-	// in earlier rounds are other records: the event reports none.
-	var prevRoot string
-	if t.hasPrev {
-		prevRoot = hex.EncodeToString(t.prev.Root)
-	}
-	common := []sdk.Attribute{
+	// EventVote says only that the vote was stored. Whether it replaced an
+	// earlier one is in the operator's earlier EventVote of the round; the
+	// summary is in the root's CandidateRoots record and the implementation
+	// in the stored vote. A different snapshot height has no event of its
+	// own: the root's stored summary states the height, the tally reports
+	// snapshot_mismatch and distro_vote_snapshot_mismatch counts the vote.
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVote,
 		sdk.NewAttribute(types.AttributeKeyDistributionType, msg.DistributionType),
 		sdk.NewAttribute(types.AttributeKeyDate, msg.Date),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(msg.Round), 10)),
 		sdk.NewAttribute(types.AttributeKeyOperator, vote.Operator),
 		sdk.NewAttribute(types.AttributeKeyAgent, vote.Agent),
-		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(msg.Root)),
-	}
-	voteAttrs := append(common,
-		sdk.NewAttribute(types.AttributeKeyPreviousRoot, prevRoot),
-		sdk.NewAttribute(types.AttributeKeyAlgorithm, strconv.FormatUint(uint64(msg.Summary.Algorithm), 10)))
-	// The implementation only if the vote sent one.
-	if msg.Implementation != nil {
-		voteAttrs = append(voteAttrs,
-			sdk.NewAttribute(types.AttributeKeyImplementationID, msg.Implementation.Id),
-			sdk.NewAttribute(types.AttributeKeyImplementationVersion, types.ImplementationVersion(*msg.Implementation)))
-	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVote, voteAttrs...))
-	if msg.Summary.SnapshotHeight != snapshot.Height {
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotHeightMismatch, append(common,
-			sdk.NewAttribute(types.AttributeKeyVoteSnapshotHeight, strconv.FormatInt(msg.Summary.SnapshotHeight, 10)),
-			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snapshot.Height, 10)))...))
-	}
+		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(msg.Root))))
 	recordVote(ctx, msg.DistributionType, msg.Summary.SnapshotHeight != snapshot.Height)
 	return &types.MsgVoteResponse{}, nil
 }

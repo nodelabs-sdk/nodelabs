@@ -6077,12 +6077,14 @@ paths:
 
                           counting any given at filing, 1 to 50 (default 10)
                           (D-59, D-141).
-                      max_reason_bytes:
+                      max_resolution_summary_bytes:
                         type: integer
                         format: int64
                         description: >-
-                          max_reason_bytes is the longest ruling, pause, resume
-                          or reset reason.
+                          max_resolution_summary_bytes is the longest
+                          resolution_summary a ruling
+
+                          can give (D-126), 32 to 4,096 (default 512).
                       max_implementation_id_bytes:
                         type: integer
                         format: int64
@@ -6486,9 +6488,6 @@ paths:
                         updated_by:
                           type: string
                           description: updated_by is who.
-                        reason:
-                          type: string
-                          description: reason is the reason given for that change, if any.
                   description: >-
                     DistributionTypeView is a distribution type's record with
                     its dates as
@@ -6582,9 +6581,6 @@ paths:
                       updated_by:
                         type: string
                         description: updated_by is who.
-                      reason:
-                        type: string
-                        description: reason is the reason given for that change, if any.
                 description: >-
                   DistributionTypeView is a distribution type's record with its
                   dates as
@@ -9962,13 +9958,16 @@ paths:
                             type: integer
                             format: int64
                             description: >-
-                              max_changes_per_day is authorize and revoke
-                              messages per operator per
+                              max_changes_per_day is zero-fee authorize and
+                              revoke messages per
 
-                              UTC day, counted together, whether or not a fee is
-                              paid (D-142). 1 to
+                              operator per UTC day, counted together at
+                              fee-exempt admission (D-142).
 
-                              1,000.
+                              Messages that pay a fee are not counted and have
+                              no daily limit. 1 to
+
+                              1,000, default 5.
                           max_votes_per_round:
                             type: integer
                             format: int64
@@ -10878,11 +10877,15 @@ paths:
 
         vote for it (D-16, D-17). Signer is the operator; a validator signs with
 
-        its own operator account. It counts against the operator's
+        its own operator account. A network may make it fee-exempt (D-143);
 
-        voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
+        nodelabsd does not. Only a zero-fee one counts against the operator's
 
-        A network may make it fee-exempt (D-143); nodelabsd does not.
+        voting.agents.max_changes_per_day, at fee-exempt admission, and its
+
+        count stays if it then fails; one that pays a fee has no daily limit
+
+        (D-142).
       operationId: Msg_AuthorizeVotingAgent
       responses:
         '200':
@@ -11555,13 +11558,14 @@ paths:
   /nodelabs/distro/tx/pause_distributions:
     post:
       summary: |-
-        PauseDistributions pauses a distribution type from an effective date
-        onward, dates not yet created included, or moves the effective date of
-        its pause earlier (D-127). A paused date is not approved or finalized;
-        voting, opening and challenges continue. A pause with the date already
-        in force succeeds and changes nothing; one with a later date fails:
-        releasing dates is a resume. Signer holds distribution.pause. Pays a
-        normal fee.
+        PauseDistributions pauses a distribution type from a date onward, dates
+        not yet created included, or moves its pause to an earlier date
+        (D-127). A paused date is not approved or finalized and its rewards
+        cannot be claimed; voting, opening and challenges continue. A valid
+        pause always succeeds: one whose dates are already paused changes
+        nothing and emits nothing, so one transaction can pause every type
+        whether or not one is already paused. It never releases a date: that is
+        a resume. Signer holds distribution.pause. Pays a normal fee.
       operationId: Msg_PauseDistributions
       responses:
         '200':
@@ -11606,16 +11610,22 @@ paths:
               distribution_type:
                 type: string
                 description: distribution_type is the type paused.
-              effective_day:
+              from_date:
                 type: string
                 description: >-
-                  effective_day is the first date paused, YYYY-MM-DD. Empty
-                  pauses every
+                  from_date is the first date paused, YYYY-MM-DD: optional.
+                  Empty pauses
 
-                  date of the type.
-              reason:
-                type: string
-                description: reason is why, at most limits.max_reason_bytes. Optional.
+                  every date of the type. A valid pause always succeeds: a type
+                  already
+
+                  paused from this date or an earlier one is left as it is, and
+                  one
+
+                  paused from a later date has its pause moved back to this one.
+                  A pause
+
+                  never releases a date (D-127).
             description: MsgPauseDistributions is the Msg/PauseDistributions request type.
       tags:
         - Msg
@@ -11926,12 +11936,14 @@ paths:
   /nodelabs/distro/tx/resume_distributions:
     post:
       summary: |-
-        ResumeDistributions lifts a type's pause, or moves its effective date
-        later, releasing the dates before it (D-37, D-127). Each released date
-        still VOTING or APPROVED is held at least MAX(extend,
-        extensions.resume.min) from now before its next approval or
-        finalization (D-38, D-52); the extension is applied, not stored. Signer
-        holds distribution.resume. Pays a normal fee.
+        ResumeDistributions releases a paused type's dates through through_date,
+        or ends its pause with resume_all (D-37, D-127): one of the two, never
+        both. Each released VOTING date's next tally, and APPROVED date's
+        challenge period end, is at least extensions.resume.min from now, or
+        the message's min_voting_period_remaining or
+        min_challenge_period_remaining if longer (D-38, D-52); the times are
+        applied, not stored. Claims are never held up. Signer holds
+        distribution.resume. Pays a normal fee.
       operationId: Msg_ResumeDistributions
       responses:
         '200':
@@ -11976,28 +11988,65 @@ paths:
               distribution_type:
                 type: string
                 description: distribution_type is the type resumed.
-              effective_day:
+              through_date:
                 type: string
                 description: >-
-                  effective_day, YYYY-MM-DD, moves the pause to this later date
-                  instead of
+                  through_date is the last date released, YYYY-MM-DD: the first
+                  paused
 
-                  lifting it, releasing the dates before it. Empty lifts the
-                  pause.
-              extend:
+                  date or later, else ErrInvalidResumeDate. Every later date
+                  stays paused,
+
+                  including dates that do not exist yet: the pause then starts
+                  the day
+
+                  after it. Needed unless resume_all is true, and not given with
+                  it.
+              resume_all:
+                type: boolean
+                description: >-
+                  resume_all true ends the type's pause, so none of its dates is
+                  paused,
+
+                  including dates that do not exist yet. It does not affect
+                  other types.
+
+                  Default false.
+              min_voting_period_remaining:
                 type: string
                 description: >-
-                  extend is how long, from now, each released VOTING or APPROVED
-                  date is
+                  min_voting_period_remaining is, for each released VOTING
+                  distribution,
 
-                  held before its next approval or finalization, at least
+                  the least time that must be left before its next tally,
+                  counted from
 
-                  extensions.resume.min whatever is given: 0 or more, at most
+                  now (D-38): optional, at least extensions.resume.min and at
+                  most
 
-                  extensions.resume.max (D-38, D-52). Applied, not stored.
-              reason:
+                  extensions.resume.max, else ErrInvalidDuration.
+                  next_tally_time becomes
+
+                  the latest of its current value, now + extensions.resume.min
+                  and now +
+
+                  this, if given. Applied, not stored.
+              min_challenge_period_remaining:
                 type: string
-                description: reason is why, at most limits.max_reason_bytes. Optional.
+                description: >-
+                  min_challenge_period_remaining is, for each released APPROVED
+
+                  distribution, the least time that must be left in its
+                  challenge
+
+                  period, counted from now (D-38): optional, with the same
+                  limits.
+
+                  challenge_period_end_time becomes the latest of its current
+                  value, now +
+
+                  extensions.resume.min and now + this, if given. Applied, not
+                  stored.
             description: >-
               MsgResumeDistributions is the Msg/ResumeDistributions request
               type.
@@ -12148,15 +12197,11 @@ paths:
         - Msg
   /nodelabs/distro/tx/revoke_voting_agent:
     post:
-      summary: >-
+      summary: |-
         RevokeVotingAgent removes one of the operator's voting agents. A vote
-
         the agent already cast is kept and keeps counting (D-221); the agent can
-
-        send no new vote. Signer is the operator. It counts against
-        voting.agents.max_changes_per_day as
-
-        authorizing does.
+        send no new vote. Signer is the operator. Only a zero-fee one counts
+        against voting.agents.max_changes_per_day, as for authorizing.
       operationId: Msg_RevokeVotingAgent
       responses:
         '200':
@@ -12596,13 +12641,16 @@ paths:
                             type: integer
                             format: int64
                             description: >-
-                              max_changes_per_day is authorize and revoke
-                              messages per operator per
+                              max_changes_per_day is zero-fee authorize and
+                              revoke messages per
 
-                              UTC day, counted together, whether or not a fee is
-                              paid (D-142). 1 to
+                              operator per UTC day, counted together at
+                              fee-exempt admission (D-142).
 
-                              1,000.
+                              Messages that pay a fee are not counted and have
+                              no daily limit. 1 to
+
+                              1,000, default 5.
                           max_votes_per_round:
                             type: integer
                             format: int64
@@ -12688,7 +12736,8 @@ paths:
                   resolution_summary is a short explanation of the ruling:
                   optional,
 
-                  plain text of at most limits.max_reason_bytes (D-126).
+                  plain text of at most limits.max_resolution_summary_bytes
+                  (D-126).
               resolution_uri:
                 type: string
                 description: >-
@@ -16502,12 +16551,14 @@ definitions:
               have,
 
               counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
-          max_reason_bytes:
+          max_resolution_summary_bytes:
             type: integer
             format: int64
             description: >-
-              max_reason_bytes is the longest ruling, pause, resume or reset
-              reason.
+              max_resolution_summary_bytes is the longest resolution_summary a
+              ruling
+
+              can give (D-126), 32 to 4,096 (default 512).
           max_implementation_id_bytes:
             type: integer
             format: int64
@@ -17007,9 +17058,6 @@ definitions:
       updated_by:
         type: string
         description: updated_by is who.
-      reason:
-        type: string
-        description: reason is the reason given for that change, if any.
     description: |-
       DistributionTypePauseView is a type's pause with its date as text. It is
       never stored.
@@ -17052,9 +17100,6 @@ definitions:
           updated_by:
             type: string
             description: updated_by is who.
-          reason:
-            type: string
-            description: reason is the reason given for that change, if any.
     description: |-
       DistributionTypeView is a distribution type's record with its dates as
       text. It is never stored.
@@ -17437,10 +17482,14 @@ definitions:
           have,
 
           counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
-      max_reason_bytes:
+      max_resolution_summary_bytes:
         type: integer
         format: int64
-        description: max_reason_bytes is the longest ruling, pause, resume or reset reason.
+        description: >-
+          max_resolution_summary_bytes is the longest resolution_summary a
+          ruling
+
+          can give (D-126), 32 to 4,096 (default 512).
       max_implementation_id_bytes:
         type: integer
         format: int64
@@ -17616,13 +17665,16 @@ definitions:
                 type: integer
                 format: int64
                 description: >-
-                  max_changes_per_day is authorize and revoke messages per
-                  operator per
+                  max_changes_per_day is zero-fee authorize and revoke messages
+                  per
 
-                  UTC day, counted together, whether or not a fee is paid
-                  (D-142). 1 to
+                  operator per UTC day, counted together at fee-exempt admission
+                  (D-142).
 
-                  1,000.
+                  Messages that pay a fee are not counted and have no daily
+                  limit. 1 to
+
+                  1,000, default 5.
               max_votes_per_round:
                 type: integer
                 format: int64
@@ -18738,12 +18790,14 @@ definitions:
 
                   counting any given at filing, 1 to 50 (default 10) (D-59,
                   D-141).
-              max_reason_bytes:
+              max_resolution_summary_bytes:
                 type: integer
                 format: int64
                 description: >-
-                  max_reason_bytes is the longest ruling, pause, resume or reset
-                  reason.
+                  max_resolution_summary_bytes is the longest resolution_summary
+                  a ruling
+
+                  can give (D-126), 32 to 4,096 (default 512).
               max_implementation_id_bytes:
                 type: integer
                 format: int64
@@ -19428,9 +19482,6 @@ definitions:
               updated_by:
                 type: string
                 description: updated_by is who.
-              reason:
-                type: string
-                description: reason is the reason given for that change, if any.
         description: |-
           DistributionTypeView is a distribution type's record with its dates as
           text. It is never stored.
@@ -19485,9 +19536,6 @@ definitions:
                 updated_by:
                   type: string
                   description: updated_by is who.
-                reason:
-                  type: string
-                  description: reason is the reason given for that change, if any.
           description: >-
             DistributionTypeView is a distribution type's record with its dates
             as
@@ -20000,13 +20048,16 @@ definitions:
                     type: integer
                     format: int64
                     description: >-
-                      max_changes_per_day is authorize and revoke messages per
-                      operator per
+                      max_changes_per_day is zero-fee authorize and revoke
+                      messages per
 
-                      UTC day, counted together, whether or not a fee is paid
-                      (D-142). 1 to
+                      operator per UTC day, counted together at fee-exempt
+                      admission (D-142).
 
-                      1,000.
+                      Messages that pay a fee are not counted and have no daily
+                      limit. 1 to
+
+                      1,000, default 5.
                   max_votes_per_round:
                     type: integer
                     format: int64
@@ -21887,10 +21938,15 @@ definitions:
       max_changes_per_day:
         type: integer
         format: int64
-        description: |-
-          max_changes_per_day is authorize and revoke messages per operator per
-          UTC day, counted together, whether or not a fee is paid (D-142). 1 to
-          1,000.
+        description: >-
+          max_changes_per_day is zero-fee authorize and revoke messages per
+
+          operator per UTC day, counted together at fee-exempt admission
+          (D-142).
+
+          Messages that pay a fee are not counted and have no daily limit. 1 to
+
+          1,000, default 5.
       max_votes_per_round:
         type: integer
         format: int64
@@ -22064,13 +22120,15 @@ definitions:
             type: integer
             format: int64
             description: >-
-              max_changes_per_day is authorize and revoke messages per operator
-              per
+              max_changes_per_day is zero-fee authorize and revoke messages per
 
-              UTC day, counted together, whether or not a fee is paid (D-142). 1
+              operator per UTC day, counted together at fee-exempt admission
+              (D-142).
+
+              Messages that pay a fee are not counted and have no daily limit. 1
               to
 
-              1,000.
+              1,000, default 5.
           max_votes_per_round:
             type: integer
             format: int64
@@ -22588,14 +22646,14 @@ definitions:
       distribution_type:
         type: string
         description: distribution_type is the type paused.
-      effective_day:
+      from_date:
         type: string
         description: |-
-          effective_day is the first date paused, YYYY-MM-DD. Empty pauses every
-          date of the type.
-      reason:
-        type: string
-        description: reason is why, at most limits.max_reason_bytes. Optional.
+          from_date is the first date paused, YYYY-MM-DD: optional. Empty pauses
+          every date of the type. A valid pause always succeeds: a type already
+          paused from this date or an earlier one is left as it is, and one
+          paused from a later date has its pause moved back to this one. A pause
+          never releases a date (D-127).
     description: MsgPauseDistributions is the Msg/PauseDistributions request type.
   distro.v2.MsgPauseDistributionsResponse:
     type: object
@@ -22722,23 +22780,51 @@ definitions:
       distribution_type:
         type: string
         description: distribution_type is the type resumed.
-      effective_day:
+      through_date:
         type: string
         description: >-
-          effective_day, YYYY-MM-DD, moves the pause to this later date instead
-          of
+          through_date is the last date released, YYYY-MM-DD: the first paused
 
-          lifting it, releasing the dates before it. Empty lifts the pause.
-      extend:
-        type: string
+          date or later, else ErrInvalidResumeDate. Every later date stays
+          paused,
+
+          including dates that do not exist yet: the pause then starts the day
+
+          after it. Needed unless resume_all is true, and not given with it.
+      resume_all:
+        type: boolean
         description: |-
-          extend is how long, from now, each released VOTING or APPROVED date is
-          held before its next approval or finalization, at least
-          extensions.resume.min whatever is given: 0 or more, at most
-          extensions.resume.max (D-38, D-52). Applied, not stored.
-      reason:
+          resume_all true ends the type's pause, so none of its dates is paused,
+          including dates that do not exist yet. It does not affect other types.
+          Default false.
+      min_voting_period_remaining:
         type: string
-        description: reason is why, at most limits.max_reason_bytes. Optional.
+        description: >-
+          min_voting_period_remaining is, for each released VOTING distribution,
+
+          the least time that must be left before its next tally, counted from
+
+          now (D-38): optional, at least extensions.resume.min and at most
+
+          extensions.resume.max, else ErrInvalidDuration. next_tally_time
+          becomes
+
+          the latest of its current value, now + extensions.resume.min and now +
+
+          this, if given. Applied, not stored.
+      min_challenge_period_remaining:
+        type: string
+        description: >-
+          min_challenge_period_remaining is, for each released APPROVED
+
+          distribution, the least time that must be left in its challenge
+
+          period, counted from now (D-38): optional, with the same limits.
+
+          challenge_period_end_time becomes the latest of its current value, now
+          +
+
+          extensions.resume.min and now + this, if given. Applied, not stored.
     description: MsgResumeDistributions is the Msg/ResumeDistributions request type.
   distro.v2.MsgResumeDistributionsResponse:
     type: object
@@ -23031,13 +23117,16 @@ definitions:
                     type: integer
                     format: int64
                     description: >-
-                      max_changes_per_day is authorize and revoke messages per
-                      operator per
+                      max_changes_per_day is zero-fee authorize and revoke
+                      messages per
 
-                      UTC day, counted together, whether or not a fee is paid
-                      (D-142). 1 to
+                      operator per UTC day, counted together at fee-exempt
+                      admission (D-142).
 
-                      1,000.
+                      Messages that pay a fee are not counted and have no daily
+                      limit. 1 to
+
+                      1,000, default 5.
                   max_votes_per_round:
                     type: integer
                     format: int64
@@ -23074,7 +23163,7 @@ definitions:
         type: string
         description: |-
           resolution_summary is a short explanation of the ruling: optional,
-          plain text of at most limits.max_reason_bytes (D-126).
+          plain text of at most limits.max_resolution_summary_bytes (D-126).
       resolution_uri:
         type: string
         description: >-

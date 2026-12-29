@@ -2,10 +2,9 @@ package keeper
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"strconv"
-	"strings"
+	"time"
 
 	"cosmossdk.io/collections"
 
@@ -16,90 +15,94 @@ import (
 
 // Pausing, resuming and reset (Technical reference 7.5; D-30 to D-38, D-119,
 // D-127, D-140), and the staleness an uphold causes (D-32, D-116). Each
-// handler repeats ValidateBasic's checks, then checks the reason's length
-// against limits.max_reason_bytes, the type, the signer's grant and the
-// state. None is fee-exempt.
+// handler repeats ValidateBasic's checks, then checks a resume's times
+// against extensions.resume, the type, the signer's grant and the state.
+// None is fee-exempt.
 
-// PauseDistributions pauses a type's dates from effective_day on, every date
+// PauseDistributions pauses a type's dates from from_date on, every date
 // when none is given (D-127). A pause blocks approval, finalization and
-// claims of the dates it covers; voting, challenges and
-// opening go on. An unpaused type is paused from the date. A paused type's
-// date may only move earlier, covering more (ErrAlreadyPaused otherwise); the
-// same date changes nothing and emits nothing. Signer must hold
-// distribution.pause.
+// claims of the dates it covers; voting, challenges and opening go on. A
+// valid pause always succeeds, so that one transaction can pause every
+// type whether or not one is already paused: a type that is not paused is
+// paused from the date, and a type paused from a later date has its pause
+// moved back to it, each storing the pause with this block and signer and
+// emitting EventDistributionsPaused; a type already paused from the date or
+// an earlier one is left exactly as it is, and nothing is emitted. A pause
+// never moves to a later date: only a resume releases dates. Signer must
+// hold distribution.pause.
 func (ms msgServer) PauseDistributions(ctx context.Context, msg *types.MsgPauseDistributions) (resp *types.MsgPauseDistributionsResponse, rerr error) {
 	defer trackMsg(ctx, "PauseDistributions", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
-		return nil, err
-	}
 	from, _ := msg.FromDay()
 	s, err := k.typeStateFor(ctx, msg.Signer, types.ActionDistributionPause, msg.DistributionType)
 	if err != nil {
 		return nil, err
 	}
-	previous := ""
-	if p := s.Pause; p != nil {
-		switch {
-		case from > p.FromDay:
-			return nil, types.ErrAlreadyPaused.Wrapf("%s is paused from %s: a pause can only move earlier; resume to move it later",
-				msg.DistributionType, pauseDate(p.FromDay))
-		case from == p.FromDay:
-			return &types.MsgPauseDistributionsResponse{}, nil
-		}
-		previous = optionalDate(p.FromDay)
+	if p := s.Pause; p != nil && p.FromDay <= from {
+		// The dates named are already paused.
+		return &types.MsgPauseDistributionsResponse{}, nil
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	s.Pause = &types.DistributionTypePause{
-		FromDay: from, UpdatedHeight: sdkCtx.BlockHeight(), UpdatedTime: sdkCtx.BlockTime().UTC(),
-		UpdatedBy: msg.Signer, Reason: msg.Reason,
+		FromDay: from, UpdatedHeight: sdkCtx.BlockHeight(), UpdatedTime: sdkCtx.BlockTime().UTC(), UpdatedBy: msg.Signer,
 	}
 	if err := k.DistributionTypes.Set(ctx, s.Id, s); err != nil {
 		return nil, err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionsPaused,
 		sdk.NewAttribute(types.AttributeKeyDistributionType, s.Id),
-		sdk.NewAttribute(types.AttributeKeyEffectiveDay, optionalDate(from)),
-		sdk.NewAttribute(types.AttributeKeyPreviousEffectiveDay, previous),
-		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
-		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason)))
+		sdk.NewAttribute(types.AttributeKeyFromDate, optionalDate(from)),
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer)))
 	return &types.MsgPauseDistributionsResponse{}, nil
 }
 
-// ResumeDistributions lifts a type's pause, or with effective_day moves it
-// to that later date (D-37, D-38, D-127): ErrNotPaused if the type is not
-// paused, ErrInvalidResumeDate if the date is not later than the pause's,
-// ErrInvalidDuration if extend is above extensions.resume.max. Lifting
-// releases every date from the pause's; moving releases those from the
-// pause's to the day before the new one. Each released date after
-// last_finalized_day is held until m = now + MAX(extend,
-// extensions.resume.min) (D-52): a VOTING date's next_tally_time and an
-// APPROVED date's challenge_period_end_time move to m if that is later. The
-// extension is applied once, here, and not stored. Each APPROVED date whose
-// end moved also gets EventChallengePeriodExtended with cause resume. A
-// resume to a date at or before the first unfinalized one releases only
-// finalized dates and moves no time. Signer must hold distribution.resume.
+// ResumeDistributions releases a paused type's dates (D-37, D-38, D-52,
+// D-127). It checks, before anything changes: that the message gives
+// through_date or resume_all and not both (ErrInvalidResumeDate, in
+// ValidateBasic); each of min_voting_period_remaining and
+// min_challenge_period_remaining, if given, against extensions.resume.min
+// and extensions.resume.max (ErrInvalidDuration); the type and the
+// signer's grant; that the type is paused (ErrNotPaused); and that
+// through_date is the first paused date or later (ErrInvalidResumeDate),
+// so the resume releases something.
 //
-// It reads the released dates after last_finalized_day up to the first STALE
-// one: after a STALE date there is no VOTING or APPROVED date (an uphold
-// makes them all stale, and the open walk stops at a stale date), so none
-// has a time to move. That is at most the type's unfinalized dates.
+// With resume_all the pause is removed. With through_date the pause starts
+// the day after it, with this block and signer, so the dates from the first
+// paused one through through_date are released and every later one, dates
+// not yet created included, stays paused. Of the released dates after
+// last_finalized_day, a VOTING date's next_tally_time becomes the latest of
+// its current value, now + extensions.resume.min and now +
+// min_voting_period_remaining if given, and an APPROVED date's
+// challenge_period_end_time the latest of its current value, now +
+// extensions.resume.min and now + min_challenge_period_remaining if given;
+// neither moves earlier, and neither time is stored. Every other status is
+// left as it is: a WAITING date gets a full voting period when it opens, a
+// STALE one still needs a reset, and a FINALIZED one's rewards can be
+// claimed at once. Each APPROVED date whose end moved gets
+// EventChallengePeriodExtended with cause resume, then the resume emits
+// EventDistributionsResumed. Signer must hold distribution.resume.
+//
+// It reads every released date after last_finalized_day, whatever its
+// status: it does not stop at a STALE date. Those are at most the type's
+// unfinalized dates, which the open walk bounds to one per ended day since
+// the type's last finalized date.
 func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResumeDistributions) (resp *types.MsgResumeDistributionsResponse, rerr error) {
 	defer trackMsg(ctx, "ResumeDistributions", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
+	limits := k.config.Extensions.Resume
+	if err := types.ValidateResumeRemaining("min_voting_period_remaining", msg.MinVotingPeriodRemaining, limits); err != nil {
 		return nil, err
 	}
-	if msg.Extend > k.config.Extensions.Resume.Max {
-		return nil, types.ErrInvalidDuration.Wrapf("extend %s is more than extensions.resume.max %s", msg.Extend, k.config.Extensions.Resume.Max)
+	if err := types.ValidateResumeRemaining("min_challenge_period_remaining", msg.MinChallengePeriodRemaining, limits); err != nil {
+		return nil, err
 	}
-	to, moved, _ := msg.ToDay()
+	through, partial, _ := msg.ThroughDay()
 	s, err := k.typeStateFor(ctx, msg.Signer, types.ActionDistributionResume, msg.DistributionType)
 	if err != nil {
 		return nil, err
@@ -108,18 +111,16 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 	if p == nil {
 		return nil, types.ErrNotPaused.Wrapf("%s is not paused", msg.DistributionType)
 	}
-	if moved && to <= p.FromDay {
-		return nil, types.ErrInvalidResumeDate.Wrapf("%s is paused from %s: a resume to %s releases nothing",
-			msg.DistributionType, pauseDate(p.FromDay), msg.EffectiveDay)
+	if partial && through < p.FromDay {
+		return nil, types.ErrInvalidResumeDate.Wrapf("%s is paused from %s: through_date %s is before it, so the resume would release nothing",
+			msg.DistributionType, pauseDate(p.FromDay), msg.ThroughDate)
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
 	releasedFrom := p.FromDay
-	releasedTo := ""
-	if moved {
-		releasedTo = types.DateFromDay(to - 1)
+	if partial {
 		s.Pause = &types.DistributionTypePause{
-			FromDay: to, UpdatedHeight: sdkCtx.BlockHeight(), UpdatedTime: now, UpdatedBy: msg.Signer, Reason: msg.Reason,
+			FromDay: through + 1, UpdatedHeight: sdkCtx.BlockHeight(), UpdatedTime: now, UpdatedBy: msg.Signer,
 		}
 	} else {
 		s.Pause = nil
@@ -128,80 +129,71 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 		return nil, err
 	}
 
-	hold := msg.Extend
-	if hold < k.config.Extensions.Resume.Min {
-		hold = k.config.Extensions.Resume.Min
-	}
-	m := now.Add(hold)
+	votingUntil := now.Add(resumeRemaining(msg.MinVotingPeriodRemaining, limits.Min))
+	challengeUntil := now.Add(resumeRemaining(msg.MinChallengePeriodRemaining, limits.Min))
 	first := releasedFrom
 	if first <= s.LastFinalizedDay {
 		first = s.LastFinalizedDay + 1
 	}
 	rng := collections.NewPrefixedPairRange[string, uint32](s.Id).StartInclusive(first)
-	if moved {
-		rng = rng.EndExclusive(to)
+	if partial {
+		rng = rng.EndInclusive(through)
 	}
-	var timesMoved []string
-	var changed []types.Distribution
-	var extended []types.Distribution
-	// Moved to a date at or before the first unfinalized one, the resume
-	// releases only finalized dates (their claims), and there is
-	// no time to move: the range would end before it starts.
-	skip := moved && to <= first
-	err = k.walkReleased(ctx, rng, skip, func(d types.Distribution) (bool, error) {
-		switch d.Status {
-		case types.StatusStale:
-			return true, nil
-		case types.StatusVoting:
+	var released []types.Distribution
+	// Released only finalized dates (their claims): there is no time to
+	// move, and the range would end before it starts.
+	if !partial || through >= first {
+		err = k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
 			// A VOTING date without a next tally, or an APPROVED one
 			// without an end, is a mismatch reported when its tally or
 			// finalization is due; the resume leaves it.
-			if d.NextTallyTime != nil && d.NextTallyTime.Before(m) {
-				d.NextTallyTime = types.TimeRef(m)
-				timesMoved = append(timesMoved, types.DateFromDay(d.Day)+":next_tally_time="+formatTime(m))
-				changed = append(changed, d)
+			switch {
+			case d.Status == types.StatusVoting && d.NextTallyTime != nil && d.NextTallyTime.Before(votingUntil),
+				d.Status == types.StatusApproved && d.ChallengePeriodEndTime != nil && d.ChallengePeriodEndTime.Before(challengeUntil):
+				released = append(released, d)
 			}
-		case types.StatusApproved:
-			if d.ChallengePeriodEndTime != nil && d.ChallengePeriodEndTime.Before(m) {
-				d.ChallengePeriodEndTime = types.TimeRef(m)
-				timesMoved = append(timesMoved, types.DateFromDay(d.Day)+":challenge_period_end_time="+formatTime(m))
-				changed = append(changed, d)
-				extended = append(extended, d)
-			}
-		}
-		return false, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	// Written after the walk: a store must not be written while it is
-	// iterated.
-	for _, d := range changed {
-		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+			return false, nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
-	// An APPROVED date's end moving later is EventChallengePeriodExtended
-	// (Technical reference 10), with cause resume.
-	for _, d := range extended {
-		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseResume, "", msg.Signer))
-	}
-	effective := ""
-	if moved {
-		effective = types.DateFromDay(to)
+	// Written after the walk: a store must not be written while it is
+	// iterated.
+	for _, d := range released {
+		if d.Status == types.StatusVoting {
+			d.NextTallyTime = types.TimeRef(votingUntil)
+			if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		moved, err := k.extendChallengePeriod(ctx, &d, challengeUntil)
+		if err != nil {
+			return nil, err
+		}
+		// An APPROVED date's end moving later is EventChallengePeriodExtended
+		// (Technical reference 10), with cause resume.
+		if moved {
+			sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseResume, "", msg.Signer))
+		}
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionsResumed,
 		sdk.NewAttribute(types.AttributeKeyDistributionType, s.Id),
-		sdk.NewAttribute(types.AttributeKeyEffectiveDay, effective),
-		sdk.NewAttribute(types.AttributeKeyLifted, strconv.FormatBool(!moved)),
-		sdk.NewAttribute(types.AttributeKeyReleasedFrom, optionalDate(releasedFrom)),
-		sdk.NewAttribute(types.AttributeKeyReleasedTo, releasedTo),
-		sdk.NewAttribute(types.AttributeKeyExtend, msg.Extend.String()),
-		sdk.NewAttribute(types.AttributeKeyHeldUntil, formatTime(m)),
-		sdk.NewAttribute(types.AttributeKeyTimesMoved, strings.Join(timesMoved, ",")),
-		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer),
-		sdk.NewAttribute(types.AttributeKeyReason, msg.Reason)))
+		sdk.NewAttribute(types.AttributeKeyThroughDate, msg.ThroughDate),
+		sdk.NewAttribute(types.AttributeKeyResumeAll, strconv.FormatBool(!partial)),
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer)))
 	return &types.MsgResumeDistributionsResponse{}, nil
+}
+
+// resumeRemaining is the least time a resume leaves: the time given, or
+// extensions.resume.min when none is given. A time given is at least the
+// minimum (ValidateResumeRemaining).
+func resumeRemaining(given *time.Duration, least time.Duration) time.Duration {
+	if given != nil && *given > least {
+		return *given
+	}
+	return least
 }
 
 // ResetDistribution returns a STALE date to WAITING (D-30, D-33, D-119,
@@ -288,21 +280,12 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return nil, err
 	}
+	// The event has the round that was reset; its record keeps its approved
+	// root.
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(distributionAttrs(d),
-		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer))...))
 	countType(ctx, MetricDistributionReset, d.DistributionType, 1)
 	return &types.MsgResetDistributionResponse{}, nil
-}
-
-// walkReleased walks the released dates in rng, or none when skip is set.
-func (k Keeper) walkReleased(ctx context.Context, rng collections.Ranger[collections.Pair[string, uint32]], skip bool,
-	fn func(d types.Distribution) (bool, error),
-) error {
-	if skip {
-		return nil
-	}
-	return k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) { return fn(d) })
 }
 
 // requireTypeAction checks that a type is defined (ErrUnknownDistributionType)

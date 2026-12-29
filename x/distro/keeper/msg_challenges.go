@@ -445,8 +445,9 @@ type ruling struct {
 // rule makes a ruling. ValidateBasic has checked the message's fields, a
 // rejection's required slash fraction among them. It then checks, in
 // order: the optional resolution summary and URI against
-// limits.max_reason_bytes and limits.max_uri_bytes (ErrInvalidResolution,
-// or ErrInvalidText for a character the text rule refuses; D-126); the
+// limits.max_resolution_summary_bytes and limits.max_uri_bytes
+// (ErrInvalidResolution, or ErrInvalidText for a character the text rule
+// refuses; D-126); the
 // challenge (ErrChallengeNotFound); the distribution type and date the
 // message names, the challenge's own (ErrChallengeDistributionMismatch);
 // the signer's grant (ErrUnauthorized); that the challenge is under review
@@ -467,7 +468,7 @@ type ruling struct {
 // emits the ruling's own event, then challenge_period_extended when the end
 // moved, or distribution_marked_stale for each date made stale.
 func (k Keeper) rule(ctx context.Context, r ruling) error {
-	if err := types.ValidateResolution(r.summary, r.uri, k.config.Limits.MaxReasonBytes, k.config.Limits.MaxUriBytes); err != nil {
+	if err := types.ValidateResolution(r.summary, r.uri, k.config.Limits.MaxResolutionSummaryBytes, k.config.Limits.MaxUriBytes); err != nil {
 		return err
 	}
 	c, err := k.getChallenge(ctx, r.id)

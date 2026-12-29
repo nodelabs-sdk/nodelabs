@@ -4998,9 +4998,10 @@ func (x *DailyCounter) GetLastTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// AgentChangeCounter is an operator's daily count of authorize and revoke
-// messages, counted together against voting.agents.max_changes_per_day
-// whether or not a fee is paid (D-142), as genesis carries it. The store
+// AgentChangeCounter is an operator's daily count of zero-fee authorize and
+// revoke messages, counted together against
+// voting.agents.max_changes_per_day at fee-exempt admission (D-142), as
+// genesis carries it. The store
 // keeps the DailyCounter under the operator.
 type AgentChangeCounter struct {
 	state         protoimpl.MessageState

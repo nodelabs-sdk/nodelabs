@@ -154,20 +154,33 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --from reviewer`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}, {ProtoField: "min_challenge_period_remaining"}}},
 				{RpcMethod: "PauseDistributions", Use: "pause-distributions [distribution-type]",
-					Short: "Pause a distribution type's dates from --effective-day on, or every date without it; a pause can only move earlier (needs distribution.pause)",
-					Long: "Pause a distribution type's dates from --effective-day (YYYY-MM-DD) on, or every date when it is not given. " +
+					Short: "Pause a distribution type's dates from --from-date on, or every date without it (needs distribution.pause)",
+					Long: "Pause a distribution type's dates from --from-date (YYYY-MM-DD) on, or every date when it is not given. " +
 						"A paused date is not approved or finalized, and its claims stop; voting and challenges go on. " +
-						"On a paused type the date can only move earlier; the same date changes nothing.",
-					Example:        `nodelabsd tx distro pause-distributions network --effective-day 2026-11-20 --reason "Endpoint misconfiguration" --from kim`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}}},
+						"A valid pause always succeeds: on a type paused from the same or an earlier date it changes nothing, " +
+						"so one transaction can pause every type. A pause never releases a date.",
+					Example:        `nodelabsd tx distro pause-distributions network --from-date 2026-11-20 --from kim`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}},
+					FlagOptions: map[string]*autocliv1.FlagOptions{
+						"from_date": {Usage: "the first date paused, YYYY-MM-DD; every date when not given"},
+					}},
 				{RpcMethod: "ResumeDistributions", Use: "resume-distributions [distribution-type]",
-					Short: "Lift a distribution type's pause, or move it to a later --effective-day, holding released dates for --extend (needs distribution.resume)",
-					Long: "Lift a distribution type's pause, or with --effective-day (YYYY-MM-DD) move it to that later date. " +
-						"Each released VOTING or APPROVED date is held until MAX(--extend, extensions.resume.min) from now " +
-						"before its next tally or the end of its challenge period. --extend is at most extensions.resume.max.",
-					Example: `nodelabsd tx distro resume-distributions network --extend 6h --reason "Endpoints fixed" --from owner
-nodelabsd tx distro resume-distributions network --effective-day 2026-11-21 --from owner`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}}},
+					Short: "Release a distribution type's paused dates through --through-date, or all of them with --resume-all (needs distribution.resume)",
+					Long: "Release a distribution type's paused dates through --through-date (YYYY-MM-DD), the last date released, " +
+						"or end its pause with --resume-all; give exactly one. A resume that would release nothing fails. " +
+						"Each released VOTING date's next tally is held until at least now + MAX(--min-voting-period-remaining, " +
+						"extensions.resume.min), and each released APPROVED date's challenge period end until at least now + " +
+						"MAX(--min-challenge-period-remaining, extensions.resume.min); no time moves earlier. Each duration, when " +
+						"given, is from extensions.resume.min to extensions.resume.max.",
+					Example: `nodelabsd tx distro resume-distributions network --resume-all --min-voting-period-remaining 24h --from owner
+nodelabsd tx distro resume-distributions network --through-date 2026-11-21 --min-challenge-period-remaining 12h --from owner`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}},
+					FlagOptions: map[string]*autocliv1.FlagOptions{
+						"through_date":                   {Usage: "the last date released, YYYY-MM-DD; later dates stay paused"},
+						"resume_all":                     {Usage: "end the pause, releasing every date"},
+						"min_voting_period_remaining":    {Usage: "least time left before a released VOTING date's next tally (default extensions.resume.min)"},
+						"min_challenge_period_remaining": {Usage: "least time left in a released APPROVED date's challenge period (default extensions.resume.min)"},
+					}},
 				{RpcMethod: "ResetDistribution", Use: "reset-distribution [distribution-type] [date]",
 					Short: "Return a STALE distribution to WAITING, ending its round; it reopens in the next round once no earlier date is stale (needs distribution.reset)",
 					Long: "Return a STALE distribution to WAITING. Its round ends and stays in its round record; it reopens in round + 1 " +

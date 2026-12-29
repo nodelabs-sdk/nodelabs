@@ -3,7 +3,6 @@ package keeper_test
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -71,7 +70,7 @@ func TestGenesisRoundTripWithLifecycle(t *testing.T) {
 func TestGenesisRoundTripPauseAndSequences(t *testing.T) {
 	gs := exportedAfterTwoDays(t)
 	gs.DistributionTypes[1].Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-15"), UpdatedHeight: 12,
-		UpdatedTime: at(t, "2026-11-15T09:30:00Z"), UpdatedBy: sample.AccAddress(), Reason: "investigating"}
+		UpdatedTime: at(t, "2026-11-15T09:30:00Z"), UpdatedBy: sample.AccAddress()}
 	gs.TrustedOperators = []string{sample.AccAddress(), sample.AccAddress()}
 	sort.Strings(gs.TrustedOperators)
 	gs.ChallengeSeq = 42
@@ -146,7 +145,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 	paused := func(gs *types.GenesisState) *types.DistributionTypePause {
 		s := &gs.DistributionTypes[0]
 		s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-15"), UpdatedHeight: 12, UpdatedTime: at(t, "2026-11-15T00:00:00Z"),
-			UpdatedBy: sample.AccAddress(), Reason: "r"}
+			UpdatedBy: sample.AccAddress()}
 		return s.Pause
 	}
 	defs := lifecycleDefs(t, "2026-11-14")
@@ -169,9 +168,6 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 			"has last_finalized_day"},
 		"paused with no updated_by":   {func(gs *types.GenesisState) { paused(gs).UpdatedBy = "" }, "pause.updated_by"},
 		"paused with no updated_time": {func(gs *types.GenesisState) { paused(gs).UpdatedTime = time.Time{} }, "is paused with no updated_height or updated_time"},
-		"pause reason over the ceiling": {func(gs *types.GenesisState) {
-			paused(gs).Reason = strings.Repeat("x", types.MaxReasonBytesCeiling+1)
-		}, "pause reason is 4097 bytes, more than 4096"},
 		"type record listed twice": {func(gs *types.GenesisState) {
 			gs.DistributionTypes = append(gs.DistributionTypes, gs.DistributionTypes[0])
 		},
@@ -339,12 +335,8 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(gs *types.GenesisState){
-		// A paused type with its fields set, its reason longer than the
-		// current max_reason_bytes, which may have been lowered after the
-		// pause.
-		"paused, reason over the current setting": func(gs *types.GenesisState) {
-			paused(gs).Reason = strings.Repeat("x", int(types.DefaultConfig().Limits.MaxReasonBytes)+1)
-		},
+		// A paused type with its fields set.
+		"paused": func(gs *types.GenesisState) { paused(gs) },
 		// Stored heights out of order: after a restart from an export
 		// they refer to the earlier chain.
 		"heights from an earlier chain": func(gs *types.GenesisState) {

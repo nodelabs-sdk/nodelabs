@@ -9,6 +9,8 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -37,7 +39,8 @@ type populated struct {
 //   - network Nov 19 onwards WAITING behind the stale dates, at round 0;
 //   - staking dates VOTING (no one votes on them) and staking paused;
 //   - votes, candidate roots, root tallies, tally records and vote counters of
-//     every network date voted; voting agents and their change counters;
+//     every network date voted; voting agents, one authorized without a
+//     fee, and its operator's change counter;
 //     two trusted operators; snapshots
 //     for every date.
 func populatedChain(t *testing.T) *populated {
@@ -101,10 +104,20 @@ func populatedChain(t *testing.T) *populated {
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, lc.owner, []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionPause}}))
 	_, err = lc.ms.PauseDistributions(ctx, &types.MsgPauseDistributions{Signer: lc.owner, DistributionType: "staking",
-		EffectiveDay: "2026-11-20", Reason: "endpoint misconfiguration"})
+		FromDate: "2026-11-20"})
 	require.NoError(t, err)
 	_, err = lc.ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: lc.Authority,
 		Operators: []string{sample.AccAddress(), sample.AccAddress()}})
+	require.NoError(t, err)
+	// A second voting agent for the first operator, authorized without a
+	// fee, so the operator has a change counter: only zero-fee changes are
+	// counted.
+	second := sample.AccAddress()
+	lc.Network.Activate(sdk.MustAccAddressFromBech32(second), sdk.MustAccAddressFromBech32(lc.voters[0].operator))
+	authorize := &types.MsgAuthorizeVotingAgent{Operator: lc.voters[0].operator, Agent: second}
+	admitted, err := admit(t, gate(t, lc.Fixture, true), ctx, authorize)
+	require.NoError(t, err)
+	_, err = lc.ms.AuthorizeVotingAgent(admitted, authorize)
 	require.NoError(t, err)
 
 	lc.run(t, at(t, "2026-11-19T11:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)

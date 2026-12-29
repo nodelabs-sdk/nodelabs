@@ -123,9 +123,10 @@ message DailyCounter {
   google.protobuf.Timestamp last_time = 2 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// AgentChangeCounter is an operator's daily count of authorize and revoke
-// messages, counted together against voting.agents.max_changes_per_day
-// whether or not a fee is paid (D-142), as genesis carries it. The store
+// AgentChangeCounter is an operator's daily count of zero-fee authorize and
+// revoke messages, counted together against
+// voting.agents.max_changes_per_day at fee-exempt admission (D-142), as
+// genesis carries it. The store
 // keeps the DailyCounter under the operator.
 message AgentChangeCounter {
   // operator is the operator.

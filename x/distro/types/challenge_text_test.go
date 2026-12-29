@@ -34,9 +34,9 @@ func TestTextRule(t *testing.T) {
 		err := types.CheckText("summary", "a"+ch+"b", true, types.ErrInvalidChallenge)
 		require.ErrorIs(t, err, types.ErrInvalidText, cp)
 		require.ErrorContains(t, err, "summary has the character "+cp, cp)
-		err = types.ValidateReason("ok"+ch, 100, false)
+		err = types.ValidateResolution("ok"+ch, "", 100, 100)
 		require.ErrorIs(t, err, types.ErrInvalidText, cp)
-		require.ErrorContains(t, err, "reason has the character "+cp, cp)
+		require.ErrorContains(t, err, "resolution_summary has the character "+cp, cp)
 	}
 	for _, ok := range []string{
 		"line one\nline two", "\u00a0x", "\u2029x", "\u202fx", "\u2065x", "\u206ax", "x\u200b", "\u00e9", "\U0001F600",
@@ -45,13 +45,13 @@ func TestTextRule(t *testing.T) {
 	}
 	// Required: white space and zero-width characters alone are not enough.
 	for _, blank := range []string{"", " ", "\n", " \n ", "\u200b", "\u200b\u200c\u200d\u2060\ufeff", "\u00a0", "\u3000"} {
-		require.ErrorIs(t, types.CheckText("reason", blank, true, types.ErrInvalidReason), types.ErrInvalidReason, "%q", blank)
+		require.ErrorIs(t, types.CheckText("summary", blank, true, types.ErrInvalidChallenge), types.ErrInvalidChallenge, "%q", blank)
 		// Optional: empty is fine, and text with nothing visible is not.
-		err := types.CheckText("reason", blank, false, types.ErrInvalidReason)
+		err := types.CheckText("resolution_summary", blank, false, types.ErrInvalidResolution)
 		if blank == "" {
 			require.NoError(t, err)
 		} else {
-			require.ErrorIs(t, err, types.ErrInvalidReason, "optional %q", blank)
+			require.ErrorIs(t, err, types.ErrInvalidResolution, "optional %q", blank)
 			require.ErrorContains(t, err, "no visible character", "optional %q", blank)
 		}
 	}

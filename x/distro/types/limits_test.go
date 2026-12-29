@@ -24,14 +24,19 @@ func TestCheckAllocation(t *testing.T) {
 	require.ErrorIs(t, types.CheckAllocation(math.Int{}, math.NewInt(100)), types.ErrAllocationExceeded)
 }
 
-// A limit failure wraps ErrLimitUnavailable, never ErrUnsupportedAlgorithm,
-// carries its source, reason and detail, names the network code that
-// failed, and a panic's message has no detail.
+// A limit failure wraps ErrLimitUnavailable for the limit rules and
+// ErrSummaryCheckUnavailable for the summary check, never the other or
+// ErrUnsupportedAlgorithm, carries its source, reason and detail, names the
+// network code that failed, and a panic's message has no detail.
 func TestLimitError(t *testing.T) {
-	for _, source := range []string{types.LimitSourceRules, types.LimitSourceSummaryCheck} {
+	for source, want := range map[string][2]error{
+		types.LimitSourceRules:        {types.ErrLimitUnavailable, types.ErrSummaryCheckUnavailable},
+		types.LimitSourceSummaryCheck: {types.ErrSummaryCheckUnavailable, types.ErrLimitUnavailable},
+	} {
 		for _, reason := range []string{types.LimitReasonError, types.LimitReasonPanic} {
 			e := types.NewLimitError(source, reason, "boom", "limits of x")
-			require.ErrorIs(t, e, types.ErrLimitUnavailable)
+			require.ErrorIs(t, e, want[0])
+			require.NotErrorIs(t, e, want[1])
 			require.NotErrorIs(t, e, types.ErrUnsupportedAlgorithm)
 			require.Equal(t, source, e.Source)
 			require.Equal(t, reason, e.Reason)
@@ -203,7 +208,8 @@ func TestRunSummaryCheck(t *testing.T) {
 		}, types.LimitReasonError, `it gave the reason "example.a" twice`},
 	} {
 		_, err := types.RunSummaryCheck(checkFunc{f: c.f}, listed, "x", 20000, summary, false)
-		require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+		require.ErrorIs(t, err, types.ErrSummaryCheckUnavailable, name)
+		require.NotErrorIs(t, err, types.ErrLimitUnavailable, name)
 		le, ok := types.AsLimitError(err)
 		require.True(t, ok, name)
 		require.Equal(t, types.LimitSourceSummaryCheck, le.Source, name)
@@ -222,7 +228,7 @@ func TestRunSummaryCheck(t *testing.T) {
 		panic(storetypes.ErrorOutOfGas{Descriptor: "x"})
 	}}
 	_, err = types.RunSummaryCheck(oog, listed, "x", 20000, summary, false)
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
+	require.ErrorIs(t, err, types.ErrSummaryCheckUnavailable)
 	require.PanicsWithValue(t, storetypes.ErrorOutOfGas{Descriptor: "x"}, func() {
 		_, _ = types.RunSummaryCheck(oog, listed, "x", 20000, summary, true)
 	})

@@ -189,10 +189,9 @@ func TestResetKeepsTheRoundsTally(t *testing.T) {
 	require.Equal(t, want, after, "only reset_height and reset_time change")
 	ev := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, ev, 1)
-	require.Equal(t, lc.owner, attr(t, ev[0], types.AttributeKeySigner))
-	for _, a := range ev[0].Attributes {
-		require.NotEqual(t, "reason", a.Key, "a reset carries no reason")
-	}
+	requireAttrs(t, ev[0], [][2]string{{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, "2026-12-02"},
+		{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, lc.owner}})
+	require.NotEmpty(t, after.ApprovedRoot, "the round record keeps its approved root")
 	lc.roundTrip(t)
 
 	// Round 2 opens, is voted on and approved; round 1's tally stays.
@@ -373,13 +372,6 @@ func TestGenesisStaleAndResetValidation(t *testing.T) {
 			gs.DistributionPruning = append(gs.DistributionPruning, types.DistributionPruning{DistributionType: "network", Day: day(t, "2026-12-03"),
 				Votes: &types.PruningProgress{StartedHeight: 1}})
 		}, "they are pruned only once it is finalized"},
-		"pause reason refused": {func(gs *types.GenesisState) {
-			for i := range gs.DistributionTypes {
-				if gs.DistributionTypes[i].Pause != nil {
-					gs.DistributionTypes[i].Pause.Reason = "a\x07b"
-				}
-			}
-		}, "invalid text"},
 		"WAITING after reset with a next tally": {func(gs *types.GenesisState) {
 			dist(gs, "2026-12-04").NextTallyTime = types.TimeRef(at(t, "2026-12-09T00:00:00Z"))
 		}, "next_tally_time is set exactly while VOTING, but it is WAITING and next_tally_time is set"},

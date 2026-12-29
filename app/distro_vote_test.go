@@ -217,7 +217,7 @@ func TestDistroVoting(t *testing.T) {
 		{"ScenarioSeveralDatesVoting", testScenarioSeveralDatesVoting},
 		{"GenesisExportImport", testDistroGenesisExportImport},
 		// Last: it moves the clock to the next day.
-		{"AgentChangesPaidAndLimited", testAgentChangesPaidAndLimited},
+		{"AgentChangesPaidNotLimited", testAgentChangesPaidNotLimited},
 	}
 	for _, step := range steps {
 		if !t.Run(step.name, func(t *testing.T) { step.run(t, f) }) {
@@ -411,40 +411,36 @@ func testWrongDenominationRejected(t *testing.T, f *appFixture) {
 	require.False(t, has)
 }
 
-// testAgentChangesPaidAndLimited: on this chain authorizing and revoking
-// pay a fee (P-22) and count against the operator's daily limit,
-// voting.agents.max_changes_per_day (D-142): past it both fail, and the
-// next UTC day the count starts again.
-func testAgentChangesPaidAndLimited(t *testing.T, f *appFixture) {
+// testAgentChangesPaidNotLimited: on this chain authorizing and revoking
+// pay a fee (P-22), and voting.agents.max_changes_per_day covers only
+// zero-fee changes (D-142): an operator makes more paid changes in a day
+// than the limit, every one succeeds, and its count stays at 0.
+func testAgentChangesPaidNotLimited(t *testing.T, f *appFixture) {
 	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAuthorizeVotingAgent{})))
 	require.False(t, f.app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRevokeVotingAgent{})))
 	p, err := f.app.DistroKeeper.Params.Get(f.queryCtx())
 	require.NoError(t, err)
 	limit := p.Voting.Agents.MaxChangesPerDay
-	v := f.newVoter(t, keyTypes[0], 1) // one change: its authorization
+	require.Equal(t, uint32(5), limit)
+	v := f.newVoter(t, keyTypes[0], 1)
 	used := func() uint32 { return f.agentChangesUsed(t, v.operator.addr.String()) }
-	require.Equal(t, uint32(1), used())
+	require.Zero(t, used(), "its paid authorization was not counted")
 	revoke := &distrotypes.MsgRevokeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
 	authorize := &distrotypes.MsgAuthorizeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
-	for used() < limit {
+	for i := uint32(0); i < 2*limit+1; i++ {
 		msg := sdk.Msg(revoke)
-		if used()%2 == 0 {
+		if i%2 == 1 {
 			msg = authorize
 		}
 		res := f.paid(t, v.operator, msg)
 		require.Zero(t, res.Code, res.Log)
 	}
-	// limit is even, so the agent ends revoked.
-	res := f.paid(t, v.operator, authorize)
-	requireCode(t, distrotypes.ErrVotingAgentChangeLimit, res.Code, res.Codespace, res.Log)
-	require.Equal(t, limit, used())
-
-	f.toNextDay(t)
-	f.nextBlock(t)
 	require.Zero(t, used())
-	res = f.paid(t, v.operator, authorize)
+	// 2 * limit + 1 changes from an authorized agent end revoked; a last
+	// one authorizes it again for the tests that follow.
+	res := f.paid(t, v.operator, authorize)
 	require.Zero(t, res.Code, res.Log)
-	require.Equal(t, uint32(1), used())
+	require.Zero(t, used())
 }
 
 // testWaitingStaleAndWrongRoundRejected: votes for a WAITING or STALE
@@ -667,9 +663,24 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 // with voting agents, daily counts of voting-agent changes, votes, candidate roots,
 // counters, tallies and an
 // approved date, imported into
-// emptied stores, exports identically.
+// emptied stores, exports identically. This chain's agent changes pay a fee
+// and are never counted, so one operator's count is written as a chain with
+// zero-fee agent changes would hold it, and removed again at the end.
 func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	modules := []string{distrotypes.ModuleName}
+	var operator string
+	require.NoError(t, f.app.DistroKeeper.VotingAgents.Walk(f.queryCtx(), nil, func(_ string, a distrotypes.VotingAgent) (bool, error) {
+		operator = a.Operator
+		return true, nil
+	}))
+	require.NotEmpty(t, operator)
+	require.NoError(t, f.app.DistroKeeper.AgentChangeCounters.Set(f.uncachedCtx(), operator,
+		distrotypes.DailyCounter{Count: 1, LastTime: f.queryCtx().BlockTime().UTC()}))
+	f.nextBlock(t)
+	defer func() {
+		require.NoError(t, f.app.DistroKeeper.AgentChangeCounters.Remove(f.uncachedCtx(), operator))
+		f.nextBlock(t)
+	}()
 	exported, err := f.app.ModuleManager.ExportGenesisForModules(f.queryCtx(), f.app.AppCodec(), modules)
 	require.NoError(t, err)
 	var gs distrotypes.GenesisState

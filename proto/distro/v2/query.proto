@@ -505,8 +505,9 @@ message DistributionTypePauseView {
   ];
   // updated_by is who.
   string updated_by = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // reason is the reason given for that change, if any.
-  string reason = 5;
+  // 5 held reason, which nothing used.
+  reserved 5;
+  reserved "reason";
 }
 
 // QueryDistributionTypesRequest is the request type for Query/DistributionTypes.

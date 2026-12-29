@@ -87,8 +87,9 @@ message LimitsConfig {
   // max_evidence_entries is the most evidence entries a challenge can have,
   // counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
   uint32 max_evidence_entries = 10;
-  // max_reason_bytes is the longest ruling, pause, resume or reset reason.
-  uint32 max_reason_bytes = 3;
+  // max_resolution_summary_bytes is the longest resolution_summary a ruling
+  // can give (D-126), 32 to 4,096 (default 512).
+  uint32 max_resolution_summary_bytes = 3;
   // max_implementation_id_bytes is the longest implementation id on a vote,
   // 16 to 64 (default 32).
   uint32 max_implementation_id_bytes = 4;

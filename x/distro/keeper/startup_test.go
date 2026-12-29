@@ -319,7 +319,7 @@ func TestConfigQuery(t *testing.T) {
 	c := keepertest.TestConfig()
 	c.RewardDenom = "uother"
 	c.Approval.VotingPeriodTolerance = 30 * time.Minute
-	c.Limits.MaxReasonBytes = 2048
+	c.Limits.MaxResolutionSummaryBytes = 2048
 	f.SetConfig(c)
 	res, err = queryServer(f).Config(f.Ctx, &types.QueryConfigRequest{})
 	require.NoError(t, err)
@@ -744,7 +744,7 @@ func TestHaltOverMidnightAtFirstDate(t *testing.T) {
 // removed field is skipped.
 func TestTypeRecordWrittenBeforeRename(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-14")
-	pause := types.DistributionTypePause{FromDay: 20500, UpdatedHeight: 7, UpdatedTime: at(t, "2026-11-10T00:00:00Z"), UpdatedBy: sample.AccAddress(), Reason: "r"}
+	pause := types.DistributionTypePause{FromDay: 20500, UpdatedHeight: 7, UpdatedTime: at(t, "2026-11-10T00:00:00Z"), UpdatedBy: sample.AccAddress()}
 	want := types.DistributionType{Id: "network", LastFinalizedDay: 20499, Pause: &pause}
 	bz, err := want.Marshal()
 	require.NoError(t, err)

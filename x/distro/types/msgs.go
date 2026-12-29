@@ -522,7 +522,7 @@ func validateRuling(signer string, id uint64, distributionType, date, summary, u
 	if err := validateChallengeTarget(id, distributionType, date); err != nil {
 		return err
 	}
-	if err := ValidateResolution(summary, uri, MaxReasonBytesCeiling, MaxURIBytesCeiling); err != nil {
+	if err := ValidateResolution(summary, uri, MaxResolutionSummaryBytesCeiling, MaxURIBytesCeiling); err != nil {
 		return err
 	}
 	if remaining != nil && *remaining < 0 {
@@ -532,39 +532,77 @@ func validateRuling(signer string, id uint64, distributionType, date, summary, u
 }
 
 // The pause, resume and reset messages' ValidateBasic checks what needs no
-// state and no config: the signer, the type's id, the dates, that a resume's
-// extension is not negative, and the text rule (CheckText) on the optional
-// reason. Each handler repeats them and checks the rest: the reason's length
-// against limits.max_reason_bytes and the extension against
-// extensions.resume.max.
+// state and no config: the signer, the type's id, the dates, a resume's
+// choice of what to resume and that its times are not negative. Each
+// handler repeats them and checks the rest: a resume's times against
+// extensions.resume, the type, the signer's grant and the state.
 
 // FromDay returns the pause's first date: 0, every date, when none is
 // given.
 func (m *MsgPauseDistributions) FromDay() (uint32, error) {
-	return optionalDay("effective_day", m.EffectiveDay)
+	return optionalDay("from_date", m.FromDate)
 }
 
-// ValidateBasic checks the signer, the type, the optional effective date and
-// the optional reason.
+// ValidateBasic checks the signer, the type and the optional from_date.
 func (m *MsgPauseDistributions) ValidateBasic() error {
-	return validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason)
-}
-
-// ToDay returns the date the resume moves the pause to, and whether one is
-// given: none lifts the pause.
-func (m *MsgResumeDistributions) ToDay() (uint32, bool, error) {
-	d, err := optionalDay("effective_day", m.EffectiveDay)
-	return d, m.EffectiveDay != "", err
-}
-
-// ValidateBasic checks the signer, the type, the optional effective date,
-// that extend is not negative, and the optional reason.
-func (m *MsgResumeDistributions) ValidateBasic() error {
-	if err := validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason); err != nil {
+	if err := validateSignerAndType(m.Signer, m.DistributionType); err != nil {
 		return err
 	}
-	if m.Extend < 0 {
-		return ErrInvalidDuration.Wrapf("extend %s must not be negative", m.Extend)
+	_, err := m.FromDay()
+	return err
+}
+
+// ThroughDay returns the last date the resume releases, and whether one is
+// given: none with resume_all, which ends the pause.
+func (m *MsgResumeDistributions) ThroughDay() (uint32, bool, error) {
+	d, err := optionalDay("through_date", m.ThroughDate)
+	return d, m.ThroughDate != "", err
+}
+
+// ValidateBasic checks the signer and the type; that the resume says what
+// it resumes, a through_date or resume_all and not both
+// (ErrInvalidResumeDate); that through_date is a valid date; and that
+// neither time is negative (ErrInvalidDuration). The handler checks the
+// times against extensions.resume.
+func (m *MsgResumeDistributions) ValidateBasic() error {
+	if err := validateSignerAndType(m.Signer, m.DistributionType); err != nil {
+		return err
+	}
+	switch {
+	case m.ThroughDate == "" && !m.ResumeAll:
+		return ErrInvalidResumeDate.Wrap("give through_date, the last date to release, or resume_all true to end the pause")
+	case m.ThroughDate != "" && m.ResumeAll:
+		return ErrInvalidResumeDate.Wrapf("through_date %s and resume_all true conflict: give one", m.ThroughDate)
+	}
+	if _, _, err := m.ThroughDay(); err != nil {
+		return err
+	}
+	for _, t := range []struct {
+		name string
+		d    *time.Duration
+	}{{"min_voting_period_remaining", m.MinVotingPeriodRemaining}, {"min_challenge_period_remaining", m.MinChallengePeriodRemaining}} {
+		if t.d != nil && *t.d < 0 {
+			return ErrInvalidDuration.Wrapf("%s %s must not be negative", t.name, *t.d)
+		}
+	}
+	return nil
+}
+
+// ValidateResumeRemaining checks a resume's min_voting_period_remaining or
+// min_challenge_period_remaining, when given (D-38, D-52): at least
+// extensions.resume.min and at most extensions.resume.max, else
+// ErrInvalidDuration, whose text gives the limit. An explicit 0 fails
+// unless the minimum is 0. Not given passes: the minimum then applies.
+func ValidateResumeRemaining(name string, remaining *time.Duration, r ExtensionRange) error {
+	if remaining == nil {
+		return nil
+	}
+	d := *remaining
+	if d < r.Min {
+		return ErrInvalidDuration.Wrapf("%s %s is less than extensions.resume.min %s", name, d, r.Min)
+	}
+	if d > r.Max {
+		return ErrInvalidDuration.Wrapf("%s %s is more than extensions.resume.max %s", name, d, r.Max)
 	}
 	return nil
 }
@@ -581,17 +619,11 @@ func (m *MsgResetDistribution) ValidateBasic() error {
 	return err
 }
 
-func validatePauseFields(signer, distributionType, effectiveDay, reason string) error {
+func validateSignerAndType(signer, distributionType string) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
-	if err := ValidateDistributionTypeID(distributionType); err != nil {
-		return err
-	}
-	if _, err := optionalDay("effective_day", effectiveDay); err != nil {
-		return err
-	}
-	return CheckText("reason", reason, false, ErrInvalidReason)
+	return ValidateDistributionTypeID(distributionType)
 }
 
 // optionalDay converts an optional YYYY-MM-DD date: empty is 0.

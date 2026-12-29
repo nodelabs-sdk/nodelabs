@@ -9,7 +9,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
-	"github.com/nodelabs-sdk/nodelabs/feeexempt"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -25,12 +24,15 @@ import (
 // a voting agent, and still counts toward its operator's limit until
 // revoked.
 //
-// Every authorization and revocation counts against the operator's
+// Only zero-fee authorizations and revocations count against the operator's
 // voting.agents.max_changes_per_day, counted per UTC day (D-142). The
 // messages pay a fee on nodelabsd (P-22); a network may make them
 // fee-exempt (D-143, types.OptionalFeeExemptMessages). A zero-fee one is
-// counted by admission (AdmitFeeExempt), a paid one by its handler, so each
-// is counted once.
+// counted by admission (AdmitFeeExempt), and its count stays even if its
+// handler then fails. The handlers never read or write the count: a paid
+// message has no daily limit, since its fee already stops it being repeated
+// for nothing, and an operator at the limit can still pay to revoke an
+// agent it no longer trusts.
 
 // requireNetwork fails when the keeper was built without x/network's
 // keeper, on a chain with no voting.
@@ -97,20 +99,17 @@ func (k Keeper) checkRevoke(ctx context.Context, msg *types.MsgRevokeVotingAgent
 	return g, nil
 }
 
-// useAgentChange counts one authorization or revocation against the
-// operator's daily limit, voting.agents.max_changes_per_day: refused with
-// ErrVotingAgentChangeLimit once the operator has made that many on the UTC day
-// of the block. The count starts again on the next UTC day.
+// useAgentChange counts one zero-fee authorization or revocation against
+// the operator's daily limit, voting.agents.max_changes_per_day: refused
+// with ErrVotingAgentChangeLimit once the operator has made that many free
+// changes on the UTC day of the block. The count starts again on the next
+// UTC day. Only admission (AdmitFeeExempt) calls it, so a paid message is
+// never counted.
 //
 // It emits no event: the Technical reference's event catalogue lists none
-// for the counter, and no query reads it. The count is implied by the
-// events: every authorization or
-// revocation that succeeds used one change and emits
-// EventVotingAgentAuthorized or EventVotingAgentRevoked. A paid message
-// that fails in its handler reverts its count with the rest of its writes.
-// The one silent case is a zero-fee message that passes admission
-// (AdmitFeeExempt) and then fails in its handler: admission's count stays,
-// and no event says so.
+// for the counter, and no query reads it. A zero-fee message that passes
+// admission and then fails in its handler keeps admission's count, and no
+// event says so.
 func (k Keeper) useAgentChange(ctx context.Context, operator string, params types.Params) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	c, err := k.AgentChangeCounters.Get(ctx, operator)
@@ -126,9 +125,9 @@ func (k Keeper) useAgentChange(ctx context.Context, operator string, params type
 }
 
 // AuthorizeVotingAgent authorizes one of the operator's active nodes to vote
-// for it, after checkAuthorize. A paid message is counted against the daily
-// limit here; a zero-fee one was counted at admission. An agent can be
-// authorized again after a revoke. Votes already cast keep counting
+// for it, after checkAuthorize. It does not touch the daily limit: a
+// zero-fee message was counted at admission, and a paid one is not counted.
+// An agent can be authorized again after a revoke. Votes already cast keep counting
 // whatever happens to the agent (D-221).
 func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuthorizeVotingAgent) (resp *types.MsgAuthorizeVotingAgentResponse, rerr error) {
 	defer trackMsg(ctx, "AuthorizeVotingAgent", &resp, &rerr)()
@@ -143,11 +142,6 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 	if err := k.checkAuthorize(ctx, msg, params); err != nil {
 		return nil, err
 	}
-	if !feeexempt.Admitted(ctx) {
-		if err := k.useAgentChange(ctx, msg.Operator, params); err != nil {
-			return nil, err
-		}
-	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	g := types.VotingAgent{
 		Agent: msg.Agent, Operator: msg.Operator,
@@ -161,8 +155,7 @@ func (ms msgServer) AuthorizeVotingAgent(ctx context.Context, msg *types.MsgAuth
 }
 
 // RevokeVotingAgent removes one of the operator's voting agents, after
-// checkRevoke, counting a paid message against the daily limit as
-// authorizing does. A vote the agent already cast keeps counting (D-221):
+// checkRevoke. Like an authorization, it does not touch the daily limit. A vote the agent already cast keeps counting (D-221):
 // the agent can send no new vote.
 func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeVotingAgent) (resp *types.MsgRevokeVotingAgentResponse, rerr error) {
 	defer trackMsg(ctx, "RevokeVotingAgent", &resp, &rerr)()
@@ -173,15 +166,6 @@ func (ms msgServer) RevokeVotingAgent(ctx context.Context, msg *types.MsgRevokeV
 	g, err := k.checkRevoke(ctx, msg)
 	if err != nil {
 		return nil, err
-	}
-	if !feeexempt.Admitted(ctx) {
-		params, err := k.GetParams(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := k.useAgentChange(ctx, msg.Operator, params); err != nil {
-			return nil, err
-		}
 	}
 	if err := k.VotingAgents.Remove(ctx, g.Agent); err != nil {
 		return nil, err

@@ -42,7 +42,7 @@ func TestDefaultParams(t *testing.T) {
 	require.Equal(t, 12*time.Hour, p.Finalization.MinInterval)
 	require.Equal(t, time.Duration(0), p.Finalization.MinChallengeWindow, "off by default")
 	require.Equal(t, types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL, p.Challenges.Slashing.Destination)
-	require.Equal(t, types.VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 10, MaxVotesPerRound: 5}, p.Voting.Agents)
+	require.Equal(t, types.VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 5, MaxVotesPerRound: 5}, p.Voting.Agents)
 	require.Len(t, types.ParamUints(), 3)
 	require.Len(t, types.ParamDurations(), 6)
 }

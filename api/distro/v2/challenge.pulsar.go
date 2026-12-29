@@ -2970,7 +2970,8 @@ type Challenge struct {
 	// resolved_time is when it was ruled on; unset (null) before.
 	ResolvedTime *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=resolved_time,json=resolvedTime,proto3" json:"resolved_time,omitempty"`
 	// resolution_summary is a short explanation of the ruling, or empty: plain
-	// text of at most limits.max_reason_bytes when it was given (D-126).
+	// text of at most limits.max_resolution_summary_bytes when it was given
+	// (D-126).
 	ResolutionSummary string `protobuf:"bytes,16,opt,name=resolution_summary,json=resolutionSummary,proto3" json:"resolution_summary,omitempty"`
 	// resolution_uri is a longer explanation of the ruling, an ipfs:// link to
 	// a valid CID, or empty (D-126).

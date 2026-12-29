@@ -91,14 +91,16 @@ type MsgClient interface {
 	RemoveTrustedOperators(ctx context.Context, in *MsgRemoveTrustedOperators, opts ...grpc.CallOption) (*MsgRemoveTrustedOperatorsResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It counts against the operator's
-	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
-	// A network may make it fee-exempt (D-143); nodelabsd does not.
+	// its own operator account. A network may make it fee-exempt (D-143);
+	// nodelabsd does not. Only a zero-fee one counts against the operator's
+	// voting.agents.max_changes_per_day, at fee-exempt admission, and its
+	// count stays if it then fails; one that pays a fee has no daily limit
+	// (D-142).
 	AuthorizeVotingAgent(ctx context.Context, in *MsgAuthorizeVotingAgent, opts ...grpc.CallOption) (*MsgAuthorizeVotingAgentResponse, error)
 	// RevokeVotingAgent removes one of the operator's voting agents. A vote
 	// the agent already cast is kept and keeps counting (D-221); the agent can
-	// send no new vote. Signer is the operator. It counts against voting.agents.max_changes_per_day as
-	// authorizing does.
+	// send no new vote. Signer is the operator. Only a zero-fee one counts
+	// against voting.agents.max_changes_per_day, as for authorizing.
 	RevokeVotingAgent(ctx context.Context, in *MsgRevokeVotingAgent, opts ...grpc.CallOption) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
@@ -157,20 +159,23 @@ type MsgClient interface {
 	// one that would not fails, so it never shortens the period, and
 	// extensions do not add up. Signer holds challenge.extend.
 	ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error)
-	// PauseDistributions pauses a distribution type from an effective date
-	// onward, dates not yet created included, or moves the effective date of
-	// its pause earlier (D-127). A paused date is not approved or finalized;
-	// voting, opening and challenges continue. A pause with the date already
-	// in force succeeds and changes nothing; one with a later date fails:
-	// releasing dates is a resume. Signer holds distribution.pause. Pays a
-	// normal fee.
+	// PauseDistributions pauses a distribution type from a date onward, dates
+	// not yet created included, or moves its pause to an earlier date
+	// (D-127). A paused date is not approved or finalized and its rewards
+	// cannot be claimed; voting, opening and challenges continue. A valid
+	// pause always succeeds: one whose dates are already paused changes
+	// nothing and emits nothing, so one transaction can pause every type
+	// whether or not one is already paused. It never releases a date: that is
+	// a resume. Signer holds distribution.pause. Pays a normal fee.
 	PauseDistributions(ctx context.Context, in *MsgPauseDistributions, opts ...grpc.CallOption) (*MsgPauseDistributionsResponse, error)
-	// ResumeDistributions lifts a type's pause, or moves its effective date
-	// later, releasing the dates before it (D-37, D-127). Each released date
-	// still VOTING or APPROVED is held at least MAX(extend,
-	// extensions.resume.min) from now before its next approval or
-	// finalization (D-38, D-52); the extension is applied, not stored. Signer
-	// holds distribution.resume. Pays a normal fee.
+	// ResumeDistributions releases a paused type's dates through through_date,
+	// or ends its pause with resume_all (D-37, D-127): one of the two, never
+	// both. Each released VOTING date's next tally, and APPROVED date's
+	// challenge period end, is at least extensions.resume.min from now, or
+	// the message's min_voting_period_remaining or
+	// min_challenge_period_remaining if longer (D-38, D-52); the times are
+	// applied, not stored. Claims are never held up. Signer holds
+	// distribution.resume. Pays a normal fee.
 	ResumeDistributions(ctx context.Context, in *MsgResumeDistributions, opts ...grpc.CallOption) (*MsgResumeDistributionsResponse, error)
 	// ResetDistribution ends the current round of a STALE distribution and
 	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the
@@ -468,14 +473,16 @@ type MsgServer interface {
 	RemoveTrustedOperators(context.Context, *MsgRemoveTrustedOperators) (*MsgRemoveTrustedOperatorsResponse, error)
 	// AuthorizeVotingAgent authorizes one of the operator's own active nodes to
 	// vote for it (D-16, D-17). Signer is the operator; a validator signs with
-	// its own operator account. It counts against the operator's
-	// voting.agents.max_changes_per_day whether or not it pays a fee (D-142).
-	// A network may make it fee-exempt (D-143); nodelabsd does not.
+	// its own operator account. A network may make it fee-exempt (D-143);
+	// nodelabsd does not. Only a zero-fee one counts against the operator's
+	// voting.agents.max_changes_per_day, at fee-exempt admission, and its
+	// count stays if it then fails; one that pays a fee has no daily limit
+	// (D-142).
 	AuthorizeVotingAgent(context.Context, *MsgAuthorizeVotingAgent) (*MsgAuthorizeVotingAgentResponse, error)
 	// RevokeVotingAgent removes one of the operator's voting agents. A vote
 	// the agent already cast is kept and keeps counting (D-221); the agent can
-	// send no new vote. Signer is the operator. It counts against voting.agents.max_changes_per_day as
-	// authorizing does.
+	// send no new vote. Signer is the operator. Only a zero-fee one counts
+	// against voting.agents.max_changes_per_day, as for authorizing.
 	RevokeVotingAgent(context.Context, *MsgRevokeVotingAgent) (*MsgRevokeVotingAgentResponse, error)
 	// Vote records the operator's vote for a root, sent by one of its voting
 	// agents (D-14 to D-21). It is fee-exempt (D-19): a zero-fee transaction
@@ -534,20 +541,23 @@ type MsgServer interface {
 	// one that would not fails, so it never shortens the period, and
 	// extensions do not add up. Signer holds challenge.extend.
 	ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error)
-	// PauseDistributions pauses a distribution type from an effective date
-	// onward, dates not yet created included, or moves the effective date of
-	// its pause earlier (D-127). A paused date is not approved or finalized;
-	// voting, opening and challenges continue. A pause with the date already
-	// in force succeeds and changes nothing; one with a later date fails:
-	// releasing dates is a resume. Signer holds distribution.pause. Pays a
-	// normal fee.
+	// PauseDistributions pauses a distribution type from a date onward, dates
+	// not yet created included, or moves its pause to an earlier date
+	// (D-127). A paused date is not approved or finalized and its rewards
+	// cannot be claimed; voting, opening and challenges continue. A valid
+	// pause always succeeds: one whose dates are already paused changes
+	// nothing and emits nothing, so one transaction can pause every type
+	// whether or not one is already paused. It never releases a date: that is
+	// a resume. Signer holds distribution.pause. Pays a normal fee.
 	PauseDistributions(context.Context, *MsgPauseDistributions) (*MsgPauseDistributionsResponse, error)
-	// ResumeDistributions lifts a type's pause, or moves its effective date
-	// later, releasing the dates before it (D-37, D-127). Each released date
-	// still VOTING or APPROVED is held at least MAX(extend,
-	// extensions.resume.min) from now before its next approval or
-	// finalization (D-38, D-52); the extension is applied, not stored. Signer
-	// holds distribution.resume. Pays a normal fee.
+	// ResumeDistributions releases a paused type's dates through through_date,
+	// or ends its pause with resume_all (D-37, D-127): one of the two, never
+	// both. Each released VOTING date's next tally, and APPROVED date's
+	// challenge period end, is at least extensions.resume.min from now, or
+	// the message's min_voting_period_remaining or
+	// min_challenge_period_remaining if longer (D-38, D-52); the times are
+	// applied, not stored. Claims are never held up. Signer holds
+	// distribution.resume. Pays a normal fee.
 	ResumeDistributions(context.Context, *MsgResumeDistributions) (*MsgResumeDistributionsResponse, error)
 	// ResetDistribution ends the current round of a STALE distribution and
 	// returns it to WAITING, round unchanged (D-30, D-119). It reopens in the

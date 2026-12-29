@@ -37,10 +37,11 @@ var paramDurations = []durationRange[Params]{
 // 60 days (D-201).
 const MaxMinChallengeWindow = 60 * Day
 
-// MaxReasonBytesCeiling is the largest limits.max_reason_bytes. A stored
-// reason is bounded by it, not by the configured value, which a later
-// software upgrade may lower.
-const MaxReasonBytesCeiling = 4096
+// MaxResolutionSummaryBytesCeiling is the largest
+// limits.max_resolution_summary_bytes. A stored resolution_summary is
+// bounded by it, not by the configured value, which a later software
+// upgrade may lower.
+const MaxResolutionSummaryBytesCeiling = 4096
 
 // DefaultParams returns the Technical reference's defaults. The challenge
 // bond has no default and is left unset: the parameters are valid, and a
@@ -64,7 +65,7 @@ func DefaultParams() Params {
 			Slashing: Slashing{Destination: SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL},
 		},
 		Voting: VotingParams{
-			Agents: VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 10, MaxVotesPerRound: 5},
+			Agents: VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 5, MaxVotesPerRound: 5},
 		},
 	}
 }

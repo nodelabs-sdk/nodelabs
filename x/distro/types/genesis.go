@@ -259,11 +259,11 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 
 // validateTypeRecord checks a type's record on its own: a
 // last_finalized_day with a date after it, and a pause unset unless the type
-// is paused; a paused type names who paused it, when, at a height of at
-// least 1, and a reason that passes the text rule. from_day 0 pauses every
-// date, and any from_day is accepted: a pause may name a date with no
-// distribution yet. last_finalized_day is checked against the type's first
-// date by validate, and against its dates by validateDateRuns.
+// is paused; a paused type names who paused it and when, at a height of at
+// least 1. from_day 0 pauses every date, and any from_day is accepted: a
+// pause may name a date with no distribution yet. last_finalized_day is
+// checked against the type's first date by validate, and against its dates
+// by validateDateRuns.
 func validateTypeRecord(s DistributionType) error {
 	if s.LastFinalizedDay == ^uint32(0) {
 		return fmt.Errorf("distribution type record for %q has last_finalized_day %d, which has no date after it", s.Id, s.LastFinalizedDay)
@@ -272,11 +272,6 @@ func validateTypeRecord(s DistributionType) error {
 		return nil
 	}
 	if err := accesstypes.ValidateCanonicalAddress("pause.updated_by", s.Pause.UpdatedBy); err != nil {
-		return fmt.Errorf("distribution type record for %q: %w", s.Id, err)
-	}
-	// Bounded by the largest max_reason_bytes, not the current one: the
-	// config can be lowered in an upgrade, and the export must still import.
-	if err := ValidateText("pause reason", s.Pause.Reason, MaxReasonBytesCeiling, false, ErrInvalidReason); err != nil {
 		return fmt.Errorf("distribution type record for %q: %w", s.Id, err)
 	}
 	if s.Pause.UpdatedHeight < 1 || s.Pause.UpdatedTime.IsZero() {

@@ -22,13 +22,6 @@ func dayName(name string) bool {
 // No message or query field, and no event attribute, is a day number: a date
 // is YYYY-MM-DD text, so its name says date.
 func TestNoFieldNamedDay(t *testing.T) {
-	// known lists the fields that keep a day name on purpose.
-	known := map[string]bool{
-		// The pause and resume messages keep effective_day until the pause
-		// and resume messages are reshaped, which removes it.
-		"distro.v2.MsgPauseDistributions.effective_day":  true,
-		"distro.v2.MsgResumeDistributions.effective_day": true,
-	}
 	var found []string
 	for _, file := range []string{"distro/v2/tx.proto", "distro/v2/query.proto"} {
 		fd, err := protoregistry.GlobalFiles.FindFileByPath(file)
@@ -41,7 +34,7 @@ func TestNoFieldNamedDay(t *testing.T) {
 				for j := 0; j < fs.Len(); j++ {
 					f := fs.Get(j)
 					full := string(f.FullName())
-					if dayName(string(f.Name())) && !known[full] {
+					if dayName(string(f.Name())) {
 						found = append(found, full)
 					}
 				}
@@ -53,12 +46,6 @@ func TestNoFieldNamedDay(t *testing.T) {
 	require.Empty(t, found, "fields named day")
 
 	// Event attributes, read from the attribute keys in types/events.go.
-	knownAttributes := map[string]bool{
-		// A pause's dates keep the messages' name until the pause and
-		// resume messages are reshaped, which renames all three.
-		"effective_day":          true,
-		"previous_effective_day": true,
-	}
 	f, err := parser.ParseFile(token.NewFileSet(), "types/events.go", nil, 0)
 	require.NoError(t, err)
 	var keys int
@@ -80,7 +67,7 @@ func TestNoFieldNamedDay(t *testing.T) {
 				value, err := strconv.Unquote(lit.Value)
 				require.NoError(t, err)
 				keys++
-				if dayName(value) && !knownAttributes[value] {
+				if dayName(value) {
 					found = append(found, name.Name+"="+value)
 				}
 			}

@@ -27,8 +27,9 @@ import (
 //
 // For MsgAuthorizeVotingAgent and MsgRevokeVotingAgent, which a network may
 // make fee-exempt (types.OptionalFeeExemptMessages), it makes the checks
-// their handlers start with and counts the operator's daily changes
-// (useAgentChange, D-142).
+// their handlers start with and counts the operator's free changes for the
+// day (useAgentChange, D-142). This is the only place they are counted: a
+// paid change has no daily limit.
 //
 // For MsgClaim, which a network may make fee-exempt for the sender's own
 // rewards (fee_exemptions.self_claims, D-203), it makes admitSelfClaim's

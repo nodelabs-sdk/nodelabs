@@ -349,7 +349,8 @@ func (nilRules) DistributionTypeAllocationForDay(string, uint32) (math.Int, erro
 // Rules that fail, at the vote, the tally and finalization, each way they
 // can: an error, ErrUnsupportedAlgorithm (now an error like any other), a
 // panic, and an answer the module cannot use, an amount that is negative or
-// unset. The vote fails with ErrLimitUnavailable; no block fails; the tally
+// unset. The vote fails with ErrLimitUnavailable, not the summary check's
+// ErrSummaryCheckUnavailable; no block fails; the tally
 // approves nothing, reports limit_unavailable with the source, the reason
 // and the detail (none for a panic) and moves its next tally by the
 // interval; finalization is blocked once with the same reason; and the date
@@ -392,6 +393,7 @@ func TestLimitRulesFailing(t *testing.T) {
 			}
 			_, err := lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "other", totalsOf(7, 3)...)
 			require.ErrorIs(t, err, types.ErrLimitUnavailable)
+			require.NotErrorIs(t, err, types.ErrSummaryCheckUnavailable, "the summary check's error is its own")
 			le, ok := types.AsLimitError(err)
 			require.True(t, ok)
 			require.Equal(t, types.LimitSourceRules, le.Source)

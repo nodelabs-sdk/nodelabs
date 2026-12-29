@@ -45,9 +45,9 @@ func IsResolved(s ChallengeStatus) bool {
 }
 
 // The text rule, for every free-text field of the challenge messages and
-// records (a summary, a reason; not an evidence link, which has its own
-// rule), applied alike by ValidateBasic (CheckText), the handlers and genesis
-// validation (ValidateText):
+// records (a summary or a resolution_summary; not an evidence link, which
+// has its own rule), applied alike by ValidateBasic (CheckText), the
+// handlers and genesis validation (ValidateText):
 //
 //   - valid UTF-8;
 //   - no control character (Unicode category Cc) except line feed, U+000A;
@@ -113,16 +113,9 @@ func forbiddenInText(r rune) bool {
 	return false
 }
 
-// ValidateReason checks a reason against limits.max_reason_bytes (the max
-// given) and the text rule. It fails with ErrInvalidReason, or
-// ErrInvalidText for a character the rule refuses.
-func ValidateReason(reason string, max uint32, required bool) error {
-	return ValidateText("reason", reason, max, required, ErrInvalidReason)
-}
-
 // ValidateResolution checks a ruling's optional explanation (D-126): the
-// summary against maxSummary bytes (limits.max_reason_bytes) and the text
-// rule, the URI as an evidence link of at most maxURI bytes
+// summary against maxSummary bytes (limits.max_resolution_summary_bytes)
+// and the text rule, the URI as an evidence link of at most maxURI bytes
 // (limits.max_uri_bytes). Either, both or neither may be given. It fails
 // with ErrInvalidResolution, or ErrInvalidText for a character the text
 // rule refuses.
@@ -517,7 +510,7 @@ func validateChallenge(c Challenge, d Distribution) error {
 		if c.ResolvedHeight < 1 || c.ResolvedTime == nil || TimeBefore(c.ResolvedTime, c.ReviewedTime) {
 			return fmt.Errorf("a %s challenge was ruled on, at a height of at least 1, no earlier than its review", c.Status.ShortName())
 		}
-		if err := ValidateResolution(c.ResolutionSummary, c.ResolutionUri, MaxReasonBytesCeiling, MaxURIBytesCeiling); err != nil {
+		if err := ValidateResolution(c.ResolutionSummary, c.ResolutionUri, MaxResolutionSummaryBytesCeiling, MaxURIBytesCeiling); err != nil {
 			return err
 		}
 		if err := validateSlashedAmount(c); err != nil {

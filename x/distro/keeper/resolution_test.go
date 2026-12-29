@@ -96,7 +96,7 @@ func TestRulingResolutionIsOptional(t *testing.T) {
 	long := "ipfs://" + cidV1 + "/" + strings.Repeat("a", int(lim.MaxUriBytes)-len("ipfs://"+cidV1+"/")+1)
 	require.Len(t, long, int(lim.MaxUriBytes)+1)
 	bad := []struct{ name, summary, uri string }{
-		{"summary too long", strings.Repeat("s", int(lim.MaxReasonBytes)+1), ""},
+		{"summary too long", strings.Repeat("s", int(lim.MaxResolutionSummaryBytes)+1), ""},
 		{"uri too long", "", long},
 		{"uri not ipfs", "", "https://example.com/ruling.pdf"},
 		{"uri with an invalid cid", "", "ipfs://Qmnotacid"},
@@ -109,7 +109,7 @@ func TestRulingResolutionIsOptional(t *testing.T) {
 			require.ErrorIs(t, rule(cf, ctx, id, b.summary, b.uri, "0"), types.ErrInvalidResolution, "%s: %s", kind, b.name)
 		}
 		require.Equal(t, before, challengeOf(t, cf.Fixture, id), kind)
-		require.NoError(t, rule(cf, ctx, id, strings.Repeat("s", int(lim.MaxReasonBytes)), long[:lim.MaxUriBytes], "0"), kind+" at the limits")
+		require.NoError(t, rule(cf, ctx, id, strings.Repeat("s", int(lim.MaxResolutionSummaryBytes)), long[:lim.MaxUriBytes], "0"), kind+" at the limits")
 	}
 }
 
@@ -139,7 +139,7 @@ func TestRulingResolutionValidateBasic(t *testing.T) {
 			"ipfs://" + cidV1 + "/" + strings.Repeat("a", types.MaxURIBytesCeiling)} {
 			require.ErrorIs(t, m("", u).(basic).ValidateBasic(), types.ErrInvalidResolution, "%s %q", name, u)
 		}
-		require.ErrorIs(t, m(strings.Repeat("s", types.MaxReasonBytesCeiling+1), "").(basic).ValidateBasic(), types.ErrInvalidResolution, name)
+		require.ErrorIs(t, m(strings.Repeat("s", types.MaxResolutionSummaryBytesCeiling+1), "").(basic).ValidateBasic(), types.ErrInvalidResolution, name)
 		require.ErrorIs(t, m("a\x1bb", "").(basic).ValidateBasic(), types.ErrInvalidText, name)
 	}
 }

@@ -2,7 +2,6 @@ package keeper_test
 
 import (
 	"cosmossdk.io/collections"
-	"encoding/hex"
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
@@ -126,60 +125,87 @@ func lcReject(lc *liveChain, ctx sdk.Context, id uint64) error {
 	return err
 }
 
-// Audit item 2: a resume to a date at or before the first unfinalized one
-// releases only finalized dates: the pause moves, no time moves, and the
-// event says so. Exactly the first unfinalized date works too.
+// Audit item 2: a resume through a date before the first unfinalized one
+// releases only finalized dates: the pause moves and no time moves. Through
+// exactly the last finalized date works too.
 func TestResumeToFinalizedDates(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
 	lc.run(t, at(t, "2026-11-19T23:00:02Z"), at(t, "2026-12-10T01:00:00Z"), time.Hour, nil)
 	lfd := lc.state(t).LastFinalizedDay
 	require.GreaterOrEqual(t, lfd, day(t, "2026-12-03"))
 	require.NoError(t, lc.pause(t, lc.owner, "2026-12-10T02:00:00Z", "2026-11-20"))
-	require.NoError(t, lc.resume(t, "2026-12-10T03:00:00Z", "2026-11-25", 0))
+	unfinalized := func() []types.Distribution {
+		var out []types.Distribution
+		require.NoError(t, lc.Keeper.Distributions.Walk(lc.Ctx, collections.NewPrefixedPairRange[string, uint32]("network").StartInclusive(lfd+1),
+			func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+				out = append(out, d)
+				return false, nil
+			}))
+		return out
+	}
+	before := unfinalized()
+	require.NoError(t, lc.resume(t, "2026-12-10T03:00:00Z", "2026-11-24", nil))
 	require.Equal(t, day(t, "2026-11-25"), lc.state(t).Pause.FromDay)
 	ev := eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)
 	require.Len(t, ev, 1)
-	require.Equal(t, "2026-11-20", attr(t, ev[0], types.AttributeKeyReleasedFrom))
-	require.Equal(t, "2026-11-24", attr(t, ev[0], types.AttributeKeyReleasedTo))
-	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTimesMoved))
+	requireAttrs(t, ev[0], resumedAttrs("2026-11-24", false, lc.owner))
 	require.Empty(t, eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended))
+	require.Equal(t, before, unfinalized(), "no time moved")
 
-	first := types.DateFromDay(lfd + 1)
-	require.NoError(t, lc.resume(t, "2026-12-10T04:00:00Z", first, 0))
+	require.NoError(t, lc.resume(t, "2026-12-10T04:00:00Z", types.DateFromDay(lfd), nil))
 	require.Equal(t, lfd+1, lc.state(t).Pause.FromDay)
-	require.Equal(t, "", attr(t, eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)[0], types.AttributeKeyTimesMoved))
+	require.Empty(t, eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended))
+	require.Equal(t, before, unfinalized(), "no time moved")
 	lc.roundTrip(t)
 }
 
-// Audit item 4: an operator's first vote in a reopened round reports no
-// previous_root, though its record of the ended round is replaced; a second
-// vote in the same round reports the first.
-func TestVoteEventPreviousRootAfterReset(t *testing.T) {
+// Audit item 4: an operator's first vote in a reopened round is a new
+// record of that round, and leaves its vote of the ended round in place; a
+// second vote in the same round replaces the first of that round only.
+// EventVote does not say whether a vote replaced another: the stored votes
+// do.
+func TestVoteAfterResetKeepsEndedRound(t *testing.T) {
 	lc := staleDec2To5(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
 	require.NoError(t, lc.reset(ctx, "2026-12-02"))
+	v := lc.voters[0]
+	round1, err := lc.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, "2026-12-02"), uint32(1), v.operator))
+	require.NoError(t, err)
 	ctx = lc.blockAtString(t, "2026-12-07T10:00:05Z") // reopens and votes
 	var found bool
 	for _, e := range eventsOf(ctx, types.EventTypeVote) {
 		if attr(t, e, types.AttributeKeyDate) == "2026-12-02" {
 			found = true
 			require.Equal(t, "2", attr(t, e, types.AttributeKeyRound))
-			require.Equal(t, "", attr(t, e, types.AttributeKeyPreviousRoot), "the round-1 vote is not a standing vote of round 2")
 		}
 	}
 	require.True(t, found)
-	v := lc.voters[0]
 	s, err := lc.Keeper.Snapshots.Get(ctx, day(t, "2026-12-02"))
 	require.NoError(t, err)
 	first := votetest.Seal(votetest.New(v.agent, "network", "2026-12-02", 2, 1, s.Height, "root/2026-12-02",
 		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
+	round2Key := collections.Join4("network", day(t, "2026-12-02"), uint32(2), v.operator)
+	got, err := lc.Keeper.Votes.Get(ctx, round2Key)
+	require.NoError(t, err)
+	require.Equal(t, first.Root, got.Root)
+	kept, err := lc.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, "2026-12-02"), uint32(1), v.operator))
+	require.NoError(t, err)
+	require.Equal(t, round1, kept, "the ended round's vote stays as it was")
+
+	changed := votetest.Seal(votetest.New(v.agent, "network", "2026-12-02", 2, 1, s.Height, "changed",
+		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3)
 	ctx = lc.tx(t, "2026-12-07T10:10:00Z")
-	_, err = lc.ms.Vote(ctx, votetest.Seal(votetest.New(v.agent, "network", "2026-12-02", 2, 1, s.Height, "changed",
-		votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3))
+	_, err = lc.ms.Vote(ctx, changed)
 	require.NoError(t, err)
 	ev := eventsOf(ctx, types.EventTypeVote)
 	require.Len(t, ev, 1)
-	require.Equal(t, hex.EncodeToString(first.Root), attr(t, ev[0], types.AttributeKeyPreviousRoot))
+	requireAttrs(t, ev[0], voteEventAttrs("2026-12-02", 2, v.operator, v.agent, changed.Root))
+	got, err = lc.Keeper.Votes.Get(ctx, round2Key)
+	require.NoError(t, err)
+	require.Equal(t, changed.Root, got.Root, "the second vote replaces the first of round 2")
+	kept, err = lc.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, "2026-12-02"), uint32(1), v.operator))
+	require.NoError(t, err)
+	require.Equal(t, round1, kept)
 }
 
 // Audit item 7a: a round-1 vote left on a date reopened in round 2, with
@@ -231,7 +257,7 @@ func TestResetsWhilePaused(t *testing.T) {
 	})
 	require.True(t, lc.dist(t, "2026-12-02").NextTallyTime.Before(at(t, "2026-12-11T10:00:00Z")), "due, but paused")
 	lc.roundTrip(t)
-	require.NoError(t, lc.resume(t, "2026-12-11T10:00:00Z", "", 12*time.Hour))
+	require.NoError(t, lc.resume(t, "2026-12-11T10:00:00Z", "", dur(12*time.Hour)))
 	requireTime(t, at(t, "2026-12-11T22:00:00Z"), lc.dist(t, "2026-12-02").NextTallyTime)
 	lc.roundTrip(t)
 	approved := map[string]time.Time{}
@@ -253,7 +279,7 @@ func TestResetsWhilePaused(t *testing.T) {
 // partial resume leaves its new pause date's time as it is, an APPROVED
 // date whose end is past the hold keeps its end (and gets no extension
 // event), and an extension event gives the date's new end. The event names
-// the new pause date.
+// the last date released.
 func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
 	lc.run(t, at(t, "2026-11-19T23:00:02Z"), at(t, "2026-11-22T01:00:00Z"), time.Hour, nil)
@@ -293,19 +319,17 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	requireTime(t, at(t, "2026-12-26T01:10:00Z"), lateEnd)
 
 	// m = 02:00 + 29 days: before late's end, after early's and held's.
-	require.NoError(t, lc.resume(t, "2026-11-26T02:00:00Z", held, 29*types.Day))
+	// The resume releases every date before held, which stays paused.
+	require.NoError(t, lc.resume(t, "2026-11-26T02:00:00Z", types.DateFromDay(day(t, held)-1), dur(29*types.Day)))
 	m := at(t, "2026-12-25T02:00:00Z")
 	requireTime(t, m, lc.dist(t, early).ChallengePeriodEndTime)
 	requireTime(t, lateEnd, lc.dist(t, late).ChallengePeriodEndTime, "never shortened")
 	requireTime(t, heldTally, lc.dist(t, held).NextTallyTime, "still paused: not held")
 	require.True(t, heldTally.Before(m))
+	require.Equal(t, day(t, held), lc.state(t).Pause.FromDay)
 	ev := eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)
 	require.Len(t, ev, 1)
-	require.Equal(t, held, attr(t, ev[0], types.AttributeKeyEffectiveDay))
-	moved := attr(t, ev[0], types.AttributeKeyTimesMoved)
-	require.Contains(t, moved, early+":challenge_period_end_time=")
-	require.NotContains(t, moved, late+":")
-	require.NotContains(t, moved, held+":")
+	requireAttrs(t, ev[0], resumedAttrs(types.DateFromDay(day(t, held)-1), false, lc.owner))
 	var extended []string
 	for _, e := range eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended) {
 		extended = append(extended, attr(t, e, types.AttributeKeyDate))
@@ -322,14 +346,12 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// The pause records its reason; a resume may extend by exactly
-// extensions.resume.max.
-func TestPauseReasonAndResumeAtMax(t *testing.T) {
+// A resume may ask for exactly extensions.resume.max for both times.
+func TestResumeAtMax(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
 	lc.run(t, at(t, "2026-11-19T23:00:02Z"), at(t, "2026-11-23T01:00:00Z"), time.Hour, nil)
 	require.NoError(t, lc.pause(t, lc.owner, "2026-11-23T01:00:00Z", ""))
-	require.Equal(t, "endpoint misconfiguration", lc.state(t).Pause.Reason)
-	require.NoError(t, lc.resume(t, "2026-11-23T02:00:00Z", "", lc.Config.Extensions.Resume.Max))
+	require.NoError(t, lc.resume(t, "2026-11-23T02:00:00Z", "", dur(lc.Config.Extensions.Resume.Max)))
 	lc.roundTrip(t)
 }
 
