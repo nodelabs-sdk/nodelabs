@@ -180,7 +180,7 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"trusted operator repeated": {func(gs *types.GenesisState) {
 			m := sample.AccAddress()
 			gs.TrustedOperators = []string{m, m}
-		}, "listed twice"},
+		}, "is listed twice: invalid request"},
 		"trusted operator not an address": {func(gs *types.GenesisState) { gs.TrustedOperators = []string{"nope"} }, "trusted_operators"},
 		"grant with a scope not a type in code": {func(gs *types.GenesisState) {
 			gs.Grants = []accesstypes.Grant{{Grantee: sample.AccAddress(), Action: types.ActionDistributionReset, Scope: "other"}}

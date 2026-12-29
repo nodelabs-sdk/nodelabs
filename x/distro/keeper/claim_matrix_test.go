@@ -94,7 +94,7 @@ func TestClaimSkipMatrix(t *testing.T) {
 				fmt.Sprintf("%s/%d:%s %s", it.Date, it.Index, result, strings.Join(c.reasons, ",")),
 				"2026-11-15/0:PAID",
 			}, outcomes(res), name)
-			require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1000)), res.AmountPaid, name)
+			require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1000)), res.PaidTotal, name)
 			require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 1, name)
 		}
 	}
@@ -157,8 +157,8 @@ func TestClaimEverythingSkipped(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID claim.already_paid", "2026-11-16/1:INELIGIBLE " + reasonHeld}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
-	require.Equal(t, rc.Config.RewardDenom, res.AmountPaid.Denom)
+	require.True(t, res.PaidTotal.Amount.IsZero())
+	require.Equal(t, rc.Config.RewardDenom, res.PaidTotal.Denom)
 	require.Empty(t, writes)
 	require.Empty(t, ctx.EventManager().Events())
 	require.Equal(t, minted, rc.Bank.Minted)
@@ -171,7 +171,7 @@ func TestClaimEverythingSkipped(t *testing.T) {
 
 	// Each result names the reward in full.
 	r := res.Results[1]
-	require.Equal(t, types.RewardClaimResult{
+	require.Equal(t, types.ClaimItemResult{
 		DistributionType: "network", Date: "2026-11-16", Index: 1, Recipient: rc.recipients[1],
 		RewardType: "network.node.nano", Amount: math.NewInt(6000), Result: types.ClaimResult_CLAIM_RESULT_INELIGIBLE,
 		Reasons: []string{reasonHeld},
@@ -216,7 +216,7 @@ func TestClaimPausedClosedDateFails(t *testing.T) {
 	res, err := rc.claim(t, "2026-11-25T05:00:00Z", skipPaid(claimOf(sample.AccAddress(), rc.tr16.item(0))))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-16/0:ALREADY_PAID " + types.ReasonAlreadyPaid}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.True(t, res.PaidTotal.Amount.IsZero())
 	require.Equal(t, minted, rc.Bank.Minted)
 	require.Equal(t, sends, rc.Bank.Sends)
 }
@@ -269,7 +269,7 @@ func TestClaimMixedBatchExact(t *testing.T) {
 	}, outcomes(res))
 	paid15 := math.NewInt(1000 + 1001 + 1003)
 	paid16 := math.NewInt(7000 + 5000)
-	require.Equal(t, paid15.Add(paid16), res.AmountPaid.Amount)
+	require.Equal(t, paid15.Add(paid16), res.PaidTotal.Amount)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 5)
 
 	require.Equal(t, []bool{true, true, false, true, false, false, false, false, false, false, false, true},
@@ -312,7 +312,7 @@ func TestClaimTotalsCountPaidOnly(t *testing.T) {
 	// 5,000 paid and 6,000 skipped: within the maximum.
 	res, err := rc.claim(t, "2026-11-25T01:00:00Z", skip(claimOf(sample.AccAddress(), rc.tr16.item(0), rc.tr16.item(1)), reasonHeld))
 	require.NoError(t, err)
-	require.Equal(t, math.NewInt(5000), res.AmountPaid.Amount)
+	require.Equal(t, math.NewInt(5000), res.PaidTotal.Amount)
 	// The hold released, the 6,000 is paid: over it.
 	rc.hold.Released[rc.recipients[1]+"/2026-10-21"] = true
 	_, err = rc.claim(t, "2026-11-25T02:00:00Z", skipPaid(claimOf(sample.AccAddress(), rc.tr16.item(0), rc.tr16.item(1))))
@@ -466,7 +466,7 @@ func TestClaimOptionalAttributes(t *testing.T) {
 
 	res, err := lc.claim(t, "2026-11-22T11:00:00Z", tr.claim(r, 0, 1, 2, 3))
 	require.NoError(t, err)
-	require.Equal(t, math.NewInt(15), res.AmountPaid.Amount)
+	require.Equal(t, math.NewInt(15), res.PaidTotal.Amount)
 	require.Empty(t, h.Seen[len(h.Seen)-4].Attributes, "no value: left out of the map")
 	require.Equal(t, map[string]string{"n": "0"}, h.Seen[len(h.Seen)-3].Attributes)
 }

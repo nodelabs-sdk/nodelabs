@@ -4,6 +4,7 @@ import (
 	"time"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
@@ -126,17 +127,22 @@ func (p Params) ChallengeBondUnset() bool {
 	return b.Denom == "" && (b.Amount.IsNil() || b.Amount.IsZero())
 }
 
-// ValidateTrustedOperators checks a list of trusted operators: canonical account
-// addresses, none repeated (ErrInvalidAddress). There is no upper limit
-// (D-154).
+// ValidateTrustedOperators checks a list of trusted operators, for both
+// trusted-operators messages and for genesis: every entry a canonical account
+// address (ErrInvalidAddress), then none repeated (ErrInvalidRequest, naming
+// the address: the address itself is valid). Every address is checked before
+// any repeat, so an invalid address is reported as one whatever its place in
+// the list. There is no upper limit (D-154).
 func ValidateTrustedOperators(operators []string) error {
-	seen := make(map[string]struct{}, len(operators))
 	for _, m := range operators {
 		if err := ValidateAddress("trusted operator", m); err != nil {
 			return err
 		}
+	}
+	seen := make(map[string]struct{}, len(operators))
+	for _, m := range operators {
 		if _, dup := seen[m]; dup {
-			return ErrInvalidAddress.Wrapf("trusted operator %s listed twice", m)
+			return sdkerrors.ErrInvalidRequest.Wrapf("trusted operator %s is listed twice", m)
 		}
 		seen[m] = struct{}{}
 	}

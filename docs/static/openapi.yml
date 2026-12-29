@@ -11009,16 +11009,18 @@ paths:
                         them, for an ineligible one (D-181). Empty for a paid
                         reward.
                   description: >-
-                    RewardClaimResult is one item's result in a claim's response
-                    (D-181).
+                    ClaimItemResult is one item's result in a claim's response
+                    (D-181): it
+
+                    answers the ClaimItem at the same position in the message.
                 description: >-
                   results are one result for each item of the message, in the
                   message's
 
                   order. Only the items paid emit EventRewardClaimed.
-              amount_paid:
+              paid_total:
                 description: >-
-                  amount_paid is the total this message paid, in the reward
+                  paid_total is the total this message paid, in the reward
                   denomination:
 
                   0 when every item was skipped.
@@ -22190,6 +22192,53 @@ definitions:
     description: |-
       ClaimItem is one leaf claimed: the leaf's fields and its proof. The chain
       builds the leaf from them (D-77).
+  distro.v2.ClaimItemResult:
+    type: object
+    properties:
+      distribution_type:
+        type: string
+        description: distribution_type is the distribution's type.
+      date:
+        type: string
+        description: date is the distribution's date, YYYY-MM-DD.
+      index:
+        type: string
+        format: uint64
+        description: index is the leaf's position in the rewards subtree.
+      recipient:
+        type: string
+        description: recipient is the reward's recipient.
+      reward_type:
+        type: string
+        description: reward_type is the reward type's id.
+      amount:
+        type: string
+        description: |-
+          amount is the reward's amount in base units, whether or not it was
+          paid. It is proven: every item's proof is checked.
+      result:
+        description: result is what happened to the reward.
+        type: string
+        enum:
+          - CLAIM_RESULT_UNSPECIFIED
+          - CLAIM_RESULT_PAID
+          - CLAIM_RESULT_ALREADY_PAID
+          - CLAIM_RESULT_INELIGIBLE
+        default: CLAIM_RESULT_UNSPECIFIED
+      reasons:
+        type: array
+        items:
+          type: string
+        description: >-
+          reasons are why the reward was not paid: claim.already_paid for a
+
+          reward already paid, or the network's claim check's reasons, as it
+          gave
+
+          them, for an ineligible one (D-181). Empty for a paid reward.
+    description: |-
+      ClaimItemResult is one item's result in a claim's response (D-181): it
+      answers the ClaimItem at the same position in the message.
   distro.v2.ClaimResult:
     type: string
     enum:
@@ -22456,16 +22505,16 @@ definitions:
 
                 them, for an ineligible one (D-181). Empty for a paid reward.
           description: >-
-            RewardClaimResult is one item's result in a claim's response
-            (D-181).
+            ClaimItemResult is one item's result in a claim's response (D-181):
+            it
+
+            answers the ClaimItem at the same position in the message.
         description: |-
           results are one result for each item of the message, in the message's
           order. Only the items paid emit EventRewardClaimed.
-      amount_paid:
-        description: >-
-          amount_paid is the total this message paid, in the reward
-          denomination:
-
+      paid_total:
+        description: |-
+          paid_total is the total this message paid, in the reward denomination:
           0 when every item was skipped.
         type: object
         properties:
@@ -23370,48 +23419,3 @@ definitions:
     description: |-
       MsgWithdrawChallengeSupportResponse is the Msg/WithdrawChallengeSupport
       response type.
-  distro.v2.RewardClaimResult:
-    type: object
-    properties:
-      distribution_type:
-        type: string
-        description: distribution_type is the distribution's type.
-      date:
-        type: string
-        description: date is the distribution's date, YYYY-MM-DD.
-      index:
-        type: string
-        format: uint64
-        description: index is the leaf's position in the rewards subtree.
-      recipient:
-        type: string
-        description: recipient is the reward's recipient.
-      reward_type:
-        type: string
-        description: reward_type is the reward type's id.
-      amount:
-        type: string
-        description: |-
-          amount is the reward's amount in base units, whether or not it was
-          paid. It is proven: every item's proof is checked.
-      result:
-        description: result is what happened to the reward.
-        type: string
-        enum:
-          - CLAIM_RESULT_UNSPECIFIED
-          - CLAIM_RESULT_PAID
-          - CLAIM_RESULT_ALREADY_PAID
-          - CLAIM_RESULT_INELIGIBLE
-        default: CLAIM_RESULT_UNSPECIFIED
-      reasons:
-        type: array
-        items:
-          type: string
-        description: >-
-          reasons are why the reward was not paid: claim.already_paid for a
-
-          reward already paid, or the network's claim check's reasons, as it
-          gave
-
-          them, for an ineligible one (D-181). Empty for a paid reward.
-    description: RewardClaimResult is one item's result in a claim's response (D-181).

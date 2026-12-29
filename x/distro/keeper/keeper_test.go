@@ -243,12 +243,16 @@ func TestGrantRevokeTransfer(t *testing.T) {
 		Grants: []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}})
 	requireRegistered(t, err, types.ErrInvalidAddress)
 
-	// Revoke does not check actions against the vocabulary: one that cannot
-	// be held is ignored like any other not held. A pair that gives a scope
-	// is refused, and nothing is revoked. Its malformed requests are
-	// registered errors too.
+	// Revoke refuses an action the module does not have and the grantee
+	// does not hold, revoking nothing; a real action not held is ignored. A
+	// pair that gives a scope is refused, and nothing is revoked. Its
+	// malformed requests are registered errors too.
 	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
+		{Action: types.ActionTrustedAdd},
 		{Action: "not.an.action"},
+	}})
+	requireRegistered(t, err, accesstypes.ErrInvalidAction)
+	_, err = ms.RevokeAccess(f.Ctx, &types.MsgRevokeAccess{Owner: owner, Grantee: grantee, Actions: []accesstypes.ActionScope{
 		{Action: types.ActionTrustedAdd},
 	}})
 	require.NoError(t, err)
@@ -333,19 +337,38 @@ func TestUpdateParams(t *testing.T) {
 	cur, _ = f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, p, cur)
 
-	// EventParamsUpdated lists each changed parameter by its full path, with
-	// old and new values and the signer.
-	evs := f.Ctx.EventManager().Events()
+	// EventParamsUpdated has only the signer: the Params query gives the
+	// values.
+	requireParamsUpdated(t, f.Ctx, f.Authority)
+
+	// An update with the same values emits it too.
+	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
+	require.NoError(t, err)
+	requireParamsUpdated(t, f.Ctx, f.Authority)
+
+	// A message that fails emits nothing.
+	for name, msg := range map[string]*types.MsgUpdateParams{
+		"not the authority": {Authority: owner, Params: p},
+		"out of range":      {Authority: f.Authority, Params: bad},
+	} {
+		ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+		_, err = ms.UpdateParams(ctx, msg)
+		require.Error(t, err, name)
+		require.Empty(t, ctx.EventManager().Events(), name)
+	}
+}
+
+// requireParamsUpdated checks ctx holds exactly one event, params_updated,
+// whose only field is the signer.
+func requireParamsUpdated(t *testing.T, ctx sdk.Context, signer string) {
+	t.Helper()
+	evs := ctx.EventManager().Events()
 	require.Len(t, evs, 1)
 	require.Equal(t, types.EventTypeParamsUpdated, evs[0].Type)
-	attrs := map[string][]string{}
-	for _, a := range evs[0].Attributes {
-		attrs[a.Key] = append(attrs[a.Key], a.Value)
-	}
-	require.Equal(t, []string{f.Authority}, attrs["signer"])
-	require.Equal(t, []string{"approval.tally_interval", "approval.voting_period"}, attrs["parameter"])
-	require.Equal(t, []string{`"3600s"`, `"259200s"`}, attrs["old_value"])
-	require.Equal(t, []string{`"1800s"`, `"86400s"`}, attrs["new_value"])
+	require.Len(t, evs[0].Attributes, 1)
+	require.Equal(t, types.AttributeKeySigner, evs[0].Attributes[0].Key)
+	require.Equal(t, signer, evs[0].Attributes[0].Value)
 }
 
 // Governance sets the owner (with MsgSetOwner), grants itself, then acts; if the last

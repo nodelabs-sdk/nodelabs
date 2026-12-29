@@ -133,13 +133,18 @@ func (g Grants) GrantTo(ctx context.Context, grantee string, entries []types.Act
 	return nil
 }
 
-// RevokeFrom removes the given (action, scope) pairs from grantee. Pairs that
-// are not currently granted are silently ignored, so the same revoke can be
-// safely re-sent.
+// RevokeFrom removes the given (action, scope) pairs from grantee. A pair
+// for an action the module has but grantee does not hold is ignored, so the
+// same revoke can be safely re-sent.
 //
-// Pairs are not checked against the spec: revoking an action the module no
-// longer recognises must stay possible, and removing a key that cannot exist
-// is a no-op either way.
+// A pair whose action the module does not have and that grantee does not
+// hold fails the whole call with ErrInvalidAction, as a mistyped name such as
+// "distribution.puase" would otherwise succeed and remove nothing, leaving
+// the sender to believe the action was taken away. A pair grantee holds can
+// always be removed, even when the module no longer has its action. Every
+// pair is checked before anything is removed, so a call that fails removes
+// nothing and emits no event. The store is read for this check only for an
+// action the module does not have.
 //
 // It emits the revoke event itself, listing the pairs it removed in the
 // order they were named; a pair named twice is removed, and listed, once.
@@ -147,6 +152,20 @@ func (g Grants) GrantTo(ctx context.Context, grantee string, entries []types.Act
 func (g Grants) RevokeFrom(ctx context.Context, grantee string, pairs []types.ActionScope) error {
 	if len(pairs) > types.MaxGrants {
 		return fmt.Errorf("actions length %d exceeds max %d", len(pairs), types.MaxGrants)
+	}
+
+	for i, p := range pairs {
+		if g.spec.HasAction(p.Action) {
+			continue
+		}
+		has, err := g.set.Has(ctx, collections.Join3(grantee, p.Action, p.Scope))
+		if err != nil {
+			return err
+		}
+		if !has {
+			return types.ErrInvalidAction.Wrapf("action %d: %q is not an action of module %q, and %s does not hold it",
+				i, p.Action, g.module, grantee)
+		}
 	}
 
 	var removed []types.ActionScope

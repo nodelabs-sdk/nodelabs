@@ -16,12 +16,18 @@ package types
 // The one silent case: a zero-fee message that passes admission and then
 // fails in its handler keeps the use admission counted, with no event.
 const (
-	// EventTypeParamsUpdated is EventParamsUpdated.
+	// EventTypeParamsUpdated is EventParamsUpdated: only the signer, on
+	// every MsgUpdateParams that succeeds, even one that changes no value.
+	// It lists no values: the Params query gives them.
 	EventTypeParamsUpdated = "params_updated"
-	// EventTypeTrustedOperatorsChanged is EventTrustedOperatorsChanged:
-	// trusted operators added or removed, with the signer (the authority, or the holder of
-	// trusted.operators.add or trusted.operators.remove).
-	EventTypeTrustedOperatorsChanged = "trusted_operators_changed"
+	// EventTypeTrustedOperatorAdded is EventTrustedOperatorAdded: one per
+	// operator a MsgAddTrustedOperators adds, in the message's order, with
+	// the operator and the signer.
+	EventTypeTrustedOperatorAdded = "trusted_operator_added"
+	// EventTypeTrustedOperatorRemoved is EventTrustedOperatorRemoved: one per
+	// operator a MsgRemoveTrustedOperators removes, in the message's order,
+	// with the operator and the signer.
+	EventTypeTrustedOperatorRemoved = "trusted_operator_removed"
 	// EventTypeDistributionTypeAdded is EventDistributionTypeAdded: the
 	// module first sees a type that an algorithm in code lists and writes its
 	// type record, after genesis or at the first block after a start, with
@@ -92,10 +98,12 @@ const (
 	// reward_total.
 	EventTypeClosingBlocked = "closing_blocked"
 	// EventTypeRewardClaimed is EventRewardClaimed: one per leaf a claim
-	// pays, with the distribution's attributes, the index, recipient, reward
-	// type, amount (in base units of the reward denomination) and claimer.
-	// An item a claim skips (its reasons named in skip) emits nothing
-	// (D-180).
+	// pays, with the distribution's type and date, the index, recipient,
+	// reward type, amount (a coin of the reward denomination, such as
+	// 7770000000000000000acoin) and claimer. It is the one event about a
+	// distribution without its round: a reward belongs to the distribution,
+	// and the round cannot change once rewards can be claimed. An item a
+	// claim skips (its reasons named in skip) emits nothing (D-180).
 	EventTypeRewardClaimed = "reward_claimed"
 	// EventTypeClaimChunksKept is EventClaimChunksKept (Technical reference
 	// 8.6, D-188), a block-level event: a date's claim chunks are kept for
@@ -236,12 +244,6 @@ const (
 
 	// AttributeKeySigner is the message signer.
 	AttributeKeySigner = "signer"
-	// AttributeKeyParameter, AttributeKeyOldValue and AttributeKeyNewValue
-	// are repeated once per changed parameter, in that order. A parameter is
-	// named by its full path, for example approval.voting_period.
-	AttributeKeyParameter = "parameter"
-	AttributeKeyOldValue  = "old_value"
-	AttributeKeyNewValue  = "new_value"
 	// AttributeKeyID is a distribution type's id, on distribution_type_added
 	// and distribution_type_start_moved.
 	AttributeKeyID = "id"
@@ -251,10 +253,6 @@ const (
 	AttributeKeyStartDate         = "start_date"
 	AttributeKeyEndDate           = "end_date"
 	AttributeKeyPreviousStartDate = "previous_start_date"
-	// AttributeKeyAdded and AttributeKeyRemoved are the trusted operators
-	// added and removed, separated by commas.
-	AttributeKeyAdded   = "added"
-	AttributeKeyRemoved = "removed"
 	// AttributeKeyDistributionType is a distribution type's id.
 	AttributeKeyDistributionType = "distribution_type"
 	// AttributeKeyDate is a date, as YYYY-MM-DD text.
@@ -321,8 +319,9 @@ const (
 	AttributeKeyKey    = "key"
 	AttributeKeyFields = "fields"
 	// AttributeKeyOperator and AttributeKeyAgent are addresses: the operator
-	// a vote or voting agent is for, and the agent that sent the vote or
-	// that was authorized or revoked.
+	// a vote or voting agent is for, or the trusted operator added or
+	// removed, and the agent that sent the vote or that was authorized or
+	// revoked.
 	AttributeKeyOperator = "operator"
 	AttributeKeyAgent    = "agent"
 	// AttributeKeyRoot is a root in hex.
@@ -360,13 +359,12 @@ const (
 	// finalization_blocked, why closing is, on closing_blocked, and how the
 	// network's code failed, on limit_unavailable.
 	AttributeKeyReason = "reason"
-	// Claim attributes (7.8). AttributeKeyAmount is in base units of the
-	// reward denomination, AttributeKeyDenom.
+	// Claim attributes (7.8). AttributeKeyAmount is a coin: the amount in
+	// base units, then the reward denomination.
 	AttributeKeyIndex      = "index"
 	AttributeKeyRecipient  = "recipient"
 	AttributeKeyRewardType = "reward_type"
 	AttributeKeyAmount     = "amount"
-	AttributeKeyDenom      = "denom"
 	AttributeKeyClaimer    = "claimer"
 	// AttributeKeyClaimedRewardCount and AttributeKeyClaimedRewardTotal are
 	// a distribution's claimed_reward_count and claimed_reward_total, from

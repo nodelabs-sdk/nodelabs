@@ -272,6 +272,7 @@ func (k Keeper) claimChunksPrunable(ctx context.Context, key collections.Pair[st
 	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClaimChunksKept, append(append(distributionAttrs(named),
 		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.ShortName())),
 		claimedAttrs(d, c)...)...))
+	countType(ctx, MetricClaimChunksKept, key.K1(), 1)
 	return false, nil
 }
 

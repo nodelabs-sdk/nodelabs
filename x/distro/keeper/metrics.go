@@ -3,7 +3,6 @@ package keeper
 import (
 	"context"
 	"math/big"
-	"slices"
 	"strconv"
 	"time"
 
@@ -65,6 +64,7 @@ const (
 	MetricSummaryCheckRefused     = "summary_check_refused"
 	MetricFinalizationBlocked     = "finalization_blocked"
 	MetricClosingBlocked          = "closing_blocked"
+	MetricClaimChunksKept         = "claim_chunks_kept"
 	MetricRecordMismatch          = "record_mismatch"
 
 	// Messages beyond MetricMsg.
@@ -103,15 +103,12 @@ const (
 	ResultPanic = "panic"
 )
 
-// Values of LabelResult on MetricTallyRun.
+// Values of LabelResult on MetricTallyRun besides the tally's blocked
+// reasons (types.TallyVoterGroupsInvalid and the rest), which it takes as
+// they are.
 const (
-	TallyApproved         = "approved"
-	TallyGroupsInvalid    = "groups_invalid"
-	TallyNoRoot           = "no_root"
-	TallyRootMismatch     = "root_mismatch"
-	TallyOverAllocation   = "over_allocation"
-	TallySummaryCheck     = "summary_check"
-	TallyLimitUnavailable = "limit_unavailable"
+	TallyApproved = "approved"
+	TallyNoRoot   = "no_root"
 )
 
 // Values of LabelStage on MetricSummaryCheckRefused and MetricLimitUnavailable.
@@ -302,35 +299,20 @@ func recordPruned(ctx context.Context, typ, record string, n int) {
 	}
 }
 
-// tallyOutcome is MetricTallyRun's result for a tally: approved; why
-// nothing could be (groups_invalid, no_root); or, for a blocked root, the
-// first of its reasons in this order: root_mismatch (its candidate root, or its
-// summary's snapshot height, tree format or algorithm, does not match),
-// limit_unavailable, over_allocation, summary_check.
+// tallyOutcome is MetricTallyRun's result for a tally, in the tally's own
+// names: approved; or the first of its blocked reasons in the order the
+// Technical reference lists them (types.FirstTallyBlockedReason), so
+// voter_groups_invalid when the groups break the voter-group rule; or no_root
+// when no root has enough support yet.
 func tallyOutcome(res tallyResult) string {
 	t := res.tally
-	switch {
-	case t.Approved:
+	if t.Approved {
 		return TallyApproved
-	case !res.groupsValid:
-		return TallyGroupsInvalid
-	case len(t.BlockedReasons) == 0:
-		return TallyNoRoot
 	}
-	for _, r := range t.BlockedReasons {
-		switch r {
-		case types.TallyCandidateRootMismatch, types.TallySnapshotMismatch, types.TallyTreeFormatMismatch, types.TallyAlgorithmMismatch:
-			return TallyRootMismatch
-		}
+	if r := types.FirstTallyBlockedReason(t.BlockedReasons); r != "" {
+		return r
 	}
-	switch {
-	case slices.Contains(t.BlockedReasons, types.TallyLimitsUnavailable):
-		return TallyLimitUnavailable
-	case slices.Contains(t.BlockedReasons, types.TallyOverAllocation):
-		return TallyOverAllocation
-	default:
-		return TallySummaryCheck
-	}
+	return TallyNoRoot
 }
 
 func recordTally(ctx context.Context, typ string, res tallyResult) {

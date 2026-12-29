@@ -9,6 +9,7 @@ import (
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -190,11 +191,17 @@ func setDuration(p *types.Params, name string, v time.Duration) {
 }
 
 // TestValidateTrustedOperators: trusted operators are canonical account
-// addresses, none repeated, with no upper limit.
+// addresses (ErrInvalidAddress), none repeated (ErrInvalidRequest, naming the
+// address), with no upper limit. Every address is checked before any repeat.
 func TestValidateTrustedOperators(t *testing.T) {
 	require.NoError(t, types.ValidateTrustedOperators(nil))
 	require.NoError(t, types.ValidateTrustedOperators([]string{acc(1), acc(2)}))
-	require.ErrorIs(t, types.ValidateTrustedOperators([]string{acc(1), acc(1)}), types.ErrInvalidAddress, "duplicate")
+	err := types.ValidateTrustedOperators([]string{acc(1), acc(2), acc(1)})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "repeated")
+	require.NotErrorIs(t, err, types.ErrInvalidAddress, "the address itself is valid")
+	require.ErrorContains(t, err, acc(1), "the error names the repeated address")
+	require.ErrorIs(t, types.ValidateTrustedOperators([]string{acc(1), acc(1), "nope"}), types.ErrInvalidAddress,
+		"an invalid address is reported as one, even after a repeat")
 	require.ErrorIs(t, types.ValidateTrustedOperators([]string{sdk.ValAddress(make20(1)).String()}), types.ErrInvalidAddress,
 		"validator operator address, not an account")
 	require.ErrorIs(t, types.ValidateTrustedOperators([]string{"nope"}), types.ErrInvalidAddress, "not an address")

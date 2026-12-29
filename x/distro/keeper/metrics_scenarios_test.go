@@ -173,7 +173,7 @@ func TestMetricsTally(t *testing.T) {
 			return []string{"example.summary.other"}, nil
 		})
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallySummaryCheck)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallySummaryCheck)...)
 		requireCounter(t, sink, 1, keeper.MetricSummaryCheckRefused, with(keeper.LabelStage, keeper.StageTally, keeper.LabelReason, "example.summary.other")...)
 		requireCounter(t, sink, 0, keeper.MetricTallyRun, result(keeper.TallyApproved)...)
 	})
@@ -185,7 +185,7 @@ func TestMetricsTally(t *testing.T) {
 			lc, sink := tallyChain(t)
 			withSummaryCheck(lc, c.check)
 			tallyNow(t, lc)
-			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyLimitUnavailable)...)
+			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
 			requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceSummaryCheck, c.reason)...)
 		})
 	}
@@ -198,14 +198,14 @@ func TestMetricsTally(t *testing.T) {
 			return nil
 		}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyLimitUnavailable)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
 		requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceRules, types.LimitReasonError)...)
 	})
 	t.Run("over the allocation", func(t *testing.T) {
 		lc, sink := tallyChain(t)
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyOverAllocation)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyOverAllocation)...)
 	})
 }
 

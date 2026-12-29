@@ -173,7 +173,7 @@ func TestApprovedRootCheckAtClaim(t *testing.T) {
 		restore()
 		res, err := lc.claim(t, "2026-11-25T11:00:00Z", tr.claim(alice, 0, 1))
 		require.NoError(t, err)
-		require.Equal(t, tokens(t, "5"), res.AmountPaid.Amount)
+		require.Equal(t, tokens(t, "5"), res.PaidTotal.Amount)
 	}
 	for name, b := range rootBreaks {
 		b := b
@@ -220,7 +220,7 @@ func TestApprovedRootCheckSummaryLeafCounts(t *testing.T) {
 			require.Empty(t, types.ApprovedRootMismatch(d, r, candidateRootOf(t, lc.Fixture, d, r.ApprovedRoot)))
 			res, err := lc.claim(t, "2026-11-25T10:00:00Z", tr.claim(alice, 0))
 			require.NoError(t, err)
-			require.Equal(t, specs[0].amount, res.AmountPaid.Amount)
+			require.Equal(t, specs[0].amount, res.PaidTotal.Amount)
 			d = lc.dist(t, "2026-11-14")
 			d.Summary.RewardCount++
 			require.Equal(t, "summary", types.ApprovedRootMismatch(d, r, candidateRootOf(t, lc.Fixture, d, r.ApprovedRoot)))

@@ -132,7 +132,7 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 	res, err := lc.claim(t, "2026-11-27T11:31:30Z", tr18.claim(b, 1))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-18/1:PAID"}, outcomes(res))
-	require.Equal(t, tr18.specs[1].amount, res.AmountPaid.Amount)
+	require.Equal(t, tr18.specs[1].amount, res.PaidTotal.Amount)
 	_, err = lc.claim(t, "2026-11-27T11:32:00Z", tr18.claim(b, 0))
 	require.NoError(t, err, "Nov 18 keeps paying")
 	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount), balance(lc.Fixture, b))
@@ -187,7 +187,7 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	res, err := lc.claim(t, "2026-11-22T10:05:00Z", skipPaid(tr.claim(sample.AccAddress(), 4117)))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-14/4117:ALREADY_PAID claim.already_paid"}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.True(t, res.PaidTotal.Amount.IsZero())
 	require.Equal(t, minted, lc.Bank.Minted)
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b))
 

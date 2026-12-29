@@ -83,7 +83,7 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	require.Zero(t, ops["distributions"][1], "a claim writes no distribution (D-222)")
 	ends := prefixOps(t, lc.Fixture, func() { require.NoError(t, lc.Keeper.EndBlock(ctx)) })
 	require.Equal(t, 2, ends["distributions"][1], "each date written once, by EndBlock")
-	require.Equal(t, math.NewInt(90), res.AmountPaid.Amount, "the message's total")
+	require.Equal(t, math.NewInt(90), res.PaidTotal.Amount, "the message's total")
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-15").Status)
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-16").Status)
 	require.Equal(t, before+2, queuedCount(t, lc.Fixture))
@@ -335,7 +335,7 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 		require.Equal(t, day(t, "2026-11-14"), r.Day)
 	}
 	require.Equal(t, []string{"2026-11-14/1:PAID", "2026-11-14/4:ALREADY_PAID claim.already_paid", "2026-11-14/0:PAID"}, outcomes(res))
-	require.Equal(t, math.NewInt(14), res.AmountPaid.Amount)
+	require.Equal(t, math.NewInt(14), res.PaidTotal.Amount)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 2, "an event per paid reward only")
 	require.Equal(t, math.NewInt(14), balance(lc.Fixture, b))
 
@@ -348,7 +348,7 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, calls+1, h.Calls, "the check runs even for a reward already ineligible")
 	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + reasonWallet + "," + reasonExtra + "," + reasonHeld}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.True(t, res.PaidTotal.Amount.IsZero())
 
 	// A paused date is not a reason: the message fails with
 	// ErrDistributionPaused whatever skip names.

@@ -237,7 +237,8 @@ func validateTally(t Tally, d Distribution, round DistributionRound) error {
 	return nil
 }
 
-// tallyBlockedReasons are the reasons a tally can list.
+// tallyBlockedReasons are the reasons a tally can list, in the order the
+// Technical reference lists them.
 var tallyBlockedReasons = []string{
 	TallyVoterGroupsInvalid, TallyCandidateRootMismatch, TallySnapshotMismatch, TallyTreeFormatMismatch,
 	TallyAlgorithmMismatch, TallyOverAllocation, TallySummaryCheck, TallyLimitsUnavailable,
@@ -347,4 +348,16 @@ func SummaryEqual(a, b DistributionSummary) bool {
 		}
 	}
 	return true
+}
+
+// FirstTallyBlockedReason is the first of reasons in the order the Technical
+// reference lists a tally's blocked reasons (tallyBlockedReasons), whatever
+// order reasons has; "" when reasons has none of them.
+func FirstTallyBlockedReason(reasons []string) string {
+	for _, r := range tallyBlockedReasons {
+		if slices.Contains(reasons, r) {
+			return r
+		}
+	}
+	return ""
 }

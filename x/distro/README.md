@@ -1782,8 +1782,13 @@ Grants are removed three ways:
 | `MsgRenounceAccess` | the holder | the signer's own listed actions, or with `all` every grant it holds (D-207) |
 
 A revoke or renounce lists actions or sets `all`, never both and never
-neither: an empty list is not "everything". Actions not held are ignored, so
-each can be sent again safely. Removing all, and clearing, also remove
+neither: an empty list is not "everything". An action the module doesn't
+have and the account doesn't hold fails the whole message
+(`ErrInvalidAction`), so a mistyped name such as `distribution.puase` is
+noticed instead of succeeding and removing nothing. An action the account
+holds can always be removed, even if the module no longer has it, and a real
+action not held is ignored, so each can be sent again safely. Removing all,
+and clearing, name no action, and also remove
 grants of the network's own actions and of any action the vocabulary no
 longer has. Each removal emits a `revoke_access` event naming the account
 and the grants actually removed, and clearing emits one for each account in
@@ -1852,7 +1857,7 @@ command; send them in a governance proposal. Find the authority with
 
 | Message | Fields | Checks, in order | Event |
 |---|---|---|---|
-| `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated` |
+| `MsgUpdateParams` | `authority`, `params` | Signer is the authority (`ErrUnauthorized`); the parameters, with `owner` ignored and kept, pass validation (`ErrInvalidParams`); the slash destination is available (`ErrSlashDestinationUnavailable`). | `params_updated`, with only `signer`, on every success |
 | `MsgSetOwner` | `authority`, `owner` | Authority; `owner` empty (clears it) or a canonical address (`ErrInvalidAddress`). Grants are unchanged. | `transfer_ownership` |
 
 There are no messages for algorithms: they are code (see
@@ -1936,9 +1941,13 @@ nodelabsd tx distro grant-access $(nodelabsd keys show dev1 -a --keyring-backend
 Signer: the owner. Fields: `owner`, `grantee`, `actions` (each an `action`
 with an empty `scope`), `all`. Checks: owner (`ErrUnauthorized`); canonical
 grantee (`ErrInvalidAddress`); `actions` or `all`, never both and never
-neither, and each action well formed (`ErrInvalidRequest`); no scope
-(`ErrInvalidScope`). Actions are not checked against the vocabulary, and
-actions not held are ignored. With `all`, every grant the grantee holds is
+neither, at most 100 actions, and each action's name not empty and only
+lowercase letters, digits, `.`, `_` and `-` (`ErrInvalidRequest`); no scope
+(`ErrInvalidScope`); each action one the module has or the grantee holds
+(`ErrInvalidAction`, Module Access's error as it is: codespace `access`,
+code 1100). If any action fails, nothing is removed and no event is
+emitted. An action the grantee holds is removed even if the module no
+longer has it; a real action it doesn't hold is ignored. With `all`, every grant the grantee holds is
 removed, the network's own actions, retired ones and any held with a scope
 from an earlier build included (D-205). Event: `revoke_access` with the
 grants removed, in the order named, or with `all` in key order; none when
@@ -1968,9 +1977,12 @@ nodelabsd tx distro clear-access --from validator $FLAGS
 ### MsgRenounceAccess
 
 Signer: the holder. Fields: `grantee` (the signer), `actions`, `all`.
-Checks: canonical grantee (`ErrInvalidAddress`); `actions` or `all`, as for
-`MsgRevokeAccess` (`ErrInvalidRequest`, `ErrInvalidScope`). No owner is
-needed. Removes the signer's own listed actions, ignoring those not held, or
+Checks: canonical grantee (`ErrInvalidAddress`); `actions` or `all`, the
+list's limits and names, no scope, and each action one the module has or
+the signer holds, as for `MsgRevokeAccess` (`ErrInvalidRequest`,
+`ErrInvalidScope`, `ErrInvalidAction`; nothing removed if any fails). No
+owner is needed. Removes the signer's own listed actions, ignoring real ones
+not held, or
 with `all` every
 grant it holds (D-207); no field names another account, so another's grants
 are never touched. An account holding nothing succeeds and changes nothing.
@@ -2031,7 +2043,7 @@ transaction.
 | Field | Content |
 |---|---|
 | `agent` | The voting agent. |
-| `distribution_type`, `day` | The date voted on. |
+| `distribution_type`, `date` | The date voted on (`YYYY-MM-DD`). |
 | `round` | Its current round. |
 | `root` | The 32-byte root: `SHA-256(0x02 ‖ summary_root ‖ rewards_root)`. |
 | `rewards_root` | The 32-byte rewards subtree root. |
@@ -2101,7 +2113,7 @@ strings); the agent is the `--from` key:
 ```json
 {
   "distribution_type": "network",
-  "day": "2026-12-08",
+  "date": "2026-12-08",
   "round": 1,
   "root": "<base64 32 bytes>",
   "rewards_root": "<base64 32 bytes>",
@@ -2404,15 +2416,15 @@ nodelabsd tx distro reset-distribution network $DATE --from validator $FLAGS
 
 Signer: anyone. **May carry a memo.** Fields: `claimer`, `items`, `skip`
 (reasons to skip, default none). Each `ClaimItem` has `distribution_type`,
-`day`, `index`, `recipient`, `reward_type`, `amount` (base units),
+`date`, `index`, `recipient`, `reward_type`, `amount` (base units),
 `attributes` (one value per field in the reward type's order, as text, `""`
 only for an optional field with no value; or empty when the reward type has
 no fields) and `proof` (the rewards-subtree aunts). The reward goes to each
 leaf's `recipient`, whoever claims.
 
-Response: `results`, one `RewardClaimResult` per item in message order
-(`distribution_type`, `day`, `index`, `recipient`, `reward_type`, `amount`,
-`result` and `reasons`), and `amount_paid`, the total paid, a coin of the
+Response: `results`, one `ClaimItemResult` per item in message order
+(`distribution_type`, `date`, `index`, `recipient`, `reward_type`, `amount`,
+`result` and `reasons`), and `paid_total`, the total paid, a coin of the
 reward denom (0 when every item was skipped). `result` is
 `CLAIM_RESULT_PAID`, `CLAIM_RESULT_ALREADY_PAID` (reason
 `claim.already_paid`) or `CLAIM_RESULT_INELIGIBLE` (with every reason).
@@ -2513,7 +2525,7 @@ nodelabsd tx distro claim claim.json --skip claim.already_paid --from dev1 $FLAG
 with `claim.json`:
 
 ```json
-{"items": [{"distribution_type": "network", "day": "2026-12-08", "index": "4117",
+{"items": [{"distribution_type": "network", "date": "2026-12-08", "index": "4117",
   "recipient": "nodelabs1...", "reward_type": "network.node.lite", "amount": "1211693709",
   "attributes": [], "proof": ["3q2+7w...=", "..."]}]}
 ```
@@ -2533,12 +2545,16 @@ One action does not allow the other message, and the owner without a grant
 is refused like any other account. Fields: `signer`, `operators`. Neither is
 fee-exempt.
 
-Checks: at least one operator, each a canonical address listed once
-(`ErrInvalidAddress`, `ErrInvalidRequest`); the signer (`ErrUnauthorized`);
-then for an add, none already a trusted operator (`ErrAlreadyTrusted`), and
-for a removal, each a trusted operator (`ErrNotTrusted`). All or none. The change applies at
-the next tally. Event: `trusted_operators_changed`, with `signer` the
-authority or the grantee.
+Checks: at least one operator (`ErrInvalidRequest`); each a canonical
+address (`ErrInvalidAddress`); none listed twice (`ErrInvalidRequest`,
+naming the address); the signer (`ErrUnauthorized`); then for an add, none
+already a trusted operator (`ErrAlreadyTrusted`), and for a removal, each a
+trusted operator (`ErrNotTrusted`). All or none. A genesis's
+`trusted_operators` is held to the same address and repeat checks. The
+change applies at the next tally. Events: one `trusted_operator_added` (or
+`trusted_operator_removed`) per operator, in the message's order, each with
+`operator` and `signer` (the authority or the grantee). They are emitted
+after every operator is checked, so a message that fails emits none.
 
 ```bash
 nodelabsd tx distro add-trusted-operators $(nodelabsd keys show dev0 -a --keyring-backend test) --from dev1 $FLAGS
@@ -2846,7 +2862,9 @@ No event is emitted about algorithms: they are code, checked when the
 keeper is built and at start-up (see [Start-up checks](#start-up-checks)).
 
 Every event about a distribution carries `distribution_type`, `date`
-(`YYYY-MM-DD`) and `round`; every challenge event carries `challenge_id`,
+(`YYYY-MM-DD`) and `round`, except `reward_claimed`, which has no `round`: a
+reward belongs to the distribution, not to one of its rounds, and the round
+cannot change once rewards can be claimed. Every challenge event carries `challenge_id`,
 `distribution_type`, `date` and `round`. Dates are `YYYY-MM-DD` in attributes named `date` or ending in `_date`. `allocation_for_date` is an amount. Roots are lowercase hex. Times are
 RFC 3339 in UTC. An empty value means "none".
 
@@ -2888,8 +2906,9 @@ root in the same form.
 
 | Event | Attributes | Message |
 |---|---|---|
-| `params_updated` | `signer`, then `parameter`, `old_value`, `new_value` for each changed parameter (full path, JSON values) | `MsgUpdateParams` |
-| `trusted_operators_changed` | `added`, `removed` (comma-joined), `signer` (the authority or the holder of `trusted.operators.add` or `trusted.operators.remove`) | add or remove trusted operators |
+| `params_updated` | `signer` | `MsgUpdateParams`, on every success, even when no value changed. It lists no values: read them with the `params` query. |
+| `trusted_operator_added` | `operator`, `signer` (the authority or the holder of `trusted.operators.add`) | `MsgAddTrustedOperators`, one per operator, in the message's order |
+| `trusted_operator_removed` | `operator`, `signer` (the authority or the holder of `trusted.operators.remove`) | `MsgRemoveTrustedOperators`, one per operator, in the message's order |
 | `transfer_ownership` | `module`, `owner` | `MsgSetOwner`, `MsgTransferOwnership` |
 | `grant_access` | `module`, `grantee`, `actions`, `scopes` (empty) | `MsgGrantAccess` |
 | `revoke_access` | `module`, `grantee`, `actions`, `scopes` (the pairs removed, positionally paired, each scope empty since every action is module-wide; none emitted when nothing was removed) | `MsgRevokeAccess`, `MsgRenounceAccess`; `MsgClearAccess` emits one per account |
@@ -2908,7 +2927,7 @@ root in the same form.
 | `distributions_paused` | `distribution_type`, `from_date` (empty: every date), `signer` | A pause that starts or moves; a pause that changes nothing emits none |
 | `distributions_resumed` | `distribution_type`, `through_date` (empty with `resume_all`), `resume_all`, `signer` | resume |
 | `distribution_reset` | distribution, `signer` | reset; the ended round's record keeps its approved root |
-| `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
+| `reward_claimed` | `distribution_type`, `date` (no `round`), `index`, `recipient`, `reward_type`, `amount` (a coin, such as `7770000000000000000anodelabs`), `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 
 
 `slash_destination` is the destination's name, empty when nothing is
@@ -3021,10 +3040,11 @@ network's code.
 | `distro_snapshot_recorded` | counter | none | Snapshots recorded (one per day). |
 | `distro_distribution_created` | counter | `distribution_type` | Dates created. |
 | `distro_distribution_opened` | counter | `distribution_type` | Dates opened for voting in a new round. |
-| `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` is `approved`, `no_root` (no root met every group), `groups_invalid`, `root_mismatch` (the root that met every group has a candidate root record that does not match, or states another snapshot height, tree format version or algorithm than the date's), `over_allocation`, `summary_check` (the network's summary check gave a reason) or `limit_unavailable` (the limit rules or the summary check failed). |
+| `distro_tally_run` | counter | `distribution_type`, `result` | Tallies. `result` uses the tally's own names: `approved`; `no_root` when no root has enough support yet; or the first of the tally's blocked reasons that applied, in this order: `voter_groups_invalid`, `candidate_root_mismatch`, `snapshot_mismatch`, `tree_format_mismatch`, `algorithm_mismatch`, `over_allocation`, `summary_check` (the network's summary check gave a reason), `limits_unavailable` (the limit rules or the summary check failed). |
 | `distro_distribution_finalized` | counter | `distribution_type` | Dates finalized. |
-| `distro_distribution_closed` | counter | `distribution_type` | Dates closed: at finalization with no rewards, or at the end of the block in which their last reward was claimed. |
+| `distro_distribution_closed` | counter | `distribution_type` | Dates closed, counted when they close: at finalization with no rewards, or at the end of the block in which their last reward was claimed (never by the claim itself). |
 | `distro_closing_blocked` | counter | `distribution_type`, `reason` | A date whose closing checks failed at the end of the block of its last claim, or from `CloseDistribution`, once per reason (`not_finalized`, `claims_record_missing`, `approved_root_mismatch`, `claimed_count_mismatch`, `claim_chunks_mismatch`, `claimed_total_mismatch`), as the `closing_blocked` event. Never expected: alert on any. |
+| `distro_claim_chunks_kept` | counter | `distribution_type` | A closed date whose claim chunks were not pruned because a check failed, counted when `claim_chunks_kept` is emitted. Never expected: alert on any. |
 | `distro_distribution_stale` | counter | `distribution_type` | Dates made `STALE` by an upheld challenge. |
 | `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per reason (`record_mismatch`, `round_record`, `approved_root_mismatch`, `algorithm_mismatch`, `allocation_exceeded`, `summary_check`, `limit_unavailable`, `scheduled_emission_exceeded`, `schedule_unavailable`, `finalized_total_overflow`, `open_challenge_mismatch`, `claims_already_recorded`). |
 | `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
@@ -3042,7 +3062,8 @@ blocked.
 
 Useful alerts: `distro_days_behind` above its usual level, any increase of
 `distro_record_mismatch`, `distro_finalization_blocked`,
-`distro_closing_blocked`, `distro_limit_unavailable` or `distro_startup_*`, and
+`distro_closing_blocked`, `distro_claim_chunks_kept`, `distro_limit_unavailable`
+or `distro_startup_*`, and
 `distro_msg{result="panic"}`.
 
 ## Errors
@@ -3457,7 +3478,7 @@ optional field with no value, each other value in one canonical form only:
    the message: leave its rewards out until it resumes.
 7. **Read the result.** The response gives each item's `result`
    (`PAID`, `ALREADY_PAID`, `INELIGIBLE` with its `reasons`) and
-   `amount_paid`. One `reward_claimed` per paid item; `distribution_closed`
+   `paid_total`. One `reward_claimed` per paid item; `distribution_closed`
    when a date's last leaf is paid. If you never saw a send confirmed,
    resend it with `claim.already_paid` in `skip`: items already paid are
    skipped, not paid twice. An ineligible reward stays claimable: send it again later.
@@ -3548,7 +3569,8 @@ date or a failed total check fails the message.
   `challenge_supported`, `challenge_under_review`, `challenge_upheld`,
   `challenge_rejected`, `challenge_closed`.
 - Payments: `reward_claimed`.
-- Configuration: `params_updated`, `trusted_operators_changed`,
+- Configuration: `params_updated`, `trusted_operator_added`,
+  `trusted_operator_removed`,
   `snapshot_*`, `distribution_type_*`,
   `transfer_ownership`, `grant_access`, `revoke_access`.
 
@@ -3803,6 +3825,18 @@ metric and the stored summary remain), `distribution_reset` has no `root`,
 a summary check that fails at a vote gives `ErrSummaryCheckUnavailable`
 (1216), and only zero-fee agent changes count against
 `voting.agents.max_changes_per_day`, whose default is 5.
+`MsgClaimResponse`'s `amount_paid` is `paid_total` (field 6, the same wire
+format) and `RewardClaimResult` is `ClaimItemResult`; `reward_claimed` has
+no `round` and no `denom`, its `amount` being a coin. The
+`trusted_operators_changed` event is gone: each operator added or removed
+emits its own `trusted_operator_added` or `trusted_operator_removed`, and a
+repeated operator fails with `ErrInvalidRequest`, in the messages and in
+genesis. `params_updated` has only `signer`, and `keeper.ParamChanges` is
+gone. A revoke or renounce, in this module and in the License and Network
+Modules, that names an action the module doesn't have and the account
+doesn't hold fails with `ErrInvalidAction`. The metric
+`distro_claim_chunks_kept` is new, and `distro_tally_run`'s `result` uses
+the tally's own names.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

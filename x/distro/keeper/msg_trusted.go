@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"strings"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -36,7 +35,7 @@ func (ms msgServer) AddTrustedOperators(ctx context.Context, msg *types.MsgAddTr
 			return nil, err
 		}
 	}
-	emitTrustedOperatorsChanged(ctx, msg.Signer, msg.Operators, nil)
+	emitTrustedOperatorEvents(ctx, types.EventTypeTrustedOperatorAdded, msg.Signer, msg.Operators)
 	return &types.MsgAddTrustedOperatorsResponse{}, nil
 }
 
@@ -66,7 +65,7 @@ func (ms msgServer) RemoveTrustedOperators(ctx context.Context, msg *types.MsgRe
 			return nil, err
 		}
 	}
-	emitTrustedOperatorsChanged(ctx, msg.Signer, nil, msg.Operators)
+	emitTrustedOperatorEvents(ctx, types.EventTypeTrustedOperatorRemoved, msg.Signer, msg.Operators)
 	return &types.MsgRemoveTrustedOperatorsResponse{}, nil
 }
 
@@ -89,11 +88,16 @@ func (ms msgServer) requireTrustedSigner(ctx context.Context, signer, action str
 	return nil
 }
 
-func emitTrustedOperatorsChanged(ctx context.Context, signer string, added, removed []string) {
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeTrustedOperatorsChanged,
-		sdk.NewAttribute(types.AttributeKeyAdded, strings.Join(added, ",")),
-		sdk.NewAttribute(types.AttributeKeyRemoved, strings.Join(removed, ",")),
-		sdk.NewAttribute(types.AttributeKeySigner, signer)))
+// emitTrustedOperatorEvents emits one event of eventType for each operator,
+// in the message's order. It is called only after every operator has been
+// checked and written, so a message that fails emits none.
+func emitTrustedOperatorEvents(ctx context.Context, eventType, signer string, operators []string) {
+	em := sdk.UnwrapSDKContext(ctx).EventManager()
+	for _, op := range operators {
+		em.EmitEvent(sdk.NewEvent(eventType,
+			sdk.NewAttribute(types.AttributeKeyOperator, op),
+			sdk.NewAttribute(types.AttributeKeySigner, signer)))
+	}
 }
 
 // trustedOperators returns the trusted voter group's members, in address

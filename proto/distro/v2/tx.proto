@@ -937,15 +937,15 @@ message ClaimItem {
 message MsgClaimResponse {
   // 1 held amount, the message's total as a bare integer. 2 held claimed and
   // 3 held skipped, the items paid and those already claimed; 4 held
-  // amount_claimed. results and amount_paid replace them (D-181).
+  // amount_claimed. results and paid_total replace them (D-181).
   reserved 1, 2, 3, 4;
   reserved "amount", "claimed", "skipped", "amount_claimed";
   // results are one result for each item of the message, in the message's
   // order. Only the items paid emit EventRewardClaimed.
-  repeated RewardClaimResult results = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // amount_paid is the total this message paid, in the reward denomination:
+  repeated ClaimItemResult results = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // paid_total is the total this message paid, in the reward denomination:
   // 0 when every item was skipped.
-  cosmos.base.v1beta1.Coin amount_paid = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  cosmos.base.v1beta1.Coin paid_total = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // ClaimResult is what a claim did with one reward (D-181).
@@ -962,8 +962,9 @@ enum ClaimResult {
   CLAIM_RESULT_INELIGIBLE = 3;
 }
 
-// RewardClaimResult is one item's result in a claim's response (D-181).
-message RewardClaimResult {
+// ClaimItemResult is one item's result in a claim's response (D-181): it
+// answers the ClaimItem at the same position in the message.
+message ClaimItemResult {
   // distribution_type is the distribution's type.
   string distribution_type = 1;
   // date is the distribution's date, YYYY-MM-DD.

@@ -23,6 +23,7 @@ import (
 
 // appTree is a real rewards tree of network voteDate for the test chain.
 type appTree struct {
+	date       string
 	recipients []sdk.AccAddress
 	amounts    []math.Int
 	types      []string
@@ -32,7 +33,13 @@ type appTree struct {
 
 func newAppTree(t *testing.T, n int) *appTree {
 	t.Helper()
-	tr := &appTree{}
+	return newAppTreeOn(t, n, voteDate)
+}
+
+// newAppTreeOn is newAppTree for network date.
+func newAppTreeOn(t *testing.T, n int, date string) *appTree {
+	t.Helper()
+	tr := &appTree{date: date}
 	var leaves []merkle.RewardLeaf
 	people := []sdk.AccAddress{newTestAccount().addr, newTestAccount().addr, newTestAccount().addr}
 	for i := 0; i < n; i++ {
@@ -42,7 +49,7 @@ func newAppTree(t *testing.T, n int) *appTree {
 		w, err := merkle.AddressWord(r)
 		require.NoError(t, err)
 		leaves = append(leaves, merkle.RewardLeaf{ChainIDHash: distrotypes.ChainIDHash(testChainID), DistributionTypeID: merkle.TypeIDWord("network"),
-			Day: uint64(dayOf(t, voteDate)), Index: uint64(i), Recipient: w, RewardTypeID: merkle.TypeIDWord(rt), Amount: amt.BigInt()})
+			Day: uint64(dayOf(t, date)), Index: uint64(i), Recipient: w, RewardTypeID: merkle.TypeIDWord(rt), Amount: amt.BigInt()})
 		tr.recipients, tr.amounts, tr.types = append(tr.recipients, r), append(tr.amounts, amt), append(tr.types, rt)
 	}
 	var err error
@@ -66,7 +73,7 @@ func (tr *appTree) claim(claimer sdk.AccAddress, idx ...int) *distrotypes.MsgCla
 		for j, a := range tr.aunts[i] {
 			proof[j] = a.Bytes()
 		}
-		m.Items = append(m.Items, distrotypes.ClaimItem{DistributionType: "network", Date: voteDate, Index: uint64(i),
+		m.Items = append(m.Items, distrotypes.ClaimItem{DistributionType: "network", Date: tr.date, Index: uint64(i),
 			Recipient: tr.recipients[i].String(), RewardType: tr.types[i], Amount: tr.amounts[i], Proof: proof})
 	}
 	return m

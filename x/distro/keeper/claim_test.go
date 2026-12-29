@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
@@ -160,7 +161,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	// Alice claims her first leaf.
 	res, err := lc.claim(t, "2026-11-21T10:00:00Z", tr.claim(alice, 0))
 	require.NoError(t, err)
-	require.Equal(t, specs[0].amount, res.AmountPaid.Amount)
+	require.Equal(t, specs[0].amount, res.PaidTotal.Amount)
 	require.Equal(t, specs[0].amount, balance(lc.Fixture, alice))
 	c, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.True(t, ok)
@@ -173,7 +174,8 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.Equal(t, alice, attr(t, ev[0], types.AttributeKeyRecipient))
 	require.Equal(t, alice, attr(t, ev[0], types.AttributeKeyClaimer))
 	require.Equal(t, "network.node.trust", attr(t, ev[0], types.AttributeKeyRewardType))
-	require.Equal(t, specs[0].amount.String(), attr(t, ev[0], types.AttributeKeyAmount))
+	require.Equal(t, specs[0].amount.String()+keepertest.TestRewardDenom, attr(t, ev[0], types.AttributeKeyAmount),
+		"the amount is a coin")
 	require.Equal(t, "2026-11-14", attr(t, ev[0], types.AttributeKeyDate))
 	lc.roundTrip(t)
 
@@ -242,4 +244,102 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	r := storeReads(t, lc.Fixture, func() { lc.blockAtString(t, "2026-11-22T10:00:05Z") })
 	require.Zero(t, r.Writes)
 	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
+}
+
+// A claim's response gives paid_total, a coin of the reward denomination:
+// the sum of a message that pays every reward, of one that skips some, and
+// 0 for one that skips them all. Each reward paid emits one reward_claimed,
+// with exactly the distribution's type and date, the index, recipient,
+// reward type, amount as a coin and claimer: no denom field and no round.
+// A skipped reward emits none. Every other event about a distribution, from
+// voting to closing, keeps its round.
+func TestClaimPaidTotalAndRewardClaimedEvent(t *testing.T) {
+	alice, bob, carol, service := sample.AccAddress(), sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
+	specs := []leafSpec{
+		{recipient: alice, rewardType: "network.node.trust", amount: tokens(t, "7.77")},
+		{recipient: bob, rewardType: "network.node.lite", amount: tokens(t, "3.5")},
+		{recipient: carol, rewardType: "network.node.lite", amount: tokens(t, "1.25")},
+	}
+	const date = "2026-11-14"
+	lc := newLiveChainWith(t, date, 1, lifecycleTypes(t, date))
+	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", date, specs)
+	lc.trees[date] = tr
+	var all []sdk.Event
+	now := types.StartOfDay(day(t, date) + 1).Add(2 * time.Second)
+	for i := 0; i < 24*14; i++ {
+		all = append(all, lc.blockAt(t, now).EventManager().Events()...)
+		if lc.dist(t, date).Status == types.StatusFinalized {
+			break
+		}
+		now = now.Add(time.Hour)
+	}
+	require.Equal(t, types.StatusFinalized, lc.dist(t, date).Status)
+
+	wantKeys := []string{types.AttributeKeyDistributionType, types.AttributeKeyDate, types.AttributeKeyIndex,
+		types.AttributeKeyRecipient, types.AttributeKeyRewardType, types.AttributeKeyAmount, types.AttributeKeyClaimer}
+	rewardClaimed := func(ctx sdk.Context) [][]string {
+		var out [][]string
+		for _, ev := range eventsOf(ctx, types.EventTypeRewardClaimed) {
+			keys := make([]string, len(ev.Attributes))
+			vals := make([]string, len(ev.Attributes))
+			for i, a := range ev.Attributes {
+				keys[i], vals[i] = a.Key, a.Value
+			}
+			require.Equal(t, wantKeys, keys, "no denom, no round")
+			out = append(out, vals)
+		}
+		return out
+	}
+	coin := func(i int) string { return specs[i].amount.String() + keepertest.TestRewardDenom }
+
+	// Every reward the message names is paid.
+	ctx := lc.tx(t, "2026-11-21T10:00:00Z")
+	res, err := lc.ms.Claim(ctx, tr.claim(service, 1))
+	require.NoError(t, err)
+	require.Equal(t, sdk.NewCoin(keepertest.TestRewardDenom, specs[1].amount), res.PaidTotal)
+	require.Equal(t, [][]string{{"network", date, "1", bob, "network.node.lite", coin(1), service}}, rewardClaimed(ctx))
+	all = append(all, ctx.EventManager().Events()...)
+
+	// Some skipped: the total is what was paid, one event per reward paid,
+	// in message order.
+	ctx = lc.tx(t, "2026-11-21T11:00:00Z")
+	res, err = lc.ms.Claim(ctx, skipPaid(tr.claim(service, 2, 1, 0)))
+	require.NoError(t, err)
+	require.Equal(t, sdk.NewCoin(keepertest.TestRewardDenom, specs[0].amount.Add(specs[2].amount)), res.PaidTotal)
+	require.Equal(t, [][]string{
+		{"network", date, "2", carol, "network.node.lite", coin(2), service},
+		{"network", date, "0", alice, "network.node.trust", coin(0), service},
+	}, rewardClaimed(ctx))
+	// The last reward paid, the distribution closes at the end of the block
+	// (the test's message server runs it after each claim).
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionClosed), 1)
+	all = append(all, ctx.EventManager().Events()...)
+
+	// Every one skipped: 0, in the reward denomination, and no event.
+	ctx = lc.tx(t, "2026-11-21T12:00:00Z")
+	res, err = lc.ms.Claim(ctx, skipPaid(tr.claim(service, 0, 1, 2)))
+	require.NoError(t, err)
+	require.Equal(t, sdk.NewCoin(keepertest.TestRewardDenom, math.ZeroInt()), res.PaidTotal)
+	require.Empty(t, rewardClaimed(ctx))
+
+	seen := map[string]bool{}
+	for _, ev := range all {
+		attrs := map[string]bool{}
+		for _, a := range ev.Attributes {
+			attrs[a.Key] = true
+		}
+		if !attrs[types.AttributeKeyDistributionType] || !attrs[types.AttributeKeyDate] {
+			continue
+		}
+		seen[ev.Type] = true
+		if ev.Type == types.EventTypeRewardClaimed {
+			require.False(t, attrs[types.AttributeKeyRound], ev.Type)
+			continue
+		}
+		require.True(t, attrs[types.AttributeKeyRound], "%s keeps its round", ev.Type)
+	}
+	for _, typ := range []string{types.EventTypeVote, types.EventTypeDistributionApproved, types.EventTypeDistributionFinalized,
+		types.EventTypeRewardClaimed, types.EventTypeDistributionClosed} {
+		require.True(t, seen[typ], "%s was checked", typ)
+	}
 }

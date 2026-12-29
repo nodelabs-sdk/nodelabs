@@ -389,7 +389,11 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   sed -i.bak "s/evm-chain-id = .*/evm-chain-id = ${EVM_CHAINID}/" "$APP_TOML"
 
   # Enable APIs and Swagger
-  sed -i.bak 's/prometheus-retention-time  = "0"/prometheus-retention-time  = "1000000000000"/g' "$APP_TOML"
+  # Turns on the Prometheus output of the module metrics at
+  # http://localhost:1317/metrics?format=prometheus. app.toml writes the value
+  # as a bare number, prometheus-retention-time = 0; any value above 0 turns
+  # the output on.
+  sed -i.bak -E 's/^prometheus-retention-time *= *"?0"?$/prometheus-retention-time = 1000000000000/' "$APP_TOML"
   sed -i.bak 's/enabled = false/enabled = true/g' "$APP_TOML"
   sed -i.bak 's/enable = false/enable = true/g' "$APP_TOML"
   sed -i.bak 's/swagger = false/swagger = true/g' "$APP_TOML"

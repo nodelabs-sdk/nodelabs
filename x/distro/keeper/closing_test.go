@@ -92,7 +92,7 @@ func TestClosingOnlyInEndBlock(t *testing.T) {
 	ctx = lc.tx(t, "2026-11-22T12:00:00Z")
 	res, err := lc.ms.Claim(ctx, skipPaid(tr.claim(r, 0)))
 	require.NoError(t, err)
-	require.True(t, res.AmountPaid.IsZero())
+	require.True(t, res.PaidTotal.IsZero())
 	require.Equal(t, closed, distBytes(t, lc, "2026-11-14"))
 	lc.roundTrip(t)
 }
@@ -116,7 +116,7 @@ func TestClosingSeveralInOneBlock(t *testing.T) {
 	// Nov 16 again, after its last reward: every item already paid.
 	res, err := plainClaim(lc, ctx, skipPaid(t16.claim(b, 0, 1)))
 	require.NoError(t, err)
-	require.True(t, res.AmountPaid.IsZero())
+	require.True(t, res.PaidTotal.IsZero())
 	require.Len(t, toClose(t, ctx, lc), 2)
 	require.NoError(t, lc.Keeper.EndBlock(ctx))
 	ev := eventsOf(ctx, types.EventTypeDistributionClosed)
@@ -370,7 +370,7 @@ func TestClosingChecksBlock(t *testing.T) {
 		ctx = lc.tx(t, "2026-11-22T12:00:00Z")
 		res, err := plainClaim(lc, ctx, skipPaid(tr.claim(r, 0)))
 		if err == nil {
-			require.True(t, res.AmountPaid.IsZero())
+			require.True(t, res.PaidTotal.IsZero())
 		}
 		require.Empty(t, toClose(t, ctx, lc), "not tried again")
 		require.NoError(t, lc.Keeper.EndBlock(ctx))

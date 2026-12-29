@@ -112,3 +112,9 @@ func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32
 	c, err := k.closingChecks(ctx, collections.Join(typ, day))
 	return c.reasons, err
 }
+
+// TallyOutcomeForTest is the result MetricTallyRun records for a tally that
+// approved a root or not, with the given blocked reasons.
+func TallyOutcomeForTest(approved bool, reasons []string) string {
+	return tallyOutcome(tallyResult{tally: types.Tally{Approved: approved, BlockedReasons: reasons}})
+}

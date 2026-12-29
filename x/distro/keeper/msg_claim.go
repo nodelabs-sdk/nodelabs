@@ -502,11 +502,11 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 	}
 
 	resp := &types.MsgClaimResponse{
-		Results:    make([]types.RewardClaimResult, 0, len(entries)),
-		AmountPaid: sdk.NewCoin(k.config.RewardDenom, math.NewIntFromBigInt(msgTotal)),
+		Results:   make([]types.ClaimItemResult, 0, len(entries)),
+		PaidTotal: sdk.NewCoin(k.config.RewardDenom, math.NewIntFromBigInt(msgTotal)),
 	}
 	for _, e := range entries {
-		r := types.RewardClaimResult{
+		r := types.ClaimItemResult{
 			DistributionType: e.item.DistributionType, Date: e.item.Date, Index: e.item.Index,
 			Recipient: e.item.Recipient, RewardType: e.item.RewardType, Amount: e.item.Amount,
 		}
@@ -524,14 +524,17 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 		if !e.pay {
 			continue
 		}
+		// The one event about a distribution without its round: a reward
+		// belongs to the distribution, not to one of its rounds.
 		g := e.group
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRewardClaimed, append(distributionAttrs(g.d),
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeRewardClaimed,
+			sdk.NewAttribute(types.AttributeKeyDistributionType, g.d.DistributionType),
+			sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(g.d.Day)),
 			sdk.NewAttribute(types.AttributeKeyIndex, strconv.FormatUint(e.item.Index, 10)),
 			sdk.NewAttribute(types.AttributeKeyRecipient, e.item.Recipient),
 			sdk.NewAttribute(types.AttributeKeyRewardType, e.item.RewardType),
-			sdk.NewAttribute(types.AttributeKeyAmount, e.item.Amount.String()),
-			sdk.NewAttribute(types.AttributeKeyDenom, k.config.RewardDenom),
-			sdk.NewAttribute(types.AttributeKeyClaimer, msg.Claimer))...))
+			sdk.NewAttribute(types.AttributeKeyAmount, sdk.NewCoin(k.config.RewardDenom, e.item.Amount).String()),
+			sdk.NewAttribute(types.AttributeKeyClaimer, msg.Claimer)))
 	}
 	return resp, nil
 }

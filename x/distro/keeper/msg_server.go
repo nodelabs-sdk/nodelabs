@@ -1,16 +1,12 @@
 package keeper
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"sort"
 	"strings"
 
 	errorsmod "cosmossdk.io/errors"
 
-	"github.com/cosmos/cosmos-sdk/codec"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
@@ -64,21 +60,13 @@ func (ms msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams
 	if err := ms.k.checkSlashDestination(ctx, updated.Challenges.Slashing); err != nil {
 		return nil, err
 	}
-	changes, err := ParamChanges(old, updated)
-	if err != nil {
-		return nil, err
-	}
 	if err := ms.k.Params.Set(ctx, updated); err != nil {
 		return nil, err
 	}
-	attrs := []sdk.Attribute{sdk.NewAttribute(types.AttributeKeySigner, msg.Authority)}
-	for _, c := range changes {
-		attrs = append(attrs,
-			sdk.NewAttribute(types.AttributeKeyParameter, c.Name),
-			sdk.NewAttribute(types.AttributeKeyOldValue, c.Old),
-			sdk.NewAttribute(types.AttributeKeyNewValue, c.New))
-	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeParamsUpdated, attrs...))
+	// The event names only the signer, on every success, even when no value
+	// changed: the Params query gives the values.
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeParamsUpdated,
+		sdk.NewAttribute(types.AttributeKeySigner, msg.Authority)))
 	return &types.MsgUpdateParamsResponse{}, nil
 }
 
@@ -230,80 +218,4 @@ func accessError(err error) error {
 		}
 	}
 	return err
-}
-
-// ParamChange is one changed parameter with its old and new JSON values.
-type ParamChange struct{ Name, Old, New string }
-
-// paramLeaves are the objects reported whole rather than field by field.
-var paramLeaves = map[string]bool{"challenges.bond": true}
-
-// ParamChanges lists every parameter whose value differs, by its full
-// proto JSON path (approval.voting_period, voting.agents.max_per_operator),
-// in path order, for EventParamsUpdated.
-func ParamChanges(old, updated types.Params) ([]ParamChange, error) {
-	a, err := paramsJSON(&old)
-	if err != nil {
-		return nil, err
-	}
-	b, err := paramsJSON(&updated)
-	if err != nil {
-		return nil, err
-	}
-	names := map[string]struct{}{}
-	for n := range a {
-		names[n] = struct{}{}
-	}
-	for n := range b {
-		names[n] = struct{}{}
-	}
-	sorted := make([]string, 0, len(names))
-	for n := range names {
-		sorted = append(sorted, n)
-	}
-	sort.Strings(sorted)
-	var out []ParamChange
-	for _, n := range sorted {
-		if !bytes.Equal(a[n], b[n]) {
-			out = append(out, ParamChange{Name: n, Old: string(a[n]), New: string(b[n])})
-		}
-	}
-	return out, nil
-}
-
-// paramsJSON returns each parameter's compact JSON value by its full path.
-func paramsJSON(p *types.Params) (map[string]json.RawMessage, error) {
-	bz, err := codec.ProtoMarshalJSON(p, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]json.RawMessage{}
-	if err := flattenJSON("", bz, out); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func flattenJSON(path string, v json.RawMessage, out map[string]json.RawMessage) error {
-	var obj map[string]json.RawMessage
-	if path == "" || !paramLeaves[path] {
-		if err := json.Unmarshal(v, &obj); err == nil {
-			for k, child := range obj {
-				name := k
-				if path != "" {
-					name = path + "." + k
-				}
-				if err := flattenJSON(name, child, out); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-	}
-	var buf bytes.Buffer
-	if err := json.Compact(&buf, v); err != nil {
-		return err
-	}
-	out[path] = buf.Bytes()
-	return nil
 }
