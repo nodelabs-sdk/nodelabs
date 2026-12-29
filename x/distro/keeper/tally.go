@@ -360,12 +360,12 @@ type tallyResult struct {
 	// trustedVoted are, by root, the trusted operators whose counted vote is
 	// for it, in operator order.
 	trustedVoted map[string][]string
-	// approved is the approved root's tally and voted root, read once when
+	// approved is the approved root's tally and candidate root, read once when
 	// deciding and carried to approval; set only when tally.Approved.
 	approved      types.RootTally
-	approvedVoted types.VotedRoot
+	approvedVoted types.CandidateRoot
 	// limitCheck is empty when no root met every group or the root that did
-	// has no usable voted root, so no limits were read; otherwise the
+	// has no usable candidate root, so no limits were read; otherwise the
 	// outcome of the limit check for that root: within, over,
 	// summary_check (the network's summary check gave reasons), or
 	// unavailable (the limit rules or the summary check failed, with
@@ -379,7 +379,7 @@ type tallyResult struct {
 }
 
 // computeTally counts a distribution's current-round votes. It reads nothing
-// but the block's shared reads, the votes, the voted roots and, only for the
+// but the block's shared reads, the votes, the candidate roots and, only for the
 // root that meets every enabled group, the distribution type's allocation
 // (readAllocation) and the network's summary check (checkSummary), and
 // writes nothing: every check is finished before the tally is written.
@@ -393,9 +393,9 @@ type tallyResult struct {
 // A record that does not match the key it is stored under is a state fault
 // the design never produces, and it cannot add weight to a root or be
 // approved: a vote whose stored type, date or operator differ from its key
-// is not counted, and a root whose voted root does not match its key and
+// is not counted, and a root whose candidate root does not match its key and
 // this round, or whose halves do not join to it, is not approved
-// (voted_root_mismatch). Each emits EventRecordMismatch, and the
+// (candidate_root_mismatch). Each emits EventRecordMismatch, and the
 // CheckRecordKeys invariant reports the record.
 func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distribution, snapshotHeight int64) (tallyResult, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
@@ -518,10 +518,10 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 // decideRoot makes every check on the root that met every enabled group,
 // and records the result on res: approved, with the root's tally and voted
 // root, or the blocked root with every reason that applies (Technical
-// reference 8.4). Checking its voted root comes first, before anything about
+// reference 8.4). Checking its candidate root comes first, before anything about
 // it is used: the record's type, date, round and root must match its key
 // and this round, and its two halves must give its root. If they do not,
-// voted_root_mismatch is the only reason, since its summary cannot be
+// candidate_root_mismatch is the only reason, since its summary cannot be
 // trusted. Otherwise each check below is made, and each that fails adds its
 // reason:
 //
@@ -531,8 +531,8 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 //     which must be one the running code supports (D-173;
 //     tree_format_mismatch). After an upgrade that changes it, roots voted
 //     in the old version never qualify, and apps vote again in the new one.
-//     A date with no usable version (0, or a panic in the network's code,
-//     treeFormatVersion), or one the running code does not support, has no
+//     A date with no version (before the first entry of the network's tree
+//     formats, treeFormatVersion), or one the running code does not support, has no
 //     root that qualifies: the second is this module's choice, since claims
 //     could not be checked in it;
 //   - it names the algorithm the running code gives the date (D-194;
@@ -551,18 +551,18 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	res.tally.BlockedRoot = rt.Root
 	key := collections.Join4(d.DistributionType, d.Day, d.Round, rt.Root)
-	vr, err := k.VotedRoots.Get(ctx, key)
+	vr, err := k.CandidateRoots.Get(ctx, key)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
-		emitRecordMismatch(sdkCtx, d, "voted_root", votedRootKeyString(key), "missing")
-		res.tally.BlockedReasons = []string{types.TallyVotedRootMismatch}
+		emitRecordMismatch(sdkCtx, d, "candidate_root", candidateRootKeyString(key), "missing")
+		res.tally.BlockedReasons = []string{types.TallyCandidateRootMismatch}
 		return nil
 	case err != nil:
 		return err
 	}
-	if fields := types.VotedRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), vr); fields != "" {
-		emitRecordMismatch(sdkCtx, d, "voted_root", votedRootKeyString(key), fields)
-		res.tally.BlockedReasons = []string{types.TallyVotedRootMismatch}
+	if fields := types.CandidateRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), vr); fields != "" {
+		emitRecordMismatch(sdkCtx, d, "candidate_root", candidateRootKeyString(key), fields)
+		res.tally.BlockedReasons = []string{types.TallyCandidateRootMismatch}
 		return nil
 	}
 	var reasons []string
@@ -648,7 +648,7 @@ func voteKeyString(key collections.Quad[string, uint32, uint32, string]) string 
 	return fmt.Sprintf("%s/%s/%d/%s", key.K1(), types.DateFromDay(key.K2()), key.K3(), key.K4())
 }
 
-func votedRootKeyString(key collections.Quad[string, uint32, uint32, []byte]) string {
+func candidateRootKeyString(key collections.Quad[string, uint32, uint32, []byte]) string {
 	return fmt.Sprintf("%s/%s/%d/%s", key.K1(), types.DateFromDay(key.K2()), key.K3(), hex.EncodeToString(key.K4()))
 }
 
@@ -761,7 +761,7 @@ func challengeWindowEnd(p types.Params, day uint32, now time.Time) time.Time {
 }
 
 // approve approves a date (D-6): APPROVED, with root, summary_root,
-// rewards_root and summary copied together from the root's voted root, which
+// rewards_root and summary copied together from the root's candidate root, which
 // the tally checked first (decideRoot); challenge_period_end_time to the
 // latest of now + finalization.challenge_period, midnight(day+1) +
 // finalization.min_challenge_window when that is not 0 (D-201), and any
@@ -830,7 +830,7 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 func distributionAttrs(d types.Distribution) []sdk.Attribute {
 	return []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyDistributionType, d.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(d.Day)),
+		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(d.Day)),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(d.Round), 10)),
 	}
 }

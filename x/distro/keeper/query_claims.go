@@ -48,7 +48,7 @@ func (q Querier) ClaimedRewards(ctx context.Context, req *types.QueryClaimedRewa
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Date)
 	if err != nil {
 		return nil, err
 	}

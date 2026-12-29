@@ -77,7 +77,7 @@ func changed(before, after map[string]types.DistributionPruning) int {
 // pruning.max_records_per_block per block, over several blocks, the votes of
 // a type before its counters in each block. Each date pruned has a pruning
 // record, written once in each block that changes it, with the block its
-// pruning of each kind started and finished. Voted roots, root tallies,
+// pruning of each kind started and finished. Candidate roots, root tallies,
 // tally records and round records of the pruned dates stay, as do every vote
 // and counter of an unfinalized date. An export in the middle of pruning
 // round-trips. Afterwards queries, tallies, finalization, export, import and
@@ -94,12 +94,12 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 	}
 	// A finalized date pruning has not reached still answers.
 	q := queryServer(lc.Fixture)
-	votes, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-14"})
+	votes, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-11-14", Round: 1})
 	require.NoError(t, err)
 	require.Len(t, votes.Votes, 5, "finalized, not pruned: its votes are listed")
 	kept := func() (int, int, int, int) {
 		var voted, tallies, records, rounds int
-		require.NoError(t, lc.Keeper.VotedRoots.Walk(lc.Ctx, nil, func(collections.Quad[string, uint32, uint32, []byte], types.VotedRoot) (bool, error) {
+		require.NoError(t, lc.Keeper.CandidateRoots.Walk(lc.Ctx, nil, func(collections.Quad[string, uint32, uint32, []byte], types.CandidateRoot) (bool, error) {
 			voted++
 			return false, nil
 		}))
@@ -163,7 +163,7 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 		require.Equal(t, 5, lc.votesOn(t, date), date)
 	}
 	v1, t1, r1, d1 := kept()
-	require.Equal(t, []int{v0, t0, r0, d0}, []int{v1, t1, r1, d1}, "voted roots, root tallies, tally records and rounds are kept")
+	require.Equal(t, []int{v0, t0, r0, d0}, []int{v1, t1, r1, d1}, "candidate roots, root tallies, tally records and rounds are kept")
 
 	// A block with nothing to prune writes nothing.
 	r := storeReads(t, lc.Fixture, func() { lc.blockAt(t, now) })
@@ -171,20 +171,20 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 	now = now.Add(time.Second)
 
 	// Queries on a pruned date.
-	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-11-14", Operator: lc.voters[0].operator})
+	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-11-14", Round: 1, Operator: lc.voters[0].operator})
 	require.ErrorIs(t, err, types.ErrRecordsPruned)
 	// Votes answers as Vote does, not with an empty list.
-	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-14"})
+	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-11-14", Round: 1})
 	require.Equal(t, codes.NotFound, status.Code(err))
 	require.ErrorContains(t, err, "the votes of network 2026-11-14 have been pruned")
-	votes, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-18"})
+	votes, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-11-18", Round: 1})
 	require.NoError(t, err)
 	require.Len(t, votes.Votes, 5, "a date not finalized lists its votes")
-	rounds, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Day: "2026-11-14"})
+	rounds, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: "2026-11-14"})
 	require.NoError(t, err)
-	require.Len(t, rounds.Rounds, 1)
-	require.NotEmpty(t, rounds.Rounds[0].ApprovedRoot)
-	got, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-11-14"})
+	require.Len(t, rounds.DistributionRounds, 1)
+	require.NotEmpty(t, rounds.DistributionRounds[0].ApprovedRoot)
+	got, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-11-14"})
 	require.NoError(t, err)
 	require.Equal(t, types.StatusFinalized, got.Distribution.Status)
 	lc.roundTrip(t)
@@ -205,12 +205,12 @@ func TestPruningRemovesFinalizedVotesInBatches(t *testing.T) {
 	// pruned, whether its own is gone or not: a query never answers from
 	// what pruning has left.
 	for _, v := range lc.voters {
-		_, err := q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-11-19", Operator: v.operator})
+		_, err := q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-11-19", Round: 1, Operator: v.operator})
 		require.ErrorIs(t, err, types.ErrRecordsPruned)
 	}
-	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-19"})
+	_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-11-19", Round: 1})
 	require.Equal(t, codes.NotFound, status.Code(err))
-	votes, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-11-20"})
+	votes, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-11-20", Round: 1})
 	require.NoError(t, err)
 	require.Len(t, votes.Votes, 5)
 	lc.blockAtString(t, "2026-11-26T00:30:00Z")

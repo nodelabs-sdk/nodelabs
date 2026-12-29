@@ -87,6 +87,19 @@ message Algorithm {
   repeated AlgorithmDistributionType distribution_types = 3 [(gogoproto.nullable) = false];
 }
 
+// TreeFormat is one SDK Tree Format version in a network's list, with the
+// first date it applies to (D-173). Like an algorithm it is defined in the
+// network's code, never stored, and changes only in a software upgrade. The
+// version for a date is the one with the latest effective date on or before
+// it, for every distribution type; a date before the first has none.
+message TreeFormat {
+  // number is the SDK Tree Format version, at least 1.
+  uint32 number = 1;
+  // effective_day is the first Unix day the version applies to. Effective
+  // days strictly increase along the list.
+  uint32 effective_day = 2;
+}
+
 // DistributionType is the chain's one record for a distribution type: what
 // changes about it while the chain runs, where its walk starts (D-125) and
 // its pause (D-127). The type itself, with its first and last dates, comes

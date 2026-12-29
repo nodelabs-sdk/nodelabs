@@ -2,17 +2,21 @@ package keeper_test
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
@@ -562,10 +566,10 @@ func TestScenarioLateVote(t *testing.T) {
 		require.ErrorIs(t, tf.Keeper.AdmitFeeExempt(tf.Ctx, late), types.ErrDistributionApproved)
 		_, err := tf.ms.Vote(tf.Ctx, late)
 		require.ErrorIs(t, err, types.ErrDistributionApproved)
-		res, err := queryServer(tf.Fixture).VoteAllowance(tf.Ctx, &types.QueryVoteAllowanceRequest{
-			DistributionType: "network", Day: voteDate, Agent: yara.agent})
-		require.NoError(t, err)
-		require.Zero(t, res.Used)
+		_, err = queryServer(tf.Fixture).VoteAllowance(tf.Ctx, &types.QueryVoteAllowanceRequest{
+			DistributionType: "network", Date: voteDate, Agent: yara.agent})
+		require.ErrorIs(t, err, types.ErrDistributionNotVoting, "an APPROVED date gives no allowance")
+		require.Zero(t, voteCountOf(t, tf.Fixture, voteDate, 1, yara.agent), "the refused vote used nothing")
 		requireRoot(t, tf.approvedRootTally(t, "network", voteDate, 1), 1, 700, 700, 0, 0)
 	})
 	t.Run("the tally falls short", func(t *testing.T) {
@@ -712,10 +716,7 @@ func TestTallyVoteKeepsCountingWhenItsAgentChanges(t *testing.T) {
 func TestDuplicateVoteAlwaysFails(t *testing.T) {
 	used := func(t *testing.T, tf *tallyFixture, v voter) uint32 {
 		t.Helper()
-		res, err := queryServer(tf.Fixture).VoteAllowance(tf.Ctx, &types.QueryVoteAllowanceRequest{
-			DistributionType: "network", Day: voteDate, Agent: v.agent})
-		require.NoError(t, err)
-		return res.Used
+		return voteCountOf(t, tf.Fixture, voteDate, distributionOf(t, tf.Fixture, "network", voteDate).Round, v.agent)
 	}
 	t.Run("valid standing vote: duplicate from any agent", func(t *testing.T) {
 		tf := newTallyFixture(t)
@@ -810,7 +811,7 @@ func TestScenarioBacklogClearsAtCatchupPace(t *testing.T) {
 	for ; !now.After(end); now = now.Add(time.Hour) {
 		ctx := tf.blockAtTime(t, now)
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionFinalized) {
-			date := attr(t, e, types.AttributeKeyDay)
+			date := attr(t, e, types.AttributeKeyDate)
 			finalizedAt[date] = now
 			finalizedOrder = append(finalizedOrder, date)
 		}
@@ -905,16 +906,37 @@ func TestTallyRewritesCurrentRoundOnly(t *testing.T) {
 	require.Equal(t, uint64(1), tf.record(t, "network", voteDate, 2).VotesCounted)
 
 	q := queryServer(tf.Fixture)
-	res, err := q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Day: voteDate})
+	res, err := q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: voteDate, Round: 2})
 	require.NoError(t, err)
 	require.Equal(t, uint32(2), res.Round)
 	require.Len(t, res.RootTallies, 1)
+	require.Equal(t, round2(a).Root, res.RootTallies[0].Root, "round 2's root tally, not round 1's")
 	require.Equal(t, "network", res.DistributionType)
-	require.Equal(t, day(t, voteDate), res.Day)
-	res, err = q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Day: voteDate, Round: 1})
+	require.Equal(t, voteDate, res.Date)
+	_, err = q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: voteDate})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: voteDate, Round: 3})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
+	res, err = q.RootTallies(tf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	require.NoError(t, err)
 	require.Len(t, res.RootTallies, 1)
+	require.Equal(t, rootOf(a, "A"), res.RootTallies[0].Root, "round 1's root tally, not round 2's")
 	require.Equal(t, uint32(1), res.Round)
+
+	// The candidate roots of each round are that round's alone: A and B in
+	// round 1, C in round 2.
+	candidates := func(round uint32) [][]byte {
+		res, err := q.CandidateRoots(tf.Ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: round})
+		require.NoError(t, err)
+		require.Equal(t, round, res.Round)
+		var roots [][]byte
+		for _, r := range res.CandidateRoots {
+			roots = append(roots, r.Root)
+		}
+		return roots
+	}
+	require.Equal(t, [][]byte{round2(a).Root}, candidates(2), "round 2's candidate roots")
+	require.ElementsMatch(t, [][]byte{rootOf(a, "A"), rootOf(b, "B")}, candidates(1), "round 1's candidate roots")
 }
 
 // P-19: the types tallied in one block share one read of each voter's
@@ -1010,10 +1032,10 @@ func TestGenesisRoundTripWithTallies(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, exported, again)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
-	res, err := queryServer(f).DistributionRounds(f.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Day: voteDate})
+	res, err := queryServer(f).DistributionRounds(f.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: voteDate})
 	require.NoError(t, err)
-	require.Len(t, res.Rounds, 1)
-	require.Equal(t, rootOf(a, "R"), res.Rounds[0].ApprovedRoot)
+	require.Len(t, res.DistributionRounds, 1)
+	require.Equal(t, rootOf(a, "R"), res.DistributionRounds[0].ApprovedRoot)
 }
 
 // The invariants check tally state's keys.
@@ -1043,4 +1065,16 @@ func TestTallyInvariants(t *testing.T) {
 			require.ErrorContains(t, tf.Keeper.CheckInvariants(ctx), "stored under")
 		})
 	}
+}
+
+// voteCountOf is how many votes an agent's counter holds for a round of a
+// network date, 0 with no counter.
+func voteCountOf(t *testing.T, f *keepertest.Fixture, date string, round uint32, agent string) uint32 {
+	t.Helper()
+	c, err := f.Keeper.VoteCounters.Get(f.Ctx, collections.Join4("network", day(t, date), round, agent))
+	if errors.Is(err, collections.ErrNotFound) {
+		return 0
+	}
+	require.NoError(t, err)
+	return c.Used
 }

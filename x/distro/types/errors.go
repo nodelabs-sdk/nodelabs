@@ -69,9 +69,9 @@ var (
 	// Tree Format version needed: the date's version under the running code
 	// for votes, or the version stored with the approved summary for
 	// claims. Votes and claims for that date fail until an upgrade adds it;
-	// it never stops a node from starting (D-151). A date for which the
-	// network's code gives no usable version (TreeFormats answers 0 or
-	// panics) is treated the same way.
+	// it never stops a node from starting (D-151). A date before the first
+	// entry of the network's tree formats, which has no version, is treated
+	// the same way.
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64, D-148, D-150, D-197).

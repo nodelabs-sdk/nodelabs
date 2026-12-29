@@ -39,7 +39,7 @@ import (
 //     item already paid without reading a chunk, and the queries answer from
 //     its DistributionPruning record, so nothing reads a pruned chunk.
 //
-// Voted roots, root tallies, tallies and round records are never pruned.
+// Candidate roots, root tallies, tallies and round records are never pruned.
 //
 // Each distribution pruned has a DistributionPruning record with the
 // progress of each kind: started_height is written in the block of the first

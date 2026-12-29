@@ -55,8 +55,8 @@ message GenesisState {
   repeated DistributionRound distribution_rounds = 10 [(gogoproto.nullable) = false];
   // votes are the vote records.
   repeated Vote votes = 11 [(gogoproto.nullable) = false];
-  // voted_roots are the roots voted for, with their summaries.
-  repeated VotedRoot voted_roots = 12 [(gogoproto.nullable) = false];
+  // candidate_roots are the roots voted for, with their summaries.
+  repeated CandidateRoot candidate_roots = 12 [(gogoproto.nullable) = false];
   // root_tallies are the root tallies.
   repeated RootTally root_tallies = 13 [(gogoproto.nullable) = false];
   // tallies are the latest tally of each round tallied.

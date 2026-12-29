@@ -121,7 +121,7 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 }
 
 // CheckRecordKeys checks that each type record, snapshot, distribution,
-// voting agent, vote, voted root, counter, root tally, tally and round
+// voting agent, vote, candidate root, counter, root tally, tally and round
 // record is stored under the key its own fields give, and that each voted
 // root's summary and rewards roots join to its root. Export writes the
 // records only, so a record under the wrong key would change on export and
@@ -172,9 +172,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.VotedRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
-		if fields := types.VotedRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), r); fields != "" {
-			mismatch("voted root %s does not match its key (%s)", votedRootKeyString(key), fields)
+	if err := k.CandidateRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (bool, error) {
+		if fields := types.CandidateRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), r); fields != "" {
+			mismatch("candidate root %s does not match its key (%s)", candidateRootKeyString(key), fields)
 		}
 		return false, nil
 	}); err != nil {
@@ -218,7 +218,7 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // CheckExportedGenesis exports the whole state and validates it as genesis,
 // with the network's coded types, as InitGenesis would (ValidateWithTypes).
 // Among much else: the state agrees with the types in code, every vote has
-// its voted root, every vote, voted root, counter, root tally and tally
+// its candidate root, every vote, candidate root, counter, root tally and tally
 // record is on a distribution that is VOTING, APPROVED, FINALIZED or
 // CLOSED, in its current round, each voted summary's reward types are named
 // for its distribution type and its totals add up, each date's

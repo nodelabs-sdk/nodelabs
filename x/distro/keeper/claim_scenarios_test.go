@@ -309,7 +309,7 @@ func TestScenarioForgedProof(t *testing.T) {
 		"amount one unit more":        {with(3, func(it *types.ClaimItem) { it.Amount = it.Amount.AddRaw(1) }), types.ErrInvalidProof},
 		"another recipient":           {with(3, func(it *types.ClaimItem) { it.Recipient = sample.AccAddress() }), types.ErrInvalidProof},
 		"another reward type":         {with(3, func(it *types.ClaimItem) { it.RewardType = "network.node.trust" }), types.ErrInvalidProof},
-		"another date":                {with(3, func(it *types.ClaimItem) { it.Day = "2026-11-15" }), types.ErrDistributionNotFinalized},
+		"another date":                {with(3, func(it *types.ClaimItem) { it.Date = "2026-11-15" }), types.ErrDistributionNotFinalized},
 		"one aunt too many":           {with(4, func(it *types.ClaimItem) { it.Proof = append(it.Proof, h(0).Bytes()) }), types.ErrInvalidProof},
 		"one aunt too few":            {with(0, func(it *types.ClaimItem) { it.Proof = it.Proof[:2] }), types.ErrInvalidProof},
 		"over max_proof_depth aunts":  {with(0, func(it *types.ClaimItem) { it.Proof = make([][]byte, 41); fillWords(it.Proof) }), types.ErrInvalidProof},

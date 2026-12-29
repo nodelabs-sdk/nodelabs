@@ -168,7 +168,8 @@ func TestIdleBlockReads(t *testing.T) {
 
 // The UnfinalizedDistributions query reads only the dates after each
 // type's last_finalized_day, and lists every one of them, whatever its
-// status, with its type's last_finalized_day and pause. Paged by key, the
+// status, in one flat list by type then date, each with its round's
+// opening and, while APPROVED, its root. Paged by key, the
 // pages join to the whole list, and count_total counts it; offset and
 // reverse are refused.
 func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
@@ -189,32 +190,43 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 		require.NoError(t, err)
 	})
 	require.Equal(t, 12, r.DistributionsIterated, "the 6 unfinalized dates of each type, and no finalized one")
-	require.Len(t, res.Types, 2)
+	require.Len(t, res.Distributions, 12)
 	type entry struct {
-		typ string
-		day uint32
+		typ  string
+		date string
 	}
 	var all []entry
-	for _, ut := range res.Types {
-		s, err := f.Keeper.DistributionTypes.Get(f.Ctx, ut.DistributionType)
+	for i, u := range res.Distributions {
+		s, err := f.Keeper.DistributionTypes.Get(f.Ctx, u.DistributionType)
 		require.NoError(t, err)
-		require.Equal(t, s.LastFinalizedDay, ut.LastFinalizedDay)
-		require.Len(t, ut.Distributions, 6)
-		for i, u := range ut.Distributions {
-			require.Equal(t, s.LastFinalizedDay+1+uint32(i), u.Day)
-			stored := distributionOf(t, f, ut.DistributionType, types.DateFromDay(u.Day))
-			require.Equal(t, stored.Status, u.Status)
-			require.Equal(t, stored.Round, u.Round)
-			if stored.Status == types.StatusVoting {
-				requireTime(t, stored.NextTallyTime, u.NextTallyTime)
-			} else {
-				require.Nil(t, u.NextTallyTime, "a next tally only while VOTING")
-			}
-			all = append(all, entry{ut.DistributionType, u.Day})
+		require.Equal(t, types.DateFromDay(s.LastFinalizedDay+1+uint32(i%6)), u.Date)
+		stored := distributionOf(t, f, u.DistributionType, u.Date)
+		require.Equal(t, stored.Status, u.Status)
+		require.Equal(t, stored.Round, u.Round)
+		if stored.Status == types.StatusVoting {
+			requireTime(t, stored.NextTallyTime, u.NextTallyTime)
+		} else {
+			require.Nil(t, u.NextTallyTime, "a next tally only while VOTING")
 		}
+		if stored.Status == types.StatusApproved {
+			require.Equal(t, stored.Root, u.Root)
+		} else {
+			require.Empty(t, u.Root, "a root only while APPROVED")
+		}
+		if stored.Round > 0 {
+			r := roundOf(t, f, u.DistributionType, u.Date, stored.Round)
+			require.Equal(t, r.OpenedHeight, u.RoundOpenedHeight)
+			requireTime(t, &r.OpenedTime, u.RoundOpenedTime)
+		} else {
+			require.Zero(t, u.RoundOpenedHeight)
+			require.Nil(t, u.RoundOpenedTime)
+		}
+		all = append(all, entry{u.DistributionType, u.Date})
 	}
-	require.Equal(t, types.StatusApproved, res.Types[0].Distributions[1].Status)
-	require.Equal(t, types.StatusWaiting, res.Types[1].Distributions[3].Status)
+	require.Equal(t, "network", res.Distributions[0].DistributionType)
+	require.Equal(t, types.StatusApproved, res.Distributions[1].Status)
+	require.Equal(t, "staking", res.Distributions[6].DistributionType)
+	require.Equal(t, types.StatusWaiting, res.Distributions[9].Status)
 
 	// Paged by key, for every limit, the pages join to the whole list.
 	for limit := uint64(1); limit <= 13; limit++ {
@@ -228,10 +240,8 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 			if key == nil {
 				require.Equal(t, uint64(12), page.Pagination.Total, "count_total")
 			}
-			for _, ut := range page.Types {
-				for _, u := range ut.Distributions {
-					got = append(got, entry{ut.DistributionType, u.Day})
-				}
+			for _, u := range page.Distributions {
+				got = append(got, entry{u.DistributionType, u.Date})
 			}
 			if len(page.Pagination.NextKey) == 0 {
 				break
@@ -242,11 +252,12 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	}
 	one, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "staking"})
 	require.NoError(t, err)
-	require.Len(t, one.Types, 1)
-	require.Equal(t, "staking", one.Types[0].DistributionType)
-	none, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "unknown"})
-	require.NoError(t, err)
-	require.Empty(t, none.Types)
+	require.Len(t, one.Distributions, 6)
+	for _, u := range one.Distributions {
+		require.Equal(t, "staking", u.DistributionType)
+	}
+	_, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "unknown"})
+	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 
 	for name, p := range map[string]*query.PageRequest{
 		"offset":    {Offset: 1},

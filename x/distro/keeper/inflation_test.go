@@ -100,7 +100,7 @@ func (ic *inflationChain) step(t *testing.T, when time.Time) sdk.Context {
 	t.Helper()
 	ctx := ic.blockAt(t, when)
 	for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
-		ic.approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDay)] = when
+		ic.approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate)] = when
 	}
 	for _, typ := range []string{"network", "staking"} {
 		var due []types.Distribution

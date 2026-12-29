@@ -470,7 +470,7 @@ func TestGenesisNewTypeStartDayCovered(t *testing.T) {
 			ctx := block(t, g, 14, at(t, "2026-11-16T09:00:00Z"))
 			var opened []string
 			for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
-				opened = append(opened, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDay))
+				opened = append(opened, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDate))
 			}
 			if start == "2026-11-14" {
 				require.Equal(t, []string{"extra 2026-11-14", "extra 2026-11-15"}, opened)

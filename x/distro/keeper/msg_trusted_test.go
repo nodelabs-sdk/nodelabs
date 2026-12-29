@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	"github.com/cosmos/cosmos-sdk/types/query"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
@@ -15,17 +14,17 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-func trustedQuery(t *testing.T, f *keepertest.Fixture, page *query.PageRequest) *types.QueryTrustedOperatorsResponse {
+func trustedQuery(t *testing.T, f *keepertest.Fixture) []string {
 	t.Helper()
-	res, err := queryServer(f).TrustedOperators(f.Ctx, &types.QueryTrustedOperatorsRequest{Pagination: page})
+	res, err := queryServer(f).TrustedOperators(f.Ctx, &types.QueryTrustedOperatorsRequest{})
 	require.NoError(t, err)
-	return res
+	return res.Operators
 }
 
 // Governance adds and removes trusted operators. Adding a member twice, or
 // removing a non-member, fails and changes nothing; so does a signer that is
-// neither the authority nor a holder of the action. The query lists the members in address order, with their
-// count as the page response's total.
+// neither the authority nor a holder of the action. The query lists every
+// member in address order, with no pages.
 func TestTrustedOperators(t *testing.T) {
 	f := keepertest.NewFixture(t)
 	ms := newMsgServer(f)
@@ -33,8 +32,7 @@ func TestTrustedOperators(t *testing.T) {
 	sorted := []string{a, b, c}
 	sort.Strings(sorted)
 
-	require.Empty(t, trustedQuery(t, f, nil).Operators)
-	require.Zero(t, trustedQuery(t, f, nil).Pagination.Total)
+	require.Empty(t, trustedQuery(t, f))
 
 	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
 	_, err := ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{a, b}})
@@ -61,21 +59,12 @@ func TestTrustedOperators(t *testing.T) {
 
 	_, err = ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{c}})
 	require.NoError(t, err)
-	res := trustedQuery(t, f, nil)
-	require.Equal(t, sorted, res.Operators)
-	require.Equal(t, uint64(3), res.Pagination.Total, "counted by default")
-	res = trustedQuery(t, f, &query.PageRequest{Limit: 2, CountTotal: true})
-	require.Equal(t, sorted[:2], res.Operators)
-	require.Equal(t, uint64(3), res.Pagination.Total, "the count is of all members, not the page")
-	require.NotEmpty(t, res.Pagination.NextKey)
-	next := trustedQuery(t, f, &query.PageRequest{Key: res.Pagination.NextKey, Limit: 2})
-	require.Equal(t, sorted[2:], next.Operators)
-	require.Zero(t, trustedQuery(t, f, &query.PageRequest{Limit: 2}).Pagination.Total, "not counted unless asked, with a limit")
+	require.Equal(t, sorted, trustedQuery(t, f))
 
 	// Removing a non-member fails, removing none.
 	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a, sample.AccAddress()}})
 	require.ErrorIs(t, err, types.ErrNotTrusted)
-	require.Equal(t, uint64(3), trustedQuery(t, f, nil).Pagination.Total)
+	require.Len(t, trustedQuery(t, f), 3)
 	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: b, Operators: []string{a}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
@@ -88,7 +77,7 @@ func TestTrustedOperators(t *testing.T) {
 	require.Equal(t, a, attr(t, ev[0], types.AttributeKeyRemoved))
 	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a}})
 	require.ErrorIs(t, err, types.ErrNotTrusted, "removing twice")
-	require.Equal(t, uint64(2), trustedQuery(t, f, nil).Pagination.Total)
+	require.Len(t, trustedQuery(t, f), 2)
 
 	// The members survive export and import.
 	gs, err := f.Keeper.ExportGenesis(f.Ctx)
@@ -282,4 +271,19 @@ func TestTrustedMessagesAreNotFeeExempt(t *testing.T) {
 		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgAddTrustedOperators{}), m.TypeURL)
 		require.NotEqual(t, sdk.MsgTypeURL(&types.MsgRemoveTrustedOperators{}), m.TypeURL)
 	}
+}
+
+// More than a page's worth of members, 150, all come in one answer, in
+// address order: the list is not paginated.
+func TestTrustedOperatorsManyMembers(t *testing.T) {
+	f := keepertest.NewFixture(t)
+	ms := newMsgServer(f)
+	members := make([]string, 150)
+	for i := range members {
+		members[i] = sample.AccAddress()
+	}
+	_, err := ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: members})
+	require.NoError(t, err)
+	sort.Strings(members)
+	require.Equal(t, members, trustedQuery(t, f))
 }

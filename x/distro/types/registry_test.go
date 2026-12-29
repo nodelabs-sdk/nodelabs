@@ -100,18 +100,6 @@ func TestTypeDefinitions(t *testing.T) {
 	_, _, ok = defs.RewardType(1, "network.other")
 	require.False(t, ok)
 
-	all, ok := defs.RewardTypes(1, "")
-	require.True(t, ok)
-	require.Equal(t, []string{"network.node", "staking.delegator", "staking.validator"}, ids(all), "in id order")
-	stakingOnly, ok := defs.RewardTypes(2, "staking")
-	require.True(t, ok)
-	require.Equal(t, []string{"staking.validator"}, ids(stakingOnly))
-	none, ok := defs.RewardTypes(2, "other")
-	require.True(t, ok)
-	require.Empty(t, none)
-	_, ok = defs.RewardTypes(4, "")
-	require.False(t, ok)
-
 	a2, ok := defs.Algorithm(2)
 	require.True(t, ok)
 	require.Equal(t, uint32(150), a2.EffectiveDay)

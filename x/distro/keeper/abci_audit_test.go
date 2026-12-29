@@ -112,7 +112,7 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
 		require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
 		require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
-		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDay))
+		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 		ctx = block(t, f, 103, at(t, "2026-11-10T03:00:00Z"))
 		require.Empty(t, eventsOf(ctx, types.EventTypeFinalizationBlocked), "reported once")
 		require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "still held")
@@ -130,7 +130,7 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		ctx := block(t, f, 102, at(t, "2026-11-13T00:00:00Z"))
 		var tallied []string
 		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
-			tallied = append(tallied, attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDay))
+			tallied = append(tallied, attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate))
 		}
 		require.Contains(t, tallied, "staking/2026-11-01")
 		require.NotContains(t, tallied, "network/2026-11-02")
@@ -138,6 +138,6 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		require.Len(t, mm, 1)
 		require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
 		require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
-		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDay))
+		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 	})
 }

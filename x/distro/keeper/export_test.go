@@ -104,3 +104,38 @@ func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32
 	c, err := k.closingChecks(ctx, collections.Join(typ, day))
 	return c.reasons, err
 }
+
+// SupportTotals is what SupportTotalsForTest sums over a challenge's
+// supporters.
+type SupportTotals struct {
+	Supporters            uint64
+	LicenseWeight         sdkmath.LegacyDec
+	ValidatorPower        sdkmath.Int
+	Stake                 sdkmath.Int
+	TrustedOperatorWeight uint64
+}
+
+// SupportTotalsForTest sums the weights each of a challenge's supporters
+// has now in each enabled voter group, read as the challenge support
+// totals read them (newSupportWeights, supporterWeights; D-223). No query
+// returns the totals yet; a test checks the readers through it.
+func SupportTotalsForTest(ctx context.Context, k Keeper, challengeID uint64) (SupportTotals, error) {
+	t := SupportTotals{LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt()}
+	b := k.newSupportWeights()
+	err := k.ChallengeSupporters.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](challengeID),
+		func(_ collections.Pair[uint64, string], s types.ChallengeSupporter) (bool, error) {
+			w, err := k.supporterWeights(ctx, b, s.Address)
+			if err != nil {
+				return true, err
+			}
+			t.Supporters++
+			t.LicenseWeight = t.LicenseWeight.Add(w.license)
+			t.ValidatorPower = t.ValidatorPower.Add(sdkmath.NewInt(w.power))
+			t.Stake = t.Stake.Add(w.stake)
+			if w.trusted {
+				t.TrustedOperatorWeight++
+			}
+			return false, nil
+		})
+	return t, err
+}

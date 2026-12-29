@@ -116,11 +116,11 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		want  error
 	}{
 		{"unknown distribution type", item16(0, func(it *types.ClaimItem) { it.DistributionType = "nosuch" }), nil, types.ErrUnknownDistributionType},
-		{"no such date", item16(0, func(it *types.ClaimItem) { it.Day = "2027-01-01" }), nil, types.ErrDistributionNotFound},
-		{"not finalized", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-17" }), nil, types.ErrDistributionNotFinalized},
+		{"no such date", item16(0, func(it *types.ClaimItem) { it.Date = "2027-01-01" }), nil, types.ErrDistributionNotFound},
+		{"not finalized", item16(0, func(it *types.ClaimItem) { it.Date = "2026-11-17" }), nil, types.ErrDistributionNotFinalized},
 		// A CLOSED date's rewards are all paid (D-180), but validity comes
 		// first: a proof that does not lead to its root fails as invalid.
-		{"closed, with a bad proof", item16(0, func(it *types.ClaimItem) { it.Day = "2026-11-14" }),
+		{"closed, with a bad proof", item16(0, func(it *types.ClaimItem) { it.Date = "2026-11-14" }),
 			func() func() {
 				undo := editDist("2026-11-14", func(d *types.Distribution) { d.Status, d.ClosedHeight = types.StatusClosed, 1 })
 				r := rc.dist(t, "2026-11-14").Summary.RewardCount
@@ -327,7 +327,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 	f.Store.SetTracer(nil)
 	names := map[byte]string{
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
-		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6", types.VotedRootsPrefix[0]: "voted roots",
+		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6", types.CandidateRootsPrefix[0]: "candidate roots",
 		types.ClaimChunksPrefix[0]: "chunks", types.ModuleTotalsPrefix[0]: "module totals",
 		23: "retired prefix 23", types.ClaimChunksToPrunePrefix[0]: "ClaimChunksToPrune",
 		types.DistributionClaimsPrefix[0]: "claims records", types.DistributionPruningPrefix[0]: "pruning records",
@@ -366,7 +366,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 
 // A batch of 50 items over 3 distributions reads and writes each
 // distribution once, each chunk once, the module totals once, and reads
-// each approved root's voted root once; and gives
+// each approved root's candidate root once; and gives
 // byte-identical state and the same payments as the same items sent one a
 // message, from the same state, in the same block.
 func TestClaimGroupedEqualsOneByOne(t *testing.T) {
@@ -413,7 +413,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
 	require.Equal(t, [2]int{1, 0}, ops["type states"], "the type state read once, never written")
 
-	require.Equal(t, [2]int{3, 0}, ops["voted roots"], "each distribution's approved root checked once")
+	require.Equal(t, [2]int{3, 0}, ops["candidate roots"], "each distribution's approved root checked once")
 	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])
@@ -712,7 +712,7 @@ func TestNewKeeperNeedsMinter(t *testing.T) {
 	registry := codectypes.NewInterfaceRegistry()
 	keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("minter")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_minter")), log.NewNopLogger(), "",
 		nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts},
-		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
+		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, keepertest.DefaultTreeFormats())
 }
 
 // ClaimedRewards gives the whole date's bits: on the finalized Nov 15, of
@@ -736,6 +736,6 @@ func TestClaimedRewardsQuery(t *testing.T) {
 	require.NotEqual(t, types.StatusFinalized, res.Status)
 	require.Zero(t, res.ClaimedRewardCount)
 	require.Equal(t, make([]byte, len(res.Bits)), res.Bits, "nothing claimed before finalization")
-	_, err = q.ClaimedRewards(rc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2027-01-01"})
+	_, err = q.ClaimedRewards(rc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2027-01-01"})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
 }

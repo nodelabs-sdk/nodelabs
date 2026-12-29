@@ -182,7 +182,7 @@ const (
 	// distributions_marked_stale does; empty for every other ruling.
 	EventTypeChallengeResolved = "challenge_resolved"
 	// EventTypeDistributionsMarkedStale is EventDistributionsMarkedStale: an
-	// uphold made dates stale (D-32, D-116). distribution_type, day and round
+	// uphold made dates stale (D-32, D-116). distribution_type, date and round
 	// are the upheld challenge's date and round, challenge_id the challenge,
 	// and stale_distributions each date it made stale as type/date/round,
 	// separated by commas, in date order. Not emitted when the uphold made
@@ -241,12 +241,12 @@ const (
 	// AttributeKeyID is a distribution type's id, on distribution_type_added
 	// and distribution_type_start_moved.
 	AttributeKeyID = "id"
-	// AttributeKeyStartDay and AttributeKeyEndDay are a type's first date
-	// and its last date, empty when it has none. AttributeKeyPreviousStartDay
+	// AttributeKeyStartDate and AttributeKeyEndDate are a type's first date
+	// and its last date, empty when it has none. AttributeKeyPreviousStartDate
 	// is the first date its record held before a move.
-	AttributeKeyStartDay         = "start_day"
-	AttributeKeyEndDay           = "end_day"
-	AttributeKeyPreviousStartDay = "previous_start_day"
+	AttributeKeyStartDate         = "start_date"
+	AttributeKeyEndDate           = "end_date"
+	AttributeKeyPreviousStartDate = "previous_start_date"
 	// AttributeKeyAdded and AttributeKeyRemoved are the trusted operators
 	// added and removed, separated by commas.
 	AttributeKeyAdded   = "added"
@@ -255,10 +255,12 @@ const (
 	AttributeKeyDistributionType = "distribution_type"
 	// AttributeKeyEffectiveDay is the date a pause or a resume takes effect
 	// from; AttributeKeyPreviousEffectiveDay is a pause's date before it.
+	// They keep their names until the pause and resume messages are
+	// reshaped, which renames them with the messages' effective_day.
 	AttributeKeyEffectiveDay         = "effective_day"
 	AttributeKeyPreviousEffectiveDay = "previous_effective_day"
-	// AttributeKeyDay is a date.
-	AttributeKeyDay = "day"
+	// AttributeKeyDate is a date, as YYYY-MM-DD text.
+	AttributeKeyDate = "date"
 	// AttributeKeySnapshotHeight is a snapshot's height.
 	AttributeKeySnapshotHeight = "snapshot_height"
 	// AttributeKeyPreviousSnapshotHeight is the height a correction
@@ -266,7 +268,7 @@ const (
 	AttributeKeyPreviousSnapshotHeight = "previous_snapshot_height"
 	// AttributeKeyRound, AttributeKeyStatus and AttributeKeyNextTallyTime
 	// describe a distribution. Every event about a distribution carries its
-	// type, day and round.
+	// type, date and round.
 	AttributeKeyRound         = "round"
 	AttributeKeyStatus        = "status"
 	AttributeKeyNextTallyTime = "next_tally_time"
@@ -302,7 +304,7 @@ const (
 	AttributeKeyFinalizedTotal = "finalized_total"
 	// AttributeKeyLimitCheck is on tally_run: empty when the tally read no
 	// limits (no root met every group, or the one that did has no usable
-	// voted root), else within, over, summary_check or unavailable, for the
+	// candidate root), else within, over, summary_check or unavailable, for the
 	// root that met every group: the approved root or blocked_root.
 	AttributeKeyLimitCheck = "limit_check"
 	// AttributeKeyBlockedRoot and AttributeKeyBlockedReasons are on
@@ -312,7 +314,7 @@ const (
 	AttributeKeyBlockedRoot    = "blocked_root"
 	AttributeKeyBlockedReasons = "blocked_reasons"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
-	// record mismatch: the record's kind (vote, voted_root, round or
+	// record mismatch: the record's kind (vote, candidate_root, round or
 	// distribution), the key it is stored under, and the fields that do not
 	// match, separated by commas, or "missing" when there is no record under
 	// the key. The finalize pass gives "status" for a type's last finalized

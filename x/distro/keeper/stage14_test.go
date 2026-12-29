@@ -32,19 +32,19 @@ func TestQueriesNotFoundStatus(t *testing.T) {
 		want *errorsmod.Error
 	}{
 		{"Distribution, no such date", func() error {
-			_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2030-01-01"})
+			_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2030-01-01"})
 			return err
 		}, types.ErrDistributionNotFound},
 		{"Distribution, unknown type", func() error {
-			_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "nosuch", Day: "2026-11-14"})
+			_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "nosuch", Date: "2026-11-14"})
 			return err
 		}, types.ErrDistributionNotFound},
 		{"ClaimedRewards, no such date", func() error {
-			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2030-01-01"})
+			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2030-01-01"})
 			return err
 		}, types.ErrDistributionNotFound},
 		{"ClaimedRewards, unknown type", func() error {
-			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "nosuch", Day: "2026-11-14"})
+			_, err := q.ClaimedRewards(ctx, &types.QueryClaimedRewardsRequest{DistributionType: "nosuch", Date: "2026-11-14"})
 			return err
 		}, types.ErrDistributionNotFound},
 		{"DistributionType", func() error {
@@ -73,7 +73,7 @@ func TestQueriesNotFoundStatus(t *testing.T) {
 		require.Contains(t, s.Message(), c.want.Error(), c.name)
 	}
 	// Other errors keep their own status: a malformed request is not a 404.
-	_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-13-01"})
+	_, err := q.Distribution(ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-13-01"})
 	require.Error(t, err)
 	require.NotEqual(t, codes.NotFound, status.Code(err))
 }

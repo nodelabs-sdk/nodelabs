@@ -72,6 +72,31 @@ func TestRejectionOnStaleApprovedDate(t *testing.T) {
 	resetAndReopen(t, lc, at(t, "2026-12-20T11:00:00Z"))
 }
 
+// A challenge filed in a later round: ChallengeSupporters names its type,
+// date, round and id from the challenge, so its round is the round it was
+// filed in, 2 here, and its supporters are its own.
+func TestChallengeSupportersOfALaterRound(t *testing.T) {
+	lc, second := staleFromApproved(t)
+	ctx := lc.tx(t, "2026-12-20T10:00:00Z")
+	_, err := lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: second})
+	require.NoError(t, err)
+	require.NoError(t, lcReject(lc, ctx, second))
+	resetAndReopen(t, lc, at(t, "2026-12-20T11:00:00Z"))
+
+	id := lc.file(t, lc.tx(t, "2026-12-20T11:00:10Z"), "2026-12-03")
+	c, err := lc.Keeper.Challenges.Get(lc.Ctx, id)
+	require.NoError(t, err)
+	require.Equal(t, uint32(2), c.Round, "filed in the reopened round")
+	res, err := queryServer(lc.Fixture).ChallengeSupporters(lc.Ctx, &types.QueryChallengeSupportersRequest{ChallengeId: id})
+	require.NoError(t, err)
+	require.Equal(t, "network", res.DistributionType)
+	require.Equal(t, "2026-12-03", res.Date)
+	require.Equal(t, uint32(2), res.Round)
+	require.Equal(t, id, res.ChallengeId)
+	require.Len(t, res.Supporters, 1, "the challenger, who supports their own challenge")
+	require.Equal(t, lc.challenger, res.Supporters[0].Address)
+}
+
 // Audit item 1, under D-50 reworded: an extension an hour after the uphold
 // fails with ErrChallengePeriodNotExtendable and changes nothing, since a
 // reset would clear it; the other challenge is still ruled on, and the
@@ -83,7 +108,7 @@ func TestExtensionOnStaleApprovedDate(t *testing.T) {
 	var err error
 	writes := storeOps(t, lc.Fixture, func() {
 		_, err = lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-			Day: "2026-12-03", MinRemaining: 30 * types.Day})
+			Date: "2026-12-03", MinRemaining: 30 * types.Day})
 	})
 	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
 	require.ErrorContains(t, err, "is STALE")
@@ -136,7 +161,7 @@ func TestVoteEventPreviousRootAfterReset(t *testing.T) {
 	ctx = lc.blockAtString(t, "2026-12-07T10:00:05Z") // reopens and votes
 	var found bool
 	for _, e := range eventsOf(ctx, types.EventTypeVote) {
-		if attr(t, e, types.AttributeKeyDay) == "2026-12-02" {
+		if attr(t, e, types.AttributeKeyDate) == "2026-12-02" {
 			found = true
 			require.Equal(t, "2", attr(t, e, types.AttributeKeyRound))
 			require.Equal(t, "", attr(t, e, types.AttributeKeyPreviousRoot), "the round-1 vote is not a standing vote of round 2")
@@ -170,7 +195,7 @@ func TestEndedRoundVoteDoesNotCount(t *testing.T) {
 	tallied := 0
 	lc.run(t, at(t, "2026-12-07T11:00:02Z"), at(t, "2026-12-12T00:00:00Z"), time.Hour, func(ctx sdk.Context) {
 		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
-			if attr(t, e, types.AttributeKeyDistributionType) == "network" && attr(t, e, types.AttributeKeyDay) == "2026-12-02" {
+			if attr(t, e, types.AttributeKeyDistributionType) == "network" && attr(t, e, types.AttributeKeyDate) == "2026-12-02" {
 				tallied++
 				require.Equal(t, "false", attr(t, e, types.AttributeKeyApproved))
 				require.Equal(t, "0", attr(t, e, types.AttributeKeyVotesCounted))
@@ -213,7 +238,7 @@ func TestResetsWhilePaused(t *testing.T) {
 	lc.run(t, at(t, "2026-12-11T11:00:02Z"), at(t, "2026-12-14T00:00:00Z"), time.Hour, func(ctx sdk.Context) {
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
 			if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-				approved[attr(t, e, types.AttributeKeyDay)] = ctx.BlockTime()
+				approved[attr(t, e, types.AttributeKeyDate)] = ctx.BlockTime()
 			}
 		}
 	})
@@ -241,7 +266,7 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	}
 	require.NotEmpty(t, early)
 	_, err := lc.ms.ExtendChallengePeriod(lc.tx(t, "2026-11-22T01:10:00Z"), &types.MsgExtendChallengePeriod{Signer: lc.owner,
-		DistributionType: "network", Day: early, MinRemaining: 6 * time.Hour})
+		DistributionType: "network", Date: early, MinRemaining: 6 * time.Hour})
 	require.NoError(t, err)
 	lc.run(t, at(t, "2026-11-22T02:00:02Z"), at(t, "2026-11-26T01:00:00Z"), time.Hour, nil)
 	var approved, voting []string
@@ -265,7 +290,7 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 		min  time.Duration
 	}{{late, 30 * types.Day}} {
 		_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-			Day: x.date, MinRemaining: x.min})
+			Date: x.date, MinRemaining: x.min})
 		require.NoError(t, err)
 	}
 	lateEnd, heldTally := lc.dist(t, late).ChallengePeriodEndTime, lc.dist(t, held).NextTallyTime
@@ -287,8 +312,8 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	require.NotContains(t, moved, held+":")
 	var extended []string
 	for _, e := range eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended) {
-		extended = append(extended, attr(t, e, types.AttributeKeyDay))
-		if attr(t, e, types.AttributeKeyDay) == early {
+		extended = append(extended, attr(t, e, types.AttributeKeyDate))
+		if attr(t, e, types.AttributeKeyDate) == early {
 			// Its approval applied the least end set while it was voting,
 			// and cleared it.
 			require.Empty(t, attr(t, e, types.AttributeKeyMinChallengePeriodEnd))
@@ -319,7 +344,7 @@ func TestResetGrantAndRoundRecordKey(t *testing.T) {
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, other, []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionResume}}))
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: other, DistributionType: "network", Day: "2026-12-04"})
+	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: other, DistributionType: "network", Date: "2026-12-04"})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	key := collections.Join3("network", day(t, "2026-12-04"), uint32(1))
@@ -333,7 +358,7 @@ func TestResetGrantAndRoundRecordKey(t *testing.T) {
 }
 
 // A date reset and approved again with a different root: the state
-// round-trips, though round 1's voted root no longer matches the date; an
+// round-trips, though round 1's candidate root no longer matches the date; an
 // uphold in round 2 names the round in its stale entries.
 func TestReapprovalWithAnotherRoot(t *testing.T) {
 	lc := staleDec2To5(t)
@@ -361,7 +386,7 @@ func TestReapprovalWithAnotherRoot(t *testing.T) {
 // Genesis: a date STALE from APPROVED keeps its approval in its round
 // record only: its root, halves and summary were cleared by the uphold, and
 // one carrying them is refused. An approved or finalized date's summary
-// must be its voted root's.
+// must be its candidate root's.
 func TestGenesisStaleFromApproved(t *testing.T) {
 	lc, _ := staleFromApproved(t)
 	base := lc.roundTrip(t)

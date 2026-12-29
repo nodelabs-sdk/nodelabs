@@ -91,7 +91,7 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	ev := eventsOf(ctx, types.EventTypeRewardClaimed)
 	require.Len(t, ev, 3)
 	for i, want := range []struct{ date, index string }{{"2026-11-16", "1"}, {"2026-11-15", "1"}, {"2026-11-16", "0"}} {
-		require.Equal(t, want.date, attr(t, ev[i], types.AttributeKeyDay), i)
+		require.Equal(t, want.date, attr(t, ev[i], types.AttributeKeyDate), i)
 		require.Equal(t, want.index, attr(t, ev[i], types.AttributeKeyIndex), i)
 		require.Equal(t, service, attr(t, ev[i], types.AttributeKeyClaimer), i)
 	}

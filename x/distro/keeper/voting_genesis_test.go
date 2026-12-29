@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +49,7 @@ func importInto(t *testing.T, vf *votingFixture, gs *types.GenesisState) *keeper
 }
 
 // Export then import gives identical state, with agents, the daily counts
-// of voting-agent changes, votes, voted roots and counters present, and the index
+// of voting-agent changes, votes, candidate roots and counters present, and the index
 // rebuilt.
 func TestGenesisRoundTripWithVoting(t *testing.T) {
 	vf, a, b, c := votedFixture(t)
@@ -57,7 +58,7 @@ func TestGenesisRoundTripWithVoting(t *testing.T) {
 	require.Len(t, exported.VotingAgents, 2, "c's voting agent was deleted")
 	require.Len(t, exported.AgentChangeCounters, 3)
 	require.Len(t, exported.Votes, 3)
-	require.Len(t, exported.VotedRoots, 3)
+	require.Len(t, exported.CandidateRoots, 3)
 	require.Len(t, exported.VoteCounters, 3)
 	for _, vc := range exported.VoteCounters {
 		want := map[string]uint32{a.agent: 1, b.agent: 2, c.agent: 1}[vc.Agent]
@@ -88,12 +89,40 @@ func TestGenesisRoundTripWithVoting(t *testing.T) {
 	_, err = q.VotingAgent(f.Ctx, &types.QueryVotingAgentRequest{Agent: c.agent})
 	require.ErrorIs(t, err, types.ErrVotingAgentNotFound)
 	f.Ctx = f.Ctx.WithBlockTime(vf.Ctx.BlockTime())
-	changes, err := q.AgentChanges(f.Ctx, &types.QueryAgentChangesRequest{Operator: c.operator})
-	require.NoError(t, err)
-	require.Equal(t, uint32(2), changes.Used)
+	require.Equal(t, uint32(2), agentChangesUsed(t, f, f.Ctx, c.operator))
 	f.Network.Activate(sdk.MustAccAddressFromBech32(a.agent), sdk.MustAccAddressFromBech32(a.operator))
 	_, err = newMsgServer(f).Vote(f.Ctx, a.vote("one"))
 	require.ErrorIs(t, err, types.ErrDuplicateVote)
+}
+
+// Genesis JSON names the voted-for roots candidate_roots and keeps each
+// stored record's numeric day; such a file imports and exports unchanged.
+func TestGenesisCandidateRootsJSON(t *testing.T) {
+	vf, _, _, _ := votedFixture(t)
+	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
+	require.NoError(t, err)
+	bz, err := vf.Cdc.MarshalJSON(exported)
+	require.NoError(t, err)
+
+	var raw map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(bz, &raw))
+	require.Contains(t, raw, "candidate_roots")
+	require.NotContains(t, raw, "voted_roots")
+	var roots []map[string]any
+	require.NoError(t, json.Unmarshal(raw["candidate_roots"], &roots))
+	require.Len(t, roots, 3)
+	for _, r := range roots {
+		require.Equal(t, float64(exported.CandidateRoots[0].Day), r["day"], "the stored day is a number")
+	}
+
+	var gs types.GenesisState
+	require.NoError(t, vf.Cdc.UnmarshalJSON(bz, &gs))
+	f := importInto(t, vf, &gs)
+	again, err := f.Keeper.ExportGenesis(f.Ctx)
+	require.NoError(t, err)
+	bz2, err := f.Cdc.MarshalJSON(again)
+	require.NoError(t, err)
+	require.JSONEq(t, string(bz), string(bz2))
 }
 
 // Genesis accepts only what the handlers can write: each case breaks one
@@ -107,11 +136,11 @@ func TestGenesisVotingValidation(t *testing.T) {
 		gs.VotingAgents = append([]types.VotingAgent{}, base.VotingAgents...)
 		gs.AgentChangeCounters = append([]types.AgentChangeCounter{}, base.AgentChangeCounters...)
 		gs.Votes = append([]types.Vote{}, base.Votes...)
-		gs.VotedRoots = append([]types.VotedRoot{}, base.VotedRoots...)
-		for i := range gs.VotedRoots {
-			s := gs.VotedRoots[i].Summary
+		gs.CandidateRoots = append([]types.CandidateRoot{}, base.CandidateRoots...)
+		for i := range gs.CandidateRoots {
+			s := gs.CandidateRoots[i].Summary
 			s.RewardTypeTotals = append([]types.RewardTypeAmount{}, s.RewardTypeTotals...)
-			gs.VotedRoots[i].Summary = s
+			gs.CandidateRoots[i].Summary = s
 		}
 		gs.VoteCounters = append([]types.VoteCounter{}, base.VoteCounters...)
 		gs.Distributions = append([]types.Distribution{}, base.Distributions...)
@@ -180,7 +209,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 			voteOf(gs, a.operator).Time = networkRound(gs).OpenedTime.Add(-time.Second)
 		}, "height must be at least 1 and time no earlier than its round opened"},
 		"vote short root":         {func(gs *types.GenesisState) { voteOf(gs, a.operator).Root = make([]byte, 31) }, "root is 31 bytes, not 32"},
-		"vote without summary":    {func(gs *types.GenesisState) { gs.VotedRoots = gs.VotedRoots[1:] }, "no voted root for its root"},
+		"vote without summary":    {func(gs *types.GenesisState) { gs.CandidateRoots = gs.CandidateRoots[1:] }, "no candidate root for its root"},
 		"vote in another round":   {func(gs *types.GenesisState) { voteOf(gs, a.operator).Round = 2 }, "is for round 2, but the distribution is in round 1"},
 		"vote listed twice":       {func(gs *types.GenesisState) { gs.Votes = append(gs.Votes, gs.Votes[0]) }, "listed twice"},
 		"vote bad implementation": {func(gs *types.GenesisState) { voteOf(gs, c.operator).Implementation.Id = "" }, "implementation id"},
@@ -192,14 +221,14 @@ func TestGenesisVotingValidation(t *testing.T) {
 			d.Status, d.Round, d.NextTallyTime = types.StatusWaiting, 0, nil
 		}, "the distribution has never opened"},
 
-		"summary root mismatch": {func(gs *types.GenesisState) { gs.VotedRoots[0].RewardsRoot = make([]byte, 32) },
+		"summary root mismatch": {func(gs *types.GenesisState) { gs.CandidateRoots[0].RewardsRoot = make([]byte, 32) },
 			"the join of summary_root and rewards_root is not the root"},
-		"summary listed twice": {func(gs *types.GenesisState) { gs.VotedRoots = append(gs.VotedRoots, gs.VotedRoots[0]) }, "listed twice"},
-		"summary totals":       {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardTotal = math.NewInt(1) }, "reward-type totals add up to 1000, the reward total is 1"},
+		"summary listed twice": {func(gs *types.GenesisState) { gs.CandidateRoots = append(gs.CandidateRoots, gs.CandidateRoots[0]) }, "listed twice"},
+		"summary totals":       {func(gs *types.GenesisState) { gs.CandidateRoots[0].Summary.RewardTotal = math.NewInt(1) }, "reward-type totals add up to 1000, the reward total is 1"},
 		"summary unknown type": {func(gs *types.GenesisState) {
-			gs.VotedRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
+			gs.CandidateRoots[0].Summary.RewardTypeTotals[0].RewardType = "staking.standard"
 		}, `reward type "staking.standard" is not one of "network"'s reward types`},
-		"summary leaf count 0": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.SummaryLeafCount = 0 },
+		"summary leaf count 0": {func(gs *types.GenesisState) { gs.CandidateRoots[0].Summary.SummaryLeafCount = 0 },
 			"summary_leaf_count is 0"},
 		"vote implementation with no id": {func(gs *types.GenesisState) {
 			voteOf(gs, c.operator).Implementation = types.Implementation{Major: 1}
@@ -207,7 +236,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 
 		"counter unused":      {func(gs *types.GenesisState) { gs.VoteCounters[0].Used = 0 }, "has used 0"},
 		"counter other round": {func(gs *types.GenesisState) { gs.VoteCounters[0].Round = 2 }, "is for round 2, but the distribution is in round 1"},
-		"summary without denomination": {func(gs *types.GenesisState) { gs.VotedRoots[0].Summary.RewardDenom = "" },
+		"summary without denomination": {func(gs *types.GenesisState) { gs.CandidateRoots[0].Summary.RewardDenom = "" },
 			"reward_denom is 0 bytes"},
 		"unapproved distribution with a denomination": {func(gs *types.GenesisState) {
 			network(gs).Summary = &types.DistributionSummary{RewardDenom: keepertest.TestRewardDenom}
@@ -221,10 +250,10 @@ func TestGenesisVotingValidation(t *testing.T) {
 	}
 	require.NoError(t, base.Validate(), "the edits did not change the base")
 
-	// A voted root under an algorithm the code does not give its date is
+	// A candidate root under an algorithm the code does not give its date is
 	// kept: after an upgrade the tally skips it, and apps vote again (D-194).
 	other := fresh()
-	other.VotedRoots[0].Summary.Algorithm = 2
+	other.CandidateRoots[0].Summary.Algorithm = 2
 	require.NoError(t, other.Validate())
 
 	// A vote and a counter need no voting agent now: a revoke deletes it and
@@ -281,11 +310,11 @@ func TestVotingInvariants(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, vf.Keeper.Votes.Set(vf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), sample.AccAddress()), v))
 		}, "is stored under"},
-		"vote without voted root": {func(t *testing.T, vf *votingFixture, a, _ voter) {
+		"vote without candidate root": {func(t *testing.T, vf *votingFixture, a, _ voter) {
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 			require.NoError(t, err)
-			require.NoError(t, vf.Keeper.VotedRoots.Remove(vf.Ctx, collections.Join4("network", v.Day, v.Round, v.Root)))
-		}, "no voted root"},
+			require.NoError(t, vf.Keeper.CandidateRoots.Remove(vf.Ctx, collections.Join4("network", v.Day, v.Round, v.Root)))
+		}, "no candidate root"},
 		"vote from another round": {func(t *testing.T, vf *votingFixture, a, _ voter) {
 			key := collections.Join4("network", day(t, voteDate), uint32(1), a.operator)
 			v, err := vf.Keeper.Votes.Get(vf.Ctx, key)
@@ -333,7 +362,7 @@ func TestVotingInvariants(t *testing.T) {
 
 // The voting-records invariant validates the exported state with the
 // network's coded types, as InitGenesis would. A reward type dropped from
-// code while voted roots still name it is not a fault (FB-6): the invariant
+// code while candidate roots still name it is not a fault (FB-6): the invariant
 // passes, as genesis validation does, so no node stops over it. A reward
 // type outside its distribution type's prefix is still reported. Before
 // FB-6 the dropped reward type was reported.
@@ -351,18 +380,18 @@ func TestVotingRecordsInvariantUsesCodedTypes(t *testing.T) {
 	require.NoError(t, exported.Validate())
 	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx), "a dropped reward type is not a fault")
 
-	// A voted root naming a reward type of another type is.
+	// A candidate root naming a reward type of another type is.
 	var key collections.Quad[string, uint32, uint32, []byte]
-	var root types.VotedRoot
-	require.NoError(t, vf.Keeper.VotedRoots.Walk(vf.Ctx, collections.NewPrefixedQuadRange[string, uint32, uint32, []byte]("network"),
-		func(k collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
+	var root types.CandidateRoot
+	require.NoError(t, vf.Keeper.CandidateRoots.Walk(vf.Ctx, collections.NewPrefixedQuadRange[string, uint32, uint32, []byte]("network"),
+		func(k collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (bool, error) {
 			key, root = k, r
 			return true, nil
 		}))
 	// The last total, so the totals stay in byte order.
 	tt := root.Summary.RewardTypeTotals
 	tt[len(tt)-1].RewardType = "staking.node.lite"
-	require.NoError(t, vf.Keeper.VotedRoots.Set(vf.Ctx, key, root))
+	require.NoError(t, vf.Keeper.CandidateRoots.Set(vf.Ctx, key, root))
 	err = vf.Keeper.CheckInvariants(vf.Ctx)
 	require.ErrorIs(t, err, types.ErrUnknownRewardType)
 	require.ErrorContains(t, err, `"staking.node.lite"`)

@@ -296,7 +296,7 @@ func TestCorrectSnapshot(t *testing.T) {
 		require.Equal(t, old-1, snapshotOf(t, lc.Fixture, date).Height)
 		ev := eventsOf(ctx, types.EventTypeSnapshotCorrected)
 		require.Len(t, ev, 1)
-		require.Equal(t, date, attr(t, ev[0], types.AttributeKeyDay))
+		require.Equal(t, date, attr(t, ev[0], types.AttributeKeyDate))
 		require.Equal(t, strconv.FormatInt(old-1, 10), attr(t, ev[0], types.AttributeKeySnapshotHeight))
 		require.Equal(t, strconv.FormatInt(old, 10), attr(t, ev[0], types.AttributeKeyPreviousSnapshotHeight))
 	}
@@ -321,7 +321,7 @@ func TestCorrectSnapshot(t *testing.T) {
 	require.Equal(t, uint32(2), d.Round)
 	require.Contains(t, []types.DistributionStatus{types.StatusApproved, types.StatusFinalized}, d.Status)
 	require.Equal(t, snapshotOf(t, lc.Fixture, "2026-11-17").Height, d.Summary.SnapshotHeight, "approved at the corrected height")
-	r1, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-17"), uint32(1), approved.ApprovedRoot))
+	r1, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-17"), uint32(1), approved.ApprovedRoot))
 	require.NoError(t, err)
 	require.Equal(t, d.Summary.SnapshotHeight+1, r1.Summary.SnapshotHeight, "round 1 was approved at the old height")
 	lc.roundTrip(t)
@@ -413,7 +413,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	step := func(when time.Time) sdk.Context {
 		ctx := lc.blockAt(t, when)
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
-			approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDay)+"/"+attr(t, e, types.AttributeKeyRound)] = when
+			approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate)+"/"+attr(t, e, types.AttributeKeyRound)] = when
 		}
 		castAll(ctx)
 		return ctx
@@ -459,7 +459,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	run("2026-11-24T01:00:02Z", "2026-11-24T10:00:00Z")
 	ctx = lc.tx(t, "2026-11-24T10:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
-		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Day: "2026-11-23",
+		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Date: "2026-11-23",
 			Summary: "the recorded snapshot height is one block too late", EvidenceUri: "ipfs://" + cidV1})
 		require.NoError(t, err)
 		leo = append(leo, res.ChallengeId)
@@ -499,10 +499,10 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	ctx = lc.tx(t, "2026-11-28T13:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
 		for _, date := range []string{"2026-11-23", "2026-11-24"} {
-			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: date})
+			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Date: date})
 			require.NoError(t, err, typ+" "+date)
 		}
-		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: "2026-11-25"})
+		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Date: "2026-11-25"})
 		require.ErrorIs(t, err, types.ErrNotStale)
 	}
 	height = nil
@@ -528,7 +528,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 		require.False(t, first.IsZero(), typ)
 		t.Logf("%s Nov 23 approved in round 2 at %s", typ, first)
 		r := roundOf(t, lc.Fixture, typ, "2026-11-23", 2)
-		vr, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4(typ, day(t, "2026-11-23"), uint32(2), r.ApprovedRoot))
+		vr, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4(typ, day(t, "2026-11-23"), uint32(2), r.ApprovedRoot))
 		require.NoError(t, err)
 		require.Equal(t, int64(9_555_519), vr.Summary.SnapshotHeight, "approved at the corrected height")
 		want := map[string]time.Time{

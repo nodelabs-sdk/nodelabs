@@ -26,7 +26,7 @@ func TestChallengePeriodExtendedEventAttributeOrder(t *testing.T) {
 	}
 	require.Equal(t, []string{
 		types.AttributeKeyDistributionType,
-		types.AttributeKeyDay,
+		types.AttributeKeyDate,
 		types.AttributeKeyRound,
 		types.AttributeKeyCause,
 		types.AttributeKeyChallengeID,

@@ -162,11 +162,11 @@ func TestGenesisTallyValidation(t *testing.T) {
 			rt.Day++
 			gs.RootTallies = append(gs.RootTallies, rt)
 		}, "no tally for its round"},
-		"root tally without a voted root": {func(gs *types.GenesisState) {
+		"root tally without a candidate root": {func(gs *types.GenesisState) {
 			rt := gs.RootTallies[0]
 			rt.DistributionType, rt.Root = "staking", otherRoot()
 			gs.RootTallies = append(gs.RootTallies, rt)
-		}, "no voted root for its root"},
+		}, "no candidate root for its root"},
 		"root tally with no votes": {func(gs *types.GenesisState) {
 			gs.RootTallies[0].VoteCount = 0
 		}, "a root tally has at least one counted vote"},
@@ -205,7 +205,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 			}
 			gs.Tallies, gs.RootTallies = keep, nil
 		}, "approved round 1 of network 2026-11-14 has no tally that approved it"},
-		"approved without the voted root of its root": {func(gs *types.GenesisState) {
+		"approved without the candidate root of its root": {func(gs *types.GenesisState) {
 			root := g.approvedRoot()
 			var votes []types.Vote
 			for _, v := range gs.Votes {
@@ -213,26 +213,26 @@ func TestGenesisTallyValidation(t *testing.T) {
 					votes = append(votes, v)
 				}
 			}
-			var voted []types.VotedRoot
-			for _, s := range gs.VotedRoots {
+			var voted []types.CandidateRoot
+			for _, s := range gs.CandidateRoots {
 				if !bytes.Equal(s.Root, root) {
 					voted = append(voted, s)
 				}
 			}
-			gs.Votes, gs.VotedRoots = votes, voted
+			gs.Votes, gs.CandidateRoots = votes, voted
 			g.dropApprovedRootTally(gs)
-		}, "approved round 1 of network 2026-11-14 has no voted root for its approved root"},
-		"approved without its voted root's values": {func(gs *types.GenesisState) {
+		}, "approved round 1 of network 2026-11-14 has no candidate root for its approved root"},
+		"approved without its candidate root's values": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.SummaryLeafCount++
 		}, "distribution network 2026-11-14 does not match its approved root (summary)"},
-		"approved in another denomination than its voted root": {func(gs *types.GenesisState) {
+		"approved in another denomination than its candidate root": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.RewardDenom = "uother"
 		}, "distribution network 2026-11-14 does not match its approved root (summary)"},
 		"approved root states another snapshot height": {func(gs *types.GenesisState) {
 			g.dist(gs, "network", voteDate).Summary.SnapshotHeight++
-			for i := range gs.VotedRoots {
-				if bytes.Equal(gs.VotedRoots[i].Root, g.approvedRoot()) {
-					gs.VotedRoots[i].Summary.SnapshotHeight++
+			for i := range gs.CandidateRoots {
+				if bytes.Equal(gs.CandidateRoots[i].Root, g.approvedRoot()) {
+					gs.CandidateRoots[i].Summary.SnapshotHeight++
 				}
 			}
 		}, "approved round 1 of network 2026-11-14 states snapshot height 9400001, not the recorded 9400000"},
@@ -412,8 +412,8 @@ func TestGenesisTallyValidation(t *testing.T) {
 
 // A denomination other than the coded reward_denom is accepted: an upgrade
 // that changes the denomination leaves earlier records in the old one, and
-// a claim on them fails (D-146, stage 6). A voted root and its approved
-// distribution, and a voted root that approved nothing, in another
+// a claim on them fails (D-146, stage 6). A candidate root and its approved
+// distribution, and a candidate root that approved nothing, in another
 // denomination pass Validate, CheckInvariants and InitGenesis, and export
 // then import gives identical state.
 func TestGenesisAcceptsAnotherRewardDenom(t *testing.T) {
@@ -429,10 +429,10 @@ func TestGenesisAcceptsAnotherRewardDenom(t *testing.T) {
 	require.NoError(t, tf.Keeper.Distributions.Set(tf.Ctx, key, d))
 	for _, root := range [][]byte{g.approvedRoot(), rootOf(g.b, "S")} {
 		rootKey := collections.Join4("network", day, uint32(1), root)
-		r, err := tf.Keeper.VotedRoots.Get(tf.Ctx, rootKey)
+		r, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, rootKey)
 		require.NoError(t, err)
 		r.Summary.RewardDenom = "uother"
-		require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, rootKey, r))
+		require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, rootKey, r))
 	}
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 

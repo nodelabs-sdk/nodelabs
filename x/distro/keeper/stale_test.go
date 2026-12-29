@@ -38,12 +38,12 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	watch := func(ctx sdk.Context) {
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
 			if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-				approved[attr(t, e, types.AttributeKeyDay)+"/"+attr(t, e, types.AttributeKeyRound)] = ctx.BlockTime()
+				approved[attr(t, e, types.AttributeKeyDate)+"/"+attr(t, e, types.AttributeKeyRound)] = ctx.BlockTime()
 			}
 		}
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionFinalized) {
 			if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-				finalized[attr(t, e, types.AttributeKeyDay)] = ctx.BlockTime()
+				finalized[attr(t, e, types.AttributeKeyDate)] = ctx.BlockTime()
 			}
 		}
 	}
@@ -150,7 +150,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	var opened []string
 	for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
 		if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-			opened = append(opened, attr(t, e, types.AttributeKeyDay)+"/"+attr(t, e, types.AttributeKeyRound))
+			opened = append(opened, attr(t, e, types.AttributeKeyDate)+"/"+attr(t, e, types.AttributeKeyRound))
 		}
 	}
 	var wantOpened []string

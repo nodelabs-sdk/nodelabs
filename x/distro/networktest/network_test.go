@@ -98,8 +98,8 @@ func (check) CheckSummary(string, uint32, types.DistributionSummary) ([]string, 
 // The example network passes, with and without a genesis, with a summary
 // check listing reasons or NoSummaryCheck.
 func TestCheckNetworkPasses(t *testing.T) {
-	require.NoError(t, networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), rules{}, types.NoSummaryCheck{}, written(), nil))
-	require.NoError(t, networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), rules{}, check{"example.a", "example.b"}, written(),
+	require.NoError(t, networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), rules{}, types.NoSummaryCheck{}, formats(), written(), nil))
+	require.NoError(t, networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), rules{}, check{"example.a", "example.b"}, formats(), written(),
 		types.DefaultGenesis()))
 }
 
@@ -111,11 +111,12 @@ func TestCheckNetworkFails(t *testing.T) {
 		written  []types.Algorithm
 		rules    types.LimitRules
 		check    types.SummaryCheck
+		formats  types.TreeFormats
 		schedule []networktest.ScheduleAmount
 		gs       *types.GenesisState
 	}
 	good := func() input {
-		return input{exampleNetwork(), exampleAlgorithms(), rules{}, types.NoSummaryCheck{}, written(), nil}
+		return input{exampleNetwork(), exampleAlgorithms(), rules{}, types.NoSummaryCheck{}, formats(), written(), nil}
 	}
 	for name, c := range map[string]struct {
 		edit func(*input)
@@ -145,7 +146,17 @@ func TestCheckNetworkFails(t *testing.T) {
 			in.gs = types.DefaultGenesis()
 			in.gs.TrustedOperators = []string{"not an address"}
 		}, "genesis:"},
-		"no limit rules": {func(in *input) { in.rules = nil }, "limit rules: none are given"},
+		"no limit rules":  {func(in *input) { in.rules = nil }, "limit rules: none are given"},
+		"no tree formats": {func(in *input) { in.formats = nil }, "tree formats: the list is empty"},
+		"tree formats out of order": {func(in *input) {
+			in.formats = types.TreeFormats{{Number: 1, EffectiveDay: start}, {Number: 1, EffectiveDay: start}}
+		}, "is not after entry 0's"},
+		"unsupported tree format version": {func(in *input) {
+			in.formats = append(in.formats, types.TreeFormat{Number: 2, EffectiveDay: start + 30})
+		}, "tree formats: version 2, from 2026-12-14, is not one this code supports"},
+		"tree formats start after a type": {func(in *input) {
+			in.formats = types.TreeFormats{{Number: 1, EffectiveDay: start + 1}}
+		}, "before the first version takes effect"},
 		"rules fail on a type's first date": {func(in *input) {
 			in.rules = rules{allocation: func(id string, day uint32) (math.Int, error) {
 				if id == "staking" && day == start {
@@ -214,7 +225,7 @@ func TestCheckNetworkFails(t *testing.T) {
 	} {
 		in := good()
 		c.edit(&in)
-		err := networktest.CheckNetwork(in.network, in.written, in.rules, in.check, in.schedule, in.gs)
+		err := networktest.CheckNetwork(in.network, in.written, in.rules, in.check, in.formats, in.schedule, in.gs)
 		require.ErrorContains(t, err, c.want, name)
 	}
 
@@ -223,7 +234,7 @@ func TestCheckNetworkFails(t *testing.T) {
 	in.written = in.written[:1]
 	in.check = nil
 	in.schedule = nil
-	err := networktest.CheckNetwork(in.network, in.written, in.rules, in.check, in.schedule, in.gs)
+	err := networktest.CheckNetwork(in.network, in.written, in.rules, in.check, in.formats, in.schedule, in.gs)
 	require.ErrorContains(t, err, "algorithm 2 is in code but not in the written-out copy")
 	require.ErrorContains(t, err, "summary check: none is given")
 	require.ErrorContains(t, err, "schedule: no amounts are written out")
@@ -243,9 +254,9 @@ func TestCheckNetworkStartupWithGenesis(t *testing.T) {
 			return rules{}.DistributionTypeAllocationForDay(id, day)
 		}}
 	}
-	err := networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), dropped(start+1), types.NoSummaryCheck{}, written(), gs)
+	err := networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), dropped(start+1), types.NoSummaryCheck{}, formats(), written(), gs)
 	require.NotContains(t, errString(err), "start-up")
-	err = networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), dropped(start+2), types.NoSummaryCheck{}, written(), gs)
+	err = networktest.CheckNetwork(exampleNetwork(), exampleAlgorithms(), dropped(start+2), types.NoSummaryCheck{}, formats(), written(), gs)
 	require.ErrorContains(t, err, `start-up: distribution type "network" on its first date not yet finalized, 2026-11-16`)
 }
 
@@ -269,3 +280,7 @@ func TestCheckAlgorithmsMatch(t *testing.T) {
 	b[1].EffectiveDay++
 	require.ErrorContains(t, networktest.CheckAlgorithmsMatch(exampleAlgorithms(), b), "effective date")
 }
+
+// formats is the example network's tree formats: version 1 from its first
+// date.
+func formats() types.TreeFormats { return types.TreeFormats{{Number: 1, EffectiveDay: start}} }

@@ -121,7 +121,7 @@ func TestStartupLimitRuleFailuresLogged(t *testing.T) {
 			logs := ruleLogs(t, f)
 			require.Len(t, logs, 1)
 			require.Equal(t, "staking", logs[0].DistributionType)
-			require.Equal(t, "2026-11-14", logs[0].Day)
+			require.Equal(t, "2026-11-14", logs[0].Date)
 			require.Equal(t, types.LimitReasonError, logs[0].Reason)
 			require.Contains(t, logs[0].Detail, c.detail)
 		})
@@ -194,7 +194,7 @@ func TestNewTypeStateSurvivesDiscardedFirstExecution(t *testing.T) {
 	require.Empty(t, eventsOf(next, types.EventTypeDistributionTypeAdded))
 }
 
-// A reward type dropped from code while voted roots of its type name it
+// A reward type dropped from code while candidate roots of its type name it
 // stops nothing (FB-6): the node starts, the invariants pass, and the state
 // exports to a genesis that validates with the new code and imports. Claims
 // on those dates fail until the definitions come back
@@ -218,14 +218,14 @@ func TestRewardTypeDroppedFromCodeRoundTrip(t *testing.T) {
 	require.NoError(t, vf.Keeper.CheckInvariants(vf.Ctx))
 	exported, err := vf.Keeper.ExportGenesis(vf.Ctx)
 	require.NoError(t, err)
-	require.NotEmpty(t, exported.VotedRoots)
+	require.NotEmpty(t, exported.CandidateRoots)
 	named := false
-	for _, r := range exported.VotedRoots {
+	for _, r := range exported.CandidateRoots {
 		for _, tt := range r.Summary.RewardTypeTotals {
 			named = named || tt.RewardType == "network.node.trust"
 		}
 	}
-	require.True(t, named, "a voted root still names the dropped reward type")
+	require.True(t, named, "a candidate root still names the dropped reward type")
 	require.NoError(t, exported.ValidateWithTypes(vf.Keeper.TypeDefinitions()))
 	g := importInto(t, vf, exported)
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
@@ -257,8 +257,8 @@ func TestStartupChecksAcceptValidChanges(t *testing.T) {
 	added := eventsOf(ctx, types.EventTypeDistributionTypeAdded)
 	require.Len(t, added, 1)
 	require.Equal(t, "extra", attr(t, added[0], types.AttributeKeyID))
-	require.Equal(t, "2026-11-17", attr(t, added[0], types.AttributeKeyStartDay))
-	require.Equal(t, "2026-12-31", attr(t, added[0], types.AttributeKeyEndDay))
+	require.Equal(t, "2026-11-17", attr(t, added[0], types.AttributeKeyStartDate))
+	require.Equal(t, "2026-12-31", attr(t, added[0], types.AttributeKeyEndDate))
 	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "extra")
 	require.NoError(t, err)
 	require.Equal(t, day(t, "2026-11-16"), s.LastFinalizedDay)
@@ -347,7 +347,7 @@ func TestStartupNewTypeOnRecordedDates(t *testing.T) {
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	var opened []string
 	for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
-		opened = append(opened, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDay))
+		opened = append(opened, attr(t, e, types.AttributeKeyDistributionType)+" "+attr(t, e, types.AttributeKeyDate))
 	}
 	require.Equal(t, []string{"extra 2026-11-14", "extra 2026-11-15"}, opened)
 	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
@@ -371,14 +371,14 @@ func TestSeedSnapshotsStartsPastType(t *testing.T) {
 	require.NoError(t, f.Keeper.SeedSnapshots(ctx, seed))
 	seeded := eventsOf(ctx, types.EventTypeSnapshotSeeded)
 	require.Len(t, seeded, 3)
-	require.Equal(t, "2026-11-11", attr(t, seeded[0], types.AttributeKeyDay))
+	require.Equal(t, "2026-11-11", attr(t, seeded[0], types.AttributeKeyDate))
 	require.Equal(t, "3", attr(t, seeded[0], types.AttributeKeySnapshotHeight))
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 
 	var opened []string
 	for _, e := range eventsOf(ctx, types.EventTypeDistributionOpened) {
 		if attr(t, e, types.AttributeKeyDistributionType) == "extra" {
-			opened = append(opened, attr(t, e, types.AttributeKeyDay))
+			opened = append(opened, attr(t, e, types.AttributeKeyDate))
 		}
 	}
 	require.Equal(t, []string{"2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15"}, opened)
@@ -484,9 +484,9 @@ func TestStartMovedEarlierBeforeFirstDate(t *testing.T) {
 	moved := eventsOf(ctx, types.EventTypeDistributionTypeStartMoved)
 	require.Len(t, moved, 1)
 	require.Equal(t, "network", attr(t, moved[0], types.AttributeKeyID))
-	require.Equal(t, "2026-11-20", attr(t, moved[0], types.AttributeKeyPreviousStartDay))
-	require.Equal(t, "2026-11-18", attr(t, moved[0], types.AttributeKeyStartDay))
-	require.Equal(t, "", attr(t, moved[0], types.AttributeKeyEndDay))
+	require.Equal(t, "2026-11-20", attr(t, moved[0], types.AttributeKeyPreviousStartDate))
+	require.Equal(t, "2026-11-18", attr(t, moved[0], types.AttributeKeyStartDate))
+	require.Equal(t, "", attr(t, moved[0], types.AttributeKeyEndDate))
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeAdded))
 	require.Equal(t, day(t, "2026-11-17"), lastFinalizedDay(t, f, "network"))
 	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "staking"))
@@ -675,7 +675,7 @@ func TestStartupRequiresVoteFeeExempt(t *testing.T) {
 // SDK Tree Format versions are never a start-up check (D-151): a node
 // whose state holds approved summaries in a version this code does not
 // support, and whose network code gives dates a version it does not
-// support, no usable version (0) or panics, starts and runs; genesis
+// support, or no version before its first entry, starts and runs; genesis
 // exports, validates and imports such a state. Votes and claims that need
 // the version fail instead (TestUnsupportedFormatVersion,
 // TestClaimUnderUnsupportedStoredFormat).
@@ -687,33 +687,25 @@ func TestStartupAcceptsUnsupportedFormat(t *testing.T) {
 	require.Equal(t, uint32(1), d.Summary.TreeFormat)
 	d.Summary.TreeFormat = 7
 	setDistribution(t, lc.Fixture, d)
-	// Its voted root, if still stored, states the same summary, as genesis
+	// Its candidate root, if still stored, states the same summary, as genesis
 	// requires.
-	require.NoError(t, lc.Keeper.VotedRoots.Walk(lc.Ctx, nil,
-		func(k collections.Quad[string, uint32, uint32, []byte], vr types.VotedRoot) (bool, error) {
+	require.NoError(t, lc.Keeper.CandidateRoots.Walk(lc.Ctx, nil,
+		func(k collections.Quad[string, uint32, uint32, []byte], vr types.CandidateRoot) (bool, error) {
 			if k.K1() == "network" && k.K2() == d.Day {
 				vr.Summary.TreeFormat = 7
-				require.NoError(t, lc.Keeper.VotedRoots.Set(lc.Ctx, k, vr))
+				require.NoError(t, lc.Keeper.CandidateRoots.Set(lc.Ctx, k, vr))
 			}
 			return false, nil
 		}))
 	lc.noVotes = true
 
-	for name, change := range map[string]func(){
-		"unsupported version": func() { lc.Formats.Default = 9 },
-		"no usable version":   func() { lc.Formats.Default = 0 },
-		"panic":               func() { lc.Formats.Before = func(uint32) { panic("the network's formats broke") } },
-	} {
-		t.Run(name, func(t *testing.T) {
-			change()
-			lc.SetTypes(lc.Types...)
-			lc.ms = newMsgServer(lc.Fixture)
-			require.NotPanics(t, func() { lc.blockAt(t, lc.Ctx.BlockTime().Add(time.Hour)) })
-			require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
-			lc.Formats.Default, lc.Formats.Before = 1, nil
-		})
-	}
-	lc.Formats.Default = 9
+	// A version the module does not support. The keeper refuses a list
+	// with version 0 when it is built (TestNewKeeperRefusesInvalidTreeFormats).
+	lc.SetTreeFormats(types.TreeFormats{{Number: 9, EffectiveDay: 0}})
+	lc.SetTypes(lc.Types...)
+	lc.ms = newMsgServer(lc.Fixture)
+	require.NotPanics(t, func() { lc.blockAt(t, lc.Ctx.BlockTime().Add(time.Hour)) })
+	require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
 	exported := lc.roundTrip(t)
 	var found bool
 	for _, e := range exported.Distributions {

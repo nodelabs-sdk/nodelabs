@@ -73,9 +73,9 @@ func TestMissingClaimsRecord(t *testing.T) {
 	saved := lc.claims(t, "2026-11-14")
 	q := queryServer(lc.Fixture)
 	query := func() []error {
-		_, e1 := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-11-14"})
-		_, e2 := q.Distributions(lc.Ctx, &types.QueryDistributionsRequest{DistributionType: "network", FromDay: "2026-11-14", ToDay: "2026-11-14"})
-		_, e3 := q.ClaimedRewards(lc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-14"})
+		_, e1 := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-11-14"})
+		_, e2 := q.Distributions(lc.Ctx, &types.QueryDistributionsRequest{DistributionType: "network", FromDate: "2026-11-14", ToDate: "2026-11-14"})
+		_, e3 := q.ClaimedRewards(lc.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2026-11-14"})
 		return []error{e1, e2, e3}
 	}
 	for i, err := range query() {
@@ -112,11 +112,11 @@ func TestMissingClaimsRecord(t *testing.T) {
 		})
 	}
 	// A voting date shows 0 claimed.
-	res, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-11-20"})
+	res, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-11-20"})
 	require.NoError(t, err)
 	require.NotEqual(t, types.StatusFinalized, res.Distribution.Status)
-	require.Zero(t, res.ClaimedRewardCount)
-	require.Equal(t, "0", res.ClaimedRewardTotal.String())
+	require.Zero(t, res.Distribution.ClaimedRewardCount)
+	require.Equal(t, "0", res.Distribution.ClaimedRewardTotal.String())
 }
 
 // A claim that would take claimed_reward_count past R fails with

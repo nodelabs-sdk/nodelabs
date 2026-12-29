@@ -98,7 +98,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		"2026-12-06": {types.StatusStale, nil},
 		"2026-12-07": {types.StatusWaiting, nil},
 	} {
-		res, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: date})
+		res, err := q.Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: date})
 		require.NoError(t, err)
 		d := res.Distribution
 		require.Equal(t, c.status, d.Status, date)
@@ -114,7 +114,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		for f, v := range got {
 			require.Equal(t, containsString(c.set, f), v != nil, "%s %s over gRPC", date, f)
 		}
-		list, err := q.Distributions(lc.Ctx, &types.QueryDistributionsRequest{DistributionType: "network", FromDay: date, ToDay: date})
+		list, err := q.Distributions(lc.Ctx, &types.QueryDistributionsRequest{DistributionType: "network", FromDate: date, ToDate: date})
 		require.NoError(t, err)
 		require.Len(t, list.Distributions, 1)
 		requireJSONTimes(t, jsonTimes(t, &list.Distributions[0], nil, distributionTimes...), c.set, date+" in Distributions")
@@ -126,7 +126,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 	d := lc.dist(t, "2026-12-01")
 	d.Status, d.ClosedHeight, d.ClosedTime = types.StatusClosed, d.FinalizedHeight, d.FinalizedTime
 	require.NoError(t, lc.Keeper.Distributions.Set(cctx, collections.Join("network", d.Day), d))
-	res, err := q.Distribution(cctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-12-01"})
+	res, err := q.Distribution(cctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-12-01"})
 	require.NoError(t, err)
 	requireJSONTimes(t, jsonTimes(t, res, []string{"distribution"}, distributionTimes...),
 		[]string{"challenge_period_end_time", "finalized_time", "closed_time"}, "CLOSED")
@@ -134,8 +134,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 	// UnfinalizedDistributions gives the next tally only while VOTING.
 	un, err := q.UnfinalizedDistributions(lc.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	require.Len(t, un.Types, 1)
-	for _, u := range un.Types[0].Distributions {
+	for _, u := range un.Distributions {
 		var set []string
 		if u.Status == types.StatusVoting {
 			set = append(set, "next_tally_time")
@@ -143,7 +142,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		if u.Status == types.StatusApproved {
 			set = append(set, "challenge_period_end_time")
 		}
-		requireJSONTimes(t, jsonTimes(t, &u, nil, "next_tally_time", "challenge_period_end_time"), set, "unfinalized "+types.DateFromDay(u.Day))
+		requireJSONTimes(t, jsonTimes(t, &u, nil, "next_tally_time", "challenge_period_end_time"), set, "unfinalized "+u.Date)
 	}
 
 	// Rounds: before approval, approved, and reset.
@@ -152,18 +151,18 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		"2026-12-02": {"approved_time"},
 		"2026-12-07": nil,
 	} {
-		rr, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Day: date})
+		rr, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: date})
 		require.NoError(t, err)
-		require.Len(t, rr.Rounds, 1)
+		require.Len(t, rr.DistributionRounds, 1)
 		if date == "2026-12-07" {
 			set = []string{"reset_time"}
-			if rr.Rounds[0].ApprovedHeight != 0 {
+			if rr.DistributionRounds[0].ApprovedHeight != 0 {
 				set = append(set, "approved_time")
 			}
 		}
-		requireJSONTimes(t, jsonTimes(t, &rr.Rounds[0], nil, "approved_time", "reset_time"), set, "round of "+date)
-		require.Equal(t, containsString(set, "approved_time"), rr.Rounds[0].ApprovedTime != nil, date)
-		require.Equal(t, containsString(set, "reset_time"), rr.Rounds[0].ResetTime != nil, date)
+		requireJSONTimes(t, jsonTimes(t, &rr.DistributionRounds[0], nil, "approved_time", "reset_time"), set, "round of "+date)
+		require.Equal(t, containsString(set, "approved_time"), rr.DistributionRounds[0].ApprovedTime != nil, date)
+		require.Equal(t, containsString(set, "reset_time"), rr.DistributionRounds[0].ResetTime != nil, date)
 	}
 
 	// Challenges: before review, under review, and resolved.
@@ -174,8 +173,8 @@ func TestUnsetTimesAreNull(t *testing.T) {
 	} {
 		res, err := q.Challenge(lc.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
 		require.NoError(t, err)
-		requireJSONTimes(t, jsonTimes(t, res, []string{"challenge", "challenge"}, "reviewed_time", "resolved_time"), set, "challenge")
-		c := res.Challenge.Challenge
+		requireJSONTimes(t, jsonTimes(t, res, []string{"challenge"}, "reviewed_time", "resolved_time"), set, "challenge")
+		c := res.Challenge
 		require.Equal(t, containsString(set, "reviewed_time"), c.ReviewedTime != nil)
 		require.Equal(t, containsString(set, "resolved_time"), c.ResolvedTime != nil)
 	}
@@ -263,14 +262,14 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 	require.NotPanics(t, func() { ctx = lc.blockAt(t, at(t, "2026-12-30T00:00:00Z")) })
 	fields := map[string]string{}
 	for _, e := range eventsOf(ctx, types.EventTypeRecordMismatch) {
-		fields[attr(t, e, types.AttributeKeyDay)] = attr(t, e, types.AttributeKeyFields)
+		fields[attr(t, e, types.AttributeKeyDate)] = attr(t, e, types.AttributeKeyFields)
 	}
 	require.Equal(t, "next_tally_time", fields[voting])
 	// Finalizing reports its date with EventFinalizationBlocked, reason
 	// record_mismatch, once.
 	blocked := map[string]sdk.Event{}
 	for _, e := range eventsOf(ctx, types.EventTypeFinalizationBlocked) {
-		blocked[attr(t, e, types.AttributeKeyDay)] = e
+		blocked[attr(t, e, types.AttributeKeyDate)] = e
 	}
 	require.Contains(t, blocked, approved)
 	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReason))
@@ -310,7 +309,7 @@ func TestApprovedWithoutChallengeEndRefusesExtensionAndRuling(t *testing.T) {
 	// The extension.
 	txCtx, write := ctx.CacheContext()
 	_, err = lc.ms.ExtendChallengePeriod(txCtx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Day: date, MinRemaining: 30 * types.Day})
+		Date: date, MinRemaining: 30 * types.Day})
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "APPROVED with no challenge_period_end_time")
 	if err == nil {

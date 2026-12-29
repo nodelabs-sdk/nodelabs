@@ -488,7 +488,7 @@ message MsgRevokeVotingAgent {
 message MsgRevokeVotingAgentResponse {}
 
 // MsgVote is the Msg/Vote request type (D-21). The summary, the chain ID,
-// the distribution type and the day rebuild the distribution summary leaf; with summary_proof it gives the summary root, and
+// the distribution type and the date rebuild the distribution summary leaf; with summary_proof it gives the summary root, and
 // SHA-256(0x02 || summary root || rewards_root) must equal root.
 message MsgVote {
   option (cosmos.msg.v1.signer) = "agent";
@@ -499,16 +499,16 @@ message MsgVote {
   string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the type's id.
   string distribution_type = 2;
-  // day is the distribution's date, YYYY-MM-DD.
-  string day = 3;
+  // date is the distribution's date, YYYY-MM-DD.
+  string date = 3;
   // round is the distribution's current round.
   uint32 round = 4;
-  // root is the voted root, 32 bytes.
+  // root is the candidate root, 32 bytes.
   bytes root = 5;
   // rewards_root is the rewards subtree root, 32 bytes.
   bytes rewards_root = 6;
   // summary is the distribution summary values, exactly as stored. Its
-  // algorithm must be the algorithm the network's code gives for the day,
+  // algorithm must be the algorithm the network's code gives for the date,
   // and the code must define it (D-194).
   DistributionSummary summary = 7 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // summary_proof is the distribution summary leaf's aunts, 32 bytes each,
@@ -533,8 +533,8 @@ message MsgFileChallenge {
   string challenger = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the challenged distribution's type.
   string distribution_type = 2;
-  // day is its date, YYYY-MM-DD.
-  string day = 3;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
   // summary is what is wrong, in the challenger's own words: required, at
   // most limits.max_evidence_summary_bytes of UTF-8 text.
   string summary = 4;
@@ -695,8 +695,8 @@ message MsgExtendChallengePeriod {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the distribution's type.
   string distribution_type = 2;
-  // day is its date, YYYY-MM-DD.
-  string day = 3;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
   // min_remaining is the least challenge time left, counted from now:
   // required, above 0 and at most extensions.challenge.max.
   google.protobuf.Duration min_remaining = 4 [(gogoproto.stdduration) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
@@ -759,8 +759,8 @@ message MsgResetDistribution {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // distribution_type is the distribution's type.
   string distribution_type = 2;
-  // day is its date, YYYY-MM-DD.
-  string day = 3;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
   // 4 held reason. The upheld challenge has the evidence and any
   // explanation of the ruling, and the reset's signer is in its event.
   reserved 4;
@@ -800,8 +800,8 @@ message MsgClaim {
 message ClaimItem {
   // distribution_type is the distribution's type.
   string distribution_type = 1;
-  // day is the distribution's date, YYYY-MM-DD.
-  string day = 2;
+  // date is the distribution's date, YYYY-MM-DD.
+  string date = 2;
   // index is the leaf's position in the rewards subtree, 0 to R - 1.
   uint64 index = 3;
   // recipient is who the reward is paid to: an account address, 20 or 32
@@ -865,8 +865,8 @@ enum ClaimResult {
 message RewardClaimResult {
   // distribution_type is the distribution's type.
   string distribution_type = 1;
-  // day is the distribution's date, YYYY-MM-DD.
-  string day = 2;
+  // date is the distribution's date, YYYY-MM-DD.
+  string date = 2;
   // index is the leaf's position in the rewards subtree.
   uint64 index = 3;
   // recipient is the reward's recipient.

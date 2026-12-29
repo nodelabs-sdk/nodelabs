@@ -95,7 +95,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 			return err
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotRecorded,
-			sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(snap.Day)),
+			sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(snap.Day)),
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snap.Height, 10))))
 	}
 	recordSnapshots(ctx, int(yesterday-first+1))
@@ -256,6 +256,6 @@ func checkSeed(ctx sdk.Context, snapshots []types.Snapshot, run types.SnapshotRu
 
 func emitSnapshotSeeded(ctx sdk.Context, s types.Snapshot) {
 	ctx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotSeeded,
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(s.Day)),
+		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(s.Day)),
 		sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(s.Height, 10))))
 }

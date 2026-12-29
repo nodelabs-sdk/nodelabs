@@ -75,7 +75,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		ctx := f.Ctx.WithBlockHeight(102).WithBlockTime(at(t, "2026-11-15T00:00:01Z"))
 		require.NotPanics(t, func() { err = f.Keeper.BeginBlock(ctx) }, name)
 		require.NoError(t, err, name)
-		_, err = queryServer(f).Limits(ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+		_, err = queryServer(f).Allocations(ctx, &types.QueryAllocationsRequest{Date: "2026-11-14"})
 		require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
 		le, ok := types.AsLimitError(err)
 		require.True(t, ok, name)

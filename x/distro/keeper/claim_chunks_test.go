@@ -127,7 +127,7 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 		r := sample.AccAddress()
 		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
 		lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = on, 1 })
-		// One more than the leaves pay, in the voted root's summary too.
+		// One more than the leaves pay, in the candidate root's summary too.
 		editApprovedSummary(t, lc.Fixture, "network", "2026-11-14", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(13) })
 		mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
 		require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestClaimChunksPrePruneCheck(t *testing.T) {
 		require.Len(t, kept, 1, name)
 		require.Equal(t, d.Status.ShortName(), attr(t, kept[0], types.AttributeKeyStatus), name)
 		require.Equal(t, "network", attr(t, kept[0], types.AttributeKeyDistributionType), name+": the key's type")
-		require.Equal(t, "2026-11-14", attr(t, kept[0], types.AttributeKeyDay), name+": the key's date")
+		require.Equal(t, "2026-11-14", attr(t, kept[0], types.AttributeKeyDate), name+": the key's date")
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), name)
 		require.False(t, queued(t, lc, "2026-11-14"), name)
 		require.Zero(t, queuedCount(t, lc.Fixture), name)

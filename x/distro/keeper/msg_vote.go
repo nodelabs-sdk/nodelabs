@@ -69,7 +69,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	if err := k.requireNetwork(); err != nil {
 		return t, err
 	}
-	day, err := types.DayFromDate(msg.Day)
+	day, err := types.DayFromDate(msg.Date)
 	if err != nil {
 		return t, err
 	}
@@ -97,12 +97,12 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 	switch t.dist.Status {
 	case types.StatusVoting:
 	case types.StatusWaiting, types.StatusStale:
-		return t, types.ErrDistributionNotVoting.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status.ShortName())
+		return t, types.ErrDistributionNotVoting.Wrapf("%s %s is %s", msg.DistributionType, msg.Date, t.dist.Status.ShortName())
 	default:
-		return t, types.ErrDistributionApproved.Wrapf("%s %s is %s", msg.DistributionType, msg.Day, t.dist.Status.ShortName())
+		return t, types.ErrDistributionApproved.Wrapf("%s %s is %s", msg.DistributionType, msg.Date, t.dist.Status.ShortName())
 	}
 	if msg.Round != t.dist.Round {
-		return t, types.ErrWrongRound.Wrapf("%s %s is in round %d, not %d", msg.DistributionType, msg.Day, t.dist.Round, msg.Round)
+		return t, types.ErrWrongRound.Wrapf("%s %s is in round %d, not %d", msg.DistributionType, msg.Date, t.dist.Round, msg.Round)
 	}
 
 	t.key = collections.Join4(msg.DistributionType, day, msg.Round, t.agent.Operator)
@@ -147,7 +147,7 @@ func (k Keeper) useVoteAllowance(ctx context.Context, msg *types.MsgVote, t vote
 	}
 	if c.Used >= params.Voting.Agents.MaxVotesPerRound {
 		return types.ErrVoteLimitReached.Wrapf("agent %s has used its %d votes on %s %s in round %d",
-			msg.Agent, params.Voting.Agents.MaxVotesPerRound, msg.DistributionType, msg.Day, t.dist.Round)
+			msg.Agent, params.Voting.Agents.MaxVotesPerRound, msg.DistributionType, msg.Date, t.dist.Round)
 	}
 	c.Used++
 	return k.VoteCounters.Set(ctx, key, c)
@@ -250,7 +250,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 	if len(reasons) > 0 {
 		recordSummaryRefused(ctx, msg.DistributionType, StageVote, reasons)
 		return nil, types.ErrSummaryCheckFailed.Wrapf("the network's summary check gives %s %s: %s",
-			msg.DistributionType, msg.Day, strings.Join(reasons, ", "))
+			msg.DistributionType, msg.Date, strings.Join(reasons, ", "))
 	}
 
 	snapshot, err := k.Snapshots.Get(ctx, t.day)
@@ -269,10 +269,10 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 		return nil, err
 	}
 	votedKey := collections.Join4(msg.DistributionType, t.day, msg.Round, msg.Root)
-	if has, err := k.VotedRoots.Has(ctx, votedKey); err != nil {
+	if has, err := k.CandidateRoots.Has(ctx, votedKey); err != nil {
 		return nil, err
 	} else if !has {
-		if err := k.VotedRoots.Set(ctx, votedKey, types.VotedRoot{
+		if err := k.CandidateRoots.Set(ctx, votedKey, types.CandidateRoot{
 			DistributionType: msg.DistributionType, Day: t.day, Round: msg.Round, Root: msg.Root,
 			SummaryRoot: summaryRoot[:], RewardsRoot: msg.RewardsRoot, Summary: msg.Summary,
 		}); err != nil {
@@ -288,7 +288,7 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 	}
 	common := []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyDistributionType, msg.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, msg.Day),
+		sdk.NewAttribute(types.AttributeKeyDate, msg.Date),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(msg.Round), 10)),
 		sdk.NewAttribute(types.AttributeKeyOperator, vote.Operator),
 		sdk.NewAttribute(types.AttributeKeyAgent, vote.Agent),
@@ -316,8 +316,8 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 // checkVoteFormatVersion is the vote's tree format check (D-173, D-151): the
 // summary's SDK Tree Format version must be the date's version under the
 // running code (ErrWrongFormatVersion), and the running code must support
-// it (ErrUnsupportedFormatVersion). A date for which the network's code
-// gives no usable version (0, or a panic) fails with
+// it (ErrUnsupportedFormatVersion). A date before the first entry of the
+// network's tree formats has no version and fails with
 // ErrUnsupportedFormatVersion whatever the summary states: no version can
 // be right for it.
 func (k Keeper) checkVoteFormatVersion(stated, day uint32) error {

@@ -112,11 +112,11 @@ var (
 	DistributionRoundsPrefix = collections.NewPrefix(9)
 
 	// Votes and tallies (2.5).
-	VotesPrefix        = collections.NewPrefix(10)
-	VotedRootsPrefix   = collections.NewPrefix(11)
-	RootTalliesPrefix  = collections.NewPrefix(12)
-	TalliesPrefix      = collections.NewPrefix(13)
-	VoteCountersPrefix = collections.NewPrefix(14)
+	VotesPrefix          = collections.NewPrefix(10)
+	CandidateRootsPrefix = collections.NewPrefix(11)
+	RootTalliesPrefix    = collections.NewPrefix(12)
+	TalliesPrefix        = collections.NewPrefix(13)
+	VoteCountersPrefix   = collections.NewPrefix(14)
 
 	// Voting agents (2.6). VotingAgents is keyed by agent and holds one
 	// record per authorized agent; a revoke deletes it. AgentsByOperator is

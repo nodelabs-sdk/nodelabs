@@ -20,44 +20,37 @@ const _ = grpc.SupportPackageIsVersion7
 
 const (
 	Query_Params_FullMethodName                   = "/distro.v2.Query/Params"
-	Query_Actions_FullMethodName                  = "/distro.v2.Query/Actions"
-	Query_Grants_FullMethodName                   = "/distro.v2.Query/Grants"
-	Query_GrantsByGrantee_FullMethodName          = "/distro.v2.Query/GrantsByGrantee"
-	Query_GrantsByScope_FullMethodName            = "/distro.v2.Query/GrantsByScope"
-	Query_Can_FullMethodName                      = "/distro.v2.Query/Can"
-	Query_Totals_FullMethodName                   = "/distro.v2.Query/Totals"
 	Query_Config_FullMethodName                   = "/distro.v2.Query/Config"
 	Query_TrustedOperators_FullMethodName         = "/distro.v2.Query/TrustedOperators"
-	Query_DistributionType_FullMethodName         = "/distro.v2.Query/DistributionType"
+	Query_Actions_FullMethodName                  = "/distro.v2.Query/Actions"
+	Query_Grants_FullMethodName                   = "/distro.v2.Query/Grants"
+	Query_GranteeGrants_FullMethodName            = "/distro.v2.Query/GranteeGrants"
+	Query_Allocations_FullMethodName              = "/distro.v2.Query/Allocations"
+	Query_Totals_FullMethodName                   = "/distro.v2.Query/Totals"
 	Query_DistributionTypes_FullMethodName        = "/distro.v2.Query/DistributionTypes"
-	Query_RewardType_FullMethodName               = "/distro.v2.Query/RewardType"
-	Query_RewardTypes_FullMethodName              = "/distro.v2.Query/RewardTypes"
-	Query_Algorithm_FullMethodName                = "/distro.v2.Query/Algorithm"
+	Query_DistributionType_FullMethodName         = "/distro.v2.Query/DistributionType"
 	Query_Algorithms_FullMethodName               = "/distro.v2.Query/Algorithms"
-	Query_ActiveAlgorithm_FullMethodName          = "/distro.v2.Query/ActiveAlgorithm"
-	Query_AlgorithmsInUse_FullMethodName          = "/distro.v2.Query/AlgorithmsInUse"
-	Query_TreeFormatVersion_FullMethodName        = "/distro.v2.Query/TreeFormatVersion"
-	Query_TreeFormatVersionsInUse_FullMethodName  = "/distro.v2.Query/TreeFormatVersionsInUse"
-	Query_Limits_FullMethodName                   = "/distro.v2.Query/Limits"
-	Query_Snapshot_FullMethodName                 = "/distro.v2.Query/Snapshot"
+	Query_Algorithm_FullMethodName                = "/distro.v2.Query/Algorithm"
+	Query_TreeFormats_FullMethodName              = "/distro.v2.Query/TreeFormats"
 	Query_Snapshots_FullMethodName                = "/distro.v2.Query/Snapshots"
-	Query_Distribution_FullMethodName             = "/distro.v2.Query/Distribution"
+	Query_Snapshot_FullMethodName                 = "/distro.v2.Query/Snapshot"
 	Query_Distributions_FullMethodName            = "/distro.v2.Query/Distributions"
+	Query_Distribution_FullMethodName             = "/distro.v2.Query/Distribution"
 	Query_UnfinalizedDistributions_FullMethodName = "/distro.v2.Query/UnfinalizedDistributions"
-	Query_VotingAgent_FullMethodName              = "/distro.v2.Query/VotingAgent"
-	Query_VotingAgents_FullMethodName             = "/distro.v2.Query/VotingAgents"
-	Query_AgentChanges_FullMethodName             = "/distro.v2.Query/AgentChanges"
-	Query_Vote_FullMethodName                     = "/distro.v2.Query/Vote"
-	Query_Votes_FullMethodName                    = "/distro.v2.Query/Votes"
-	Query_VotedRoots_FullMethodName               = "/distro.v2.Query/VotedRoots"
-	Query_VoteAllowance_FullMethodName            = "/distro.v2.Query/VoteAllowance"
-	Query_RootTallies_FullMethodName              = "/distro.v2.Query/RootTallies"
-	Query_Tally_FullMethodName                    = "/distro.v2.Query/Tally"
 	Query_DistributionRounds_FullMethodName       = "/distro.v2.Query/DistributionRounds"
-	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
-	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
-	Query_ChallengeSupporters_FullMethodName      = "/distro.v2.Query/ChallengeSupporters"
+	Query_DistributionRound_FullMethodName        = "/distro.v2.Query/DistributionRound"
 	Query_ClaimedRewards_FullMethodName           = "/distro.v2.Query/ClaimedRewards"
+	Query_VotingAgents_FullMethodName             = "/distro.v2.Query/VotingAgents"
+	Query_VotingAgent_FullMethodName              = "/distro.v2.Query/VotingAgent"
+	Query_Votes_FullMethodName                    = "/distro.v2.Query/Votes"
+	Query_Vote_FullMethodName                     = "/distro.v2.Query/Vote"
+	Query_VoteAllowance_FullMethodName            = "/distro.v2.Query/VoteAllowance"
+	Query_CandidateRoots_FullMethodName           = "/distro.v2.Query/CandidateRoots"
+	Query_Tally_FullMethodName                    = "/distro.v2.Query/Tally"
+	Query_RootTallies_FullMethodName              = "/distro.v2.Query/RootTallies"
+	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
+	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
+	Query_ChallengeSupporters_FullMethodName      = "/distro.v2.Query/ChallengeSupporters"
 )
 
 // QueryClient is the client API for Query service.
@@ -66,152 +59,105 @@ const (
 type QueryClient interface {
 	// Params queries the module parameters, including the owner.
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary, compiled into the binary: the
-	// module's own actions and the network's (D-182).
-	Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error)
-	// Grants queries every access grant.
-	Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error)
-	// GrantsByGrantee queries the grants held by an address.
-	GrantsByGrantee(ctx context.Context, in *QueryGrantsByGranteeRequest, opts ...grpc.CallOption) (*QueryGrantsByGranteeResponse, error)
-	// GrantsByScope queries the grants with a scope. The module's actions
-	// take no scope, so every grant is under the empty scope, which is
-	// requested with no scope parameter. scope is a query parameter, not a
-	// path segment, so the empty scope can be requested over REST.
-	GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error)
-	// Can reports whether a grantee holds an action. The module's actions take
-	// no scope: leave scope empty.
-	Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error)
-	// Totals queries the module's running totals, minted_total and
-	// finalized_total (D-166), the network's schedule through yesterday and
-	// the part of it from the earliest type's start date, the reward coin's
-	// supply and its limit through yesterday (D-164), and supply.max_supply
-	// when set (D-189): the figures each claim is checked against. It fails
-	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
-	Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(ctx context.Context, in *QueryConfigRequest, opts ...grpc.CallOption) (*QueryConfigResponse, error)
-	// TrustedOperators queries the trusted group's members and their count
-	// (D-154). The count is the page response's total: given by default, and
-	// on request (count_total) for a first page with a limit.
+	// TrustedOperators queries every account in the trusted operator group, in
+	// address order, in one answer (D-154).
 	TrustedOperators(ctx context.Context, in *QueryTrustedOperatorsRequest, opts ...grpc.CallOption) (*QueryTrustedOperatorsResponse, error)
-	// DistributionType queries one distribution type an algorithm in code
-	// lists: its id, its last finalized date and its pause. The dates it
-	// covers come from the algorithms that list it (Query/Algorithms, D-192),
-	// and its reward types from each algorithm (Query/RewardTypes).
-	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
+	// Actions queries every action that can be granted, compiled into the
+	// binary: the module's own, then the network's (D-182).
+	Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error)
+	// Grants queries every access grant.
+	Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error)
+	// GranteeGrants queries the grants one address holds.
+	GranteeGrants(ctx context.Context, in *QueryGranteeGrantsRequest, opts ...grpc.CallOption) (*QueryGranteeGrantsResponse, error)
+	// Allocations queries the most every distribution type together, and each
+	// type on its own, can pay for a date, as the network's code gives it now
+	// (D-165, D-197). Nothing is read from state.
+	Allocations(ctx context.Context, in *QueryAllocationsRequest, opts ...grpc.CallOption) (*QueryAllocationsResponse, error)
+	// Totals queries what the module has minted and finalized, the reward
+	// coin's supply, and the limits each claim checks them against (D-164,
+	// D-166, D-189). It fails with ErrLimitUnavailable when the schedule cannot
+	// be read (D-150).
+	Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error)
 	// DistributionTypes queries every distribution type an algorithm in code
-	// lists, in id order, each as Query/DistributionType gives it.
+	// lists, in id order, with its last finalized date and its pause.
 	DistributionTypes(ctx context.Context, in *QueryDistributionTypesRequest, opts ...grpc.CallOption) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm in the running code
-	// lists it (D-192).
-	RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm in the running code
-	// lists, optionally of one distribution type (D-192).
-	RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error)
-	// Algorithm queries one algorithm in the running code (D-192). It fails
-	// with ErrAlgorithmNotFound for a number the code does not define.
-	Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error)
-	// Algorithms queries every algorithm in the running code, in number
-	// order.
+	// DistributionType queries one distribution type, as DistributionTypes
+	// gives it.
+	DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error)
+	// Algorithms queries every algorithm in the running code, in number order
+	// (D-192).
 	Algorithms(ctx context.Context, in *QueryAlgorithmsRequest, opts ...grpc.CallOption) (*QueryAlgorithmsResponse, error)
-	// ActiveAlgorithm queries the algorithm the running code gives a date:
-	// the one with the latest effective date on or before it. It fails with
-	// ErrAlgorithmNotFound for a date before the first algorithm.
-	ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error)
-	// AlgorithmsInUse queries the algorithms used by distributions that are
-	// not closed, and whether the running code still defines each, so a
-	// release can be checked before it drops one (D-192).
-	AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error)
-	// TreeFormatVersion queries the SDK Tree Format version the network's code
-	// gives a date, and whether the running code supports it (D-173).
-	TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error)
-	// TreeFormatVersionsInUse queries the SDK Tree Format versions used by
-	// distributions that are not closed, and whether the running code
-	// supports each, so a release can be checked before it drops one (D-151).
-	TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error)
-	// Limits queries the distribution type's allocation the network's code
-	// gives a date now (D-148, D-197). Nothing about it is stored. Limits the
-	// network applies in its summary check are not included. It fails with
-	// ErrLimitUnavailable when the limit rules fail (D-150).
-	Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error)
-	// Snapshot queries one day's snapshot record (D-5).
-	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
-	// Snapshots queries the snapshot records, optionally within a day range.
+	// Algorithm queries one algorithm in the running code. It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error)
+	// TreeFormats queries every SDK Tree Format version in the network's code,
+	// with the first date it applies to, in date order (D-173).
+	TreeFormats(ctx context.Context, in *QueryTreeFormatsRequest, opts ...grpc.CallOption) (*QueryTreeFormatsResponse, error)
+	// Snapshots queries the snapshot heights of a range of dates, reading only
+	// the dates in the range.
 	Snapshots(ctx context.Context, in *QuerySnapshotsRequest, opts ...grpc.CallOption) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record, with its current
-	// round's record (when it opened, when it was approved and its approved
-	// root) and whether it is paused, worked out from its type (D-127).
-	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
-	// Distributions queries distributions, optionally by type, status and day
-	// range, in (type, day) order: each its full record and whether it is
-	// paused. The read starts at from_day and stops after to_day, so dates
-	// outside the range are not read. A status filter scans the dates in the
-	// range; there is no status index (D-125).
+	// Snapshot queries one date's snapshot height (D-5).
+	Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error)
+	// Distributions queries distributions, optionally of one type, in some
+	// statuses and in a range of dates, by type then date. The read starts at
+	// from_date and stops after to_date, so dates outside the range are not
+	// read. A status filter checks the dates in the range; there is no status
+	// index (D-125).
 	Distributions(ctx context.Context, in *QueryDistributionsRequest, opts ...grpc.CallOption) (*QueryDistributionsResponse, error)
-	// UnfinalizedDistributions queries, for each type or the one named, its
-	// last_finalized_day, its pause, and every distribution after
-	// last_finalized_day with its status, round, snapshot height,
-	// next_tally_time, approved root if approved, and
-	// challenge_period_end_time. Dates finalize in order, so these are every
-	// distribution that can still change. Apps poll it instead of one query
-	// per type and date.
+	// Distribution queries one distribution, the same entry as in
+	// Distributions.
+	Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error)
+	// UnfinalizedDistributions queries every distribution after its type's last
+	// finalized date, by type then date, in one flat list. Dates finalize in
+	// order, so these are every distribution that can still change.
 	UnfinalizedDistributions(ctx context.Context, in *QueryUnfinalizedDistributionsRequest, opts ...grpc.CallOption) (*QueryUnfinalizedDistributionsResponse, error)
-	// VotingAgent queries a voting agent and its operator (D-16).
-	VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error)
-	// VotingAgents queries an operator's voting agents, in agent order. A
-	// revoked voting agent is deleted: past voting agents are in the events.
+	// DistributionRounds queries every round of a distribution, in round
+	// order: each round's record (D-80).
+	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
+	// DistributionRound queries one round of a distribution, by its number.
+	DistributionRound(ctx context.Context, in *QueryDistributionRoundRequest, opts ...grpc.CallOption) (*QueryDistributionRoundResponse, error)
+	// ClaimedRewards queries which of a distribution's rewards are claimed,
+	// one bit per reward for the whole date, read from its claim chunks.
+	ClaimedRewards(ctx context.Context, in *QueryClaimedRewardsRequest, opts ...grpc.CallOption) (*QueryClaimedRewardsResponse, error)
+	// VotingAgents queries an operator's voting agents, in agent address
+	// order, in one answer. A revoked voting agent is deleted: past voting
+	// agents are in the events.
 	VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error)
-	// AgentChanges queries how many authorize and revoke messages an operator
-	// has sent today (UTC), paid or not, and the daily limit,
-	// voting.agents.max_changes_per_day (D-142).
-	AgentChanges(ctx context.Context, in *QueryAgentChangesRequest, opts ...grpc.CallOption) (*QueryAgentChangesResponse, error)
-	// Vote queries an operator's vote on a distribution in its current round,
-	// or in the round named (D-168), whether that round is stale or was reset,
-	// It fails with ErrRecordsPruned once pruning of the distribution's
-	// votes has started (DistributionPruning).
-	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, every round's,
-	// optionally of one round, root or implementation id, for analysis off
-	// chain. It fails with ErrRecordsPruned once pruning of the
-	// distribution's votes has started (DistributionPruning, D-169). A vote's
-	// algorithm is in its root's VotedRoot record (VotedRoots).
+	// VotingAgent queries a voting agent and the operator it votes for (D-16).
+	VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error)
+	// Votes queries every vote in one round of a distribution, in operator
+	// order. It fails with ErrRecordsPruned once pruning of the
+	// distribution's votes has started (DistributionPruning, D-169).
 	Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error)
-	// VotedRoots queries the roots voted for on a distribution in a round,
-	// with their halves and summaries, by default its current round.
-	VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error)
-	// VoteAllowance queries how much of its vote allowance an agent has used
-	// on a distribution in its current round, zero-fee and paid votes
-	// together, and the limit (D-20, D-142). It fails with ErrRecordsPruned
-	// once pruning of the distribution's vote counters has started.
+	// Vote queries an operator's vote in one round of a distribution. It fails
+	// with ErrRecordsPruned once pruning of the distribution's votes has
+	// started.
+	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
+	// VoteAllowance queries how many votes an agent has used on a distribution
+	// in its current round, and the most it can use (D-20, D-142). It answers
+	// only while the agent can vote on the distribution.
 	VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error)
-	// RootTallies queries a round's root tallies from its latest tally, by
-	// default for the distribution's current round.
-	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
+	// CandidateRoots queries each root voted for in one round of a
+	// distribution, with its two halves and its summary, in root order.
+	CandidateRoots(ctx context.Context, in *QueryCandidateRootsRequest, opts ...grpc.CallOption) (*QueryCandidateRootsResponse, error)
 	// Tally queries a round's latest tally: which groups and thresholds it
 	// used and whether it approved a root, with the approved root's root
 	// tally.
 	Tally(ctx context.Context, in *QueryTallyRequest, opts ...grpc.CallOption) (*QueryTallyResponse, error)
-	// DistributionRounds queries a distribution's round records: one for each
-	// round opened, the current one included, with its approval and reset
-	// when it has them (D-80). The Technical reference calls it RoundHistory.
-	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
-	// Challenge returns a challenge with every evidence entry, and its support
-	// totals summed from its support records.
-	Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error)
-	// Challenges returns a distribution's challenges in id order, each with
-	// its support totals, filtered by status when given.
+	// RootTallies queries each root's vote count and weights at a round's
+	// latest tally, in root order.
+	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
+	// Challenges queries every challenge filed against a distribution, in any
+	// round, in id order, optionally in some statuses.
 	Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error)
-	// ChallengeSupporters returns a challenge's supporters in address order:
-	// who supports it and when, with no weights (D-223).
+	// Challenge queries one challenge, by its id.
+	Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error)
+	// ChallengeSupporters queries who supports a challenge and since when, in
+	// address order, with no weights (D-223).
 	ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error)
-	// ClaimedRewards returns which of a distribution's rewards are claimed,
-	// one bit per reward for the whole date, read from the stored claim
-	// chunks, with its status, reward count and claimed reward count. It is
-	// not paginated. Before approval there are no bits, and none once pruning
-	// of its claim chunks has started: it is then CLOSED, so every reward is
-	// claimed.
-	ClaimedRewards(ctx context.Context, in *QueryClaimedRewardsRequest, opts ...grpc.CallOption) (*QueryClaimedRewardsResponse, error)
 }
 
 type queryClient struct {
@@ -225,60 +171,6 @@ func NewQueryClient(cc grpc.ClientConnInterface) QueryClient {
 func (c *queryClient) Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error) {
 	out := new(QueryParamsResponse)
 	err := c.cc.Invoke(ctx, Query_Params_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error) {
-	out := new(QueryActionsResponse)
-	err := c.cc.Invoke(ctx, Query_Actions_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error) {
-	out := new(QueryGrantsResponse)
-	err := c.cc.Invoke(ctx, Query_Grants_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) GrantsByGrantee(ctx context.Context, in *QueryGrantsByGranteeRequest, opts ...grpc.CallOption) (*QueryGrantsByGranteeResponse, error) {
-	out := new(QueryGrantsByGranteeResponse)
-	err := c.cc.Invoke(ctx, Query_GrantsByGrantee_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) GrantsByScope(ctx context.Context, in *QueryGrantsByScopeRequest, opts ...grpc.CallOption) (*QueryGrantsByScopeResponse, error) {
-	out := new(QueryGrantsByScopeResponse)
-	err := c.cc.Invoke(ctx, Query_GrantsByScope_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Can(ctx context.Context, in *QueryCanRequest, opts ...grpc.CallOption) (*QueryCanResponse, error) {
-	out := new(QueryCanResponse)
-	err := c.cc.Invoke(ctx, Query_Can_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error) {
-	out := new(QueryTotalsResponse)
-	err := c.cc.Invoke(ctx, Query_Totals_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -303,9 +195,45 @@ func (c *queryClient) TrustedOperators(ctx context.Context, in *QueryTrustedOper
 	return out, nil
 }
 
-func (c *queryClient) DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error) {
-	out := new(QueryDistributionTypeResponse)
-	err := c.cc.Invoke(ctx, Query_DistributionType_FullMethodName, in, out, opts...)
+func (c *queryClient) Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error) {
+	out := new(QueryActionsResponse)
+	err := c.cc.Invoke(ctx, Query_Actions_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error) {
+	out := new(QueryGrantsResponse)
+	err := c.cc.Invoke(ctx, Query_Grants_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) GranteeGrants(ctx context.Context, in *QueryGranteeGrantsRequest, opts ...grpc.CallOption) (*QueryGranteeGrantsResponse, error) {
+	out := new(QueryGranteeGrantsResponse)
+	err := c.cc.Invoke(ctx, Query_GranteeGrants_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Allocations(ctx context.Context, in *QueryAllocationsRequest, opts ...grpc.CallOption) (*QueryAllocationsResponse, error) {
+	out := new(QueryAllocationsResponse)
+	err := c.cc.Invoke(ctx, Query_Allocations_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Totals(ctx context.Context, in *QueryTotalsRequest, opts ...grpc.CallOption) (*QueryTotalsResponse, error) {
+	out := new(QueryTotalsResponse)
+	err := c.cc.Invoke(ctx, Query_Totals_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -321,27 +249,9 @@ func (c *queryClient) DistributionTypes(ctx context.Context, in *QueryDistributi
 	return out, nil
 }
 
-func (c *queryClient) RewardType(ctx context.Context, in *QueryRewardTypeRequest, opts ...grpc.CallOption) (*QueryRewardTypeResponse, error) {
-	out := new(QueryRewardTypeResponse)
-	err := c.cc.Invoke(ctx, Query_RewardType_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) RewardTypes(ctx context.Context, in *QueryRewardTypesRequest, opts ...grpc.CallOption) (*QueryRewardTypesResponse, error) {
-	out := new(QueryRewardTypesResponse)
-	err := c.cc.Invoke(ctx, Query_RewardTypes_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error) {
-	out := new(QueryAlgorithmResponse)
-	err := c.cc.Invoke(ctx, Query_Algorithm_FullMethodName, in, out, opts...)
+func (c *queryClient) DistributionType(ctx context.Context, in *QueryDistributionTypeRequest, opts ...grpc.CallOption) (*QueryDistributionTypeResponse, error) {
+	out := new(QueryDistributionTypeResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionType_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -357,54 +267,18 @@ func (c *queryClient) Algorithms(ctx context.Context, in *QueryAlgorithmsRequest
 	return out, nil
 }
 
-func (c *queryClient) ActiveAlgorithm(ctx context.Context, in *QueryActiveAlgorithmRequest, opts ...grpc.CallOption) (*QueryActiveAlgorithmResponse, error) {
-	out := new(QueryActiveAlgorithmResponse)
-	err := c.cc.Invoke(ctx, Query_ActiveAlgorithm_FullMethodName, in, out, opts...)
+func (c *queryClient) Algorithm(ctx context.Context, in *QueryAlgorithmRequest, opts ...grpc.CallOption) (*QueryAlgorithmResponse, error) {
+	out := new(QueryAlgorithmResponse)
+	err := c.cc.Invoke(ctx, Query_Algorithm_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *queryClient) AlgorithmsInUse(ctx context.Context, in *QueryAlgorithmsInUseRequest, opts ...grpc.CallOption) (*QueryAlgorithmsInUseResponse, error) {
-	out := new(QueryAlgorithmsInUseResponse)
-	err := c.cc.Invoke(ctx, Query_AlgorithmsInUse_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) TreeFormatVersion(ctx context.Context, in *QueryTreeFormatVersionRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionResponse, error) {
-	out := new(QueryTreeFormatVersionResponse)
-	err := c.cc.Invoke(ctx, Query_TreeFormatVersion_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) TreeFormatVersionsInUse(ctx context.Context, in *QueryTreeFormatVersionsInUseRequest, opts ...grpc.CallOption) (*QueryTreeFormatVersionsInUseResponse, error) {
-	out := new(QueryTreeFormatVersionsInUseResponse)
-	err := c.cc.Invoke(ctx, Query_TreeFormatVersionsInUse_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Limits(ctx context.Context, in *QueryLimitsRequest, opts ...grpc.CallOption) (*QueryLimitsResponse, error) {
-	out := new(QueryLimitsResponse)
-	err := c.cc.Invoke(ctx, Query_Limits_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error) {
-	out := new(QuerySnapshotResponse)
-	err := c.cc.Invoke(ctx, Query_Snapshot_FullMethodName, in, out, opts...)
+func (c *queryClient) TreeFormats(ctx context.Context, in *QueryTreeFormatsRequest, opts ...grpc.CallOption) (*QueryTreeFormatsResponse, error) {
+	out := new(QueryTreeFormatsResponse)
+	err := c.cc.Invoke(ctx, Query_TreeFormats_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -420,9 +294,9 @@ func (c *queryClient) Snapshots(ctx context.Context, in *QuerySnapshotsRequest, 
 	return out, nil
 }
 
-func (c *queryClient) Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error) {
-	out := new(QueryDistributionResponse)
-	err := c.cc.Invoke(ctx, Query_Distribution_FullMethodName, in, out, opts...)
+func (c *queryClient) Snapshot(ctx context.Context, in *QuerySnapshotRequest, opts ...grpc.CallOption) (*QuerySnapshotResponse, error) {
+	out := new(QuerySnapshotResponse)
+	err := c.cc.Invoke(ctx, Query_Snapshot_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -438,90 +312,18 @@ func (c *queryClient) Distributions(ctx context.Context, in *QueryDistributionsR
 	return out, nil
 }
 
+func (c *queryClient) Distribution(ctx context.Context, in *QueryDistributionRequest, opts ...grpc.CallOption) (*QueryDistributionResponse, error) {
+	out := new(QueryDistributionResponse)
+	err := c.cc.Invoke(ctx, Query_Distribution_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) UnfinalizedDistributions(ctx context.Context, in *QueryUnfinalizedDistributionsRequest, opts ...grpc.CallOption) (*QueryUnfinalizedDistributionsResponse, error) {
 	out := new(QueryUnfinalizedDistributionsResponse)
 	err := c.cc.Invoke(ctx, Query_UnfinalizedDistributions_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error) {
-	out := new(QueryVotingAgentResponse)
-	err := c.cc.Invoke(ctx, Query_VotingAgent_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error) {
-	out := new(QueryVotingAgentsResponse)
-	err := c.cc.Invoke(ctx, Query_VotingAgents_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) AgentChanges(ctx context.Context, in *QueryAgentChangesRequest, opts ...grpc.CallOption) (*QueryAgentChangesResponse, error) {
-	out := new(QueryAgentChangesResponse)
-	err := c.cc.Invoke(ctx, Query_AgentChanges_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error) {
-	out := new(QueryVoteResponse)
-	err := c.cc.Invoke(ctx, Query_Vote_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error) {
-	out := new(QueryVotesResponse)
-	err := c.cc.Invoke(ctx, Query_Votes_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) VotedRoots(ctx context.Context, in *QueryVotedRootsRequest, opts ...grpc.CallOption) (*QueryVotedRootsResponse, error) {
-	out := new(QueryVotedRootsResponse)
-	err := c.cc.Invoke(ctx, Query_VotedRoots_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error) {
-	out := new(QueryVoteAllowanceResponse)
-	err := c.cc.Invoke(ctx, Query_VoteAllowance_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error) {
-	out := new(QueryRootTalliesResponse)
-	err := c.cc.Invoke(ctx, Query_RootTallies_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Tally(ctx context.Context, in *QueryTallyRequest, opts ...grpc.CallOption) (*QueryTallyResponse, error) {
-	out := new(QueryTallyResponse)
-	err := c.cc.Invoke(ctx, Query_Tally_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -537,27 +339,9 @@ func (c *queryClient) DistributionRounds(ctx context.Context, in *QueryDistribut
 	return out, nil
 }
 
-func (c *queryClient) Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error) {
-	out := new(QueryChallengeResponse)
-	err := c.cc.Invoke(ctx, Query_Challenge_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error) {
-	out := new(QueryChallengesResponse)
-	err := c.cc.Invoke(ctx, Query_Challenges_FullMethodName, in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *queryClient) ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error) {
-	out := new(QueryChallengeSupportersResponse)
-	err := c.cc.Invoke(ctx, Query_ChallengeSupporters_FullMethodName, in, out, opts...)
+func (c *queryClient) DistributionRound(ctx context.Context, in *QueryDistributionRoundRequest, opts ...grpc.CallOption) (*QueryDistributionRoundResponse, error) {
+	out := new(QueryDistributionRoundResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionRound_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -573,158 +357,210 @@ func (c *queryClient) ClaimedRewards(ctx context.Context, in *QueryClaimedReward
 	return out, nil
 }
 
+func (c *queryClient) VotingAgents(ctx context.Context, in *QueryVotingAgentsRequest, opts ...grpc.CallOption) (*QueryVotingAgentsResponse, error) {
+	out := new(QueryVotingAgentsResponse)
+	err := c.cc.Invoke(ctx, Query_VotingAgents_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VotingAgent(ctx context.Context, in *QueryVotingAgentRequest, opts ...grpc.CallOption) (*QueryVotingAgentResponse, error) {
+	out := new(QueryVotingAgentResponse)
+	err := c.cc.Invoke(ctx, Query_VotingAgent_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Votes(ctx context.Context, in *QueryVotesRequest, opts ...grpc.CallOption) (*QueryVotesResponse, error) {
+	out := new(QueryVotesResponse)
+	err := c.cc.Invoke(ctx, Query_Votes_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error) {
+	out := new(QueryVoteResponse)
+	err := c.cc.Invoke(ctx, Query_Vote_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error) {
+	out := new(QueryVoteAllowanceResponse)
+	err := c.cc.Invoke(ctx, Query_VoteAllowance_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) CandidateRoots(ctx context.Context, in *QueryCandidateRootsRequest, opts ...grpc.CallOption) (*QueryCandidateRootsResponse, error) {
+	out := new(QueryCandidateRootsResponse)
+	err := c.cc.Invoke(ctx, Query_CandidateRoots_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Tally(ctx context.Context, in *QueryTallyRequest, opts ...grpc.CallOption) (*QueryTallyResponse, error) {
+	out := new(QueryTallyResponse)
+	err := c.cc.Invoke(ctx, Query_Tally_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error) {
+	out := new(QueryRootTalliesResponse)
+	err := c.cc.Invoke(ctx, Query_RootTallies_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error) {
+	out := new(QueryChallengesResponse)
+	err := c.cc.Invoke(ctx, Query_Challenges_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Challenge(ctx context.Context, in *QueryChallengeRequest, opts ...grpc.CallOption) (*QueryChallengeResponse, error) {
+	out := new(QueryChallengeResponse)
+	err := c.cc.Invoke(ctx, Query_Challenge_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error) {
+	out := new(QueryChallengeSupportersResponse)
+	err := c.cc.Invoke(ctx, Query_ChallengeSupporters_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 // All implementations must embed UnimplementedQueryServer
 // for forward compatibility
 type QueryServer interface {
 	// Params queries the module parameters, including the owner.
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary, compiled into the binary: the
-	// module's own actions and the network's (D-182).
-	Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error)
-	// Grants queries every access grant.
-	Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error)
-	// GrantsByGrantee queries the grants held by an address.
-	GrantsByGrantee(context.Context, *QueryGrantsByGranteeRequest) (*QueryGrantsByGranteeResponse, error)
-	// GrantsByScope queries the grants with a scope. The module's actions
-	// take no scope, so every grant is under the empty scope, which is
-	// requested with no scope parameter. scope is a query parameter, not a
-	// path segment, so the empty scope can be requested over REST.
-	GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error)
-	// Can reports whether a grantee holds an action. The module's actions take
-	// no scope: leave scope empty.
-	Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error)
-	// Totals queries the module's running totals, minted_total and
-	// finalized_total (D-166), the network's schedule through yesterday and
-	// the part of it from the earliest type's start date, the reward coin's
-	// supply and its limit through yesterday (D-164), and supply.max_supply
-	// when set (D-189): the figures each claim is checked against. It fails
-	// with ErrLimitUnavailable when the schedule cannot be read (D-150).
-	Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error)
 	// Config queries the coded configuration in force: the values the app
 	// passed to the keeper when it was built. They are never stored.
 	Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error)
-	// TrustedOperators queries the trusted group's members and their count
-	// (D-154). The count is the page response's total: given by default, and
-	// on request (count_total) for a first page with a limit.
+	// TrustedOperators queries every account in the trusted operator group, in
+	// address order, in one answer (D-154).
 	TrustedOperators(context.Context, *QueryTrustedOperatorsRequest) (*QueryTrustedOperatorsResponse, error)
-	// DistributionType queries one distribution type an algorithm in code
-	// lists: its id, its last finalized date and its pause. The dates it
-	// covers come from the algorithms that list it (Query/Algorithms, D-192),
-	// and its reward types from each algorithm (Query/RewardTypes).
-	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
+	// Actions queries every action that can be granted, compiled into the
+	// binary: the module's own, then the network's (D-182).
+	Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error)
+	// Grants queries every access grant.
+	Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error)
+	// GranteeGrants queries the grants one address holds.
+	GranteeGrants(context.Context, *QueryGranteeGrantsRequest) (*QueryGranteeGrantsResponse, error)
+	// Allocations queries the most every distribution type together, and each
+	// type on its own, can pay for a date, as the network's code gives it now
+	// (D-165, D-197). Nothing is read from state.
+	Allocations(context.Context, *QueryAllocationsRequest) (*QueryAllocationsResponse, error)
+	// Totals queries what the module has minted and finalized, the reward
+	// coin's supply, and the limits each claim checks them against (D-164,
+	// D-166, D-189). It fails with ErrLimitUnavailable when the schedule cannot
+	// be read (D-150).
+	Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error)
 	// DistributionTypes queries every distribution type an algorithm in code
-	// lists, in id order, each as Query/DistributionType gives it.
+	// lists, in id order, with its last finalized date and its pause.
 	DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error)
-	// RewardType queries one reward type as an algorithm in the running code
-	// lists it (D-192).
-	RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error)
-	// RewardTypes queries the reward types an algorithm in the running code
-	// lists, optionally of one distribution type (D-192).
-	RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error)
-	// Algorithm queries one algorithm in the running code (D-192). It fails
-	// with ErrAlgorithmNotFound for a number the code does not define.
-	Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error)
-	// Algorithms queries every algorithm in the running code, in number
-	// order.
+	// DistributionType queries one distribution type, as DistributionTypes
+	// gives it.
+	DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error)
+	// Algorithms queries every algorithm in the running code, in number order
+	// (D-192).
 	Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error)
-	// ActiveAlgorithm queries the algorithm the running code gives a date:
-	// the one with the latest effective date on or before it. It fails with
-	// ErrAlgorithmNotFound for a date before the first algorithm.
-	ActiveAlgorithm(context.Context, *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error)
-	// AlgorithmsInUse queries the algorithms used by distributions that are
-	// not closed, and whether the running code still defines each, so a
-	// release can be checked before it drops one (D-192).
-	AlgorithmsInUse(context.Context, *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error)
-	// TreeFormatVersion queries the SDK Tree Format version the network's code
-	// gives a date, and whether the running code supports it (D-173).
-	TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error)
-	// TreeFormatVersionsInUse queries the SDK Tree Format versions used by
-	// distributions that are not closed, and whether the running code
-	// supports each, so a release can be checked before it drops one (D-151).
-	TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error)
-	// Limits queries the distribution type's allocation the network's code
-	// gives a date now (D-148, D-197). Nothing about it is stored. Limits the
-	// network applies in its summary check are not included. It fails with
-	// ErrLimitUnavailable when the limit rules fail (D-150).
-	Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error)
-	// Snapshot queries one day's snapshot record (D-5).
-	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
-	// Snapshots queries the snapshot records, optionally within a day range.
+	// Algorithm queries one algorithm in the running code. It fails with
+	// ErrAlgorithmNotFound for a number the code does not define.
+	Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error)
+	// TreeFormats queries every SDK Tree Format version in the network's code,
+	// with the first date it applies to, in date order (D-173).
+	TreeFormats(context.Context, *QueryTreeFormatsRequest) (*QueryTreeFormatsResponse, error)
+	// Snapshots queries the snapshot heights of a range of dates, reading only
+	// the dates in the range.
 	Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error)
-	// Distribution queries one distribution's full record, with its current
-	// round's record (when it opened, when it was approved and its approved
-	// root) and whether it is paused, worked out from its type (D-127).
-	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
-	// Distributions queries distributions, optionally by type, status and day
-	// range, in (type, day) order: each its full record and whether it is
-	// paused. The read starts at from_day and stops after to_day, so dates
-	// outside the range are not read. A status filter scans the dates in the
-	// range; there is no status index (D-125).
+	// Snapshot queries one date's snapshot height (D-5).
+	Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error)
+	// Distributions queries distributions, optionally of one type, in some
+	// statuses and in a range of dates, by type then date. The read starts at
+	// from_date and stops after to_date, so dates outside the range are not
+	// read. A status filter checks the dates in the range; there is no status
+	// index (D-125).
 	Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error)
-	// UnfinalizedDistributions queries, for each type or the one named, its
-	// last_finalized_day, its pause, and every distribution after
-	// last_finalized_day with its status, round, snapshot height,
-	// next_tally_time, approved root if approved, and
-	// challenge_period_end_time. Dates finalize in order, so these are every
-	// distribution that can still change. Apps poll it instead of one query
-	// per type and date.
+	// Distribution queries one distribution, the same entry as in
+	// Distributions.
+	Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error)
+	// UnfinalizedDistributions queries every distribution after its type's last
+	// finalized date, by type then date, in one flat list. Dates finalize in
+	// order, so these are every distribution that can still change.
 	UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error)
-	// VotingAgent queries a voting agent and its operator (D-16).
-	VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error)
-	// VotingAgents queries an operator's voting agents, in agent order. A
-	// revoked voting agent is deleted: past voting agents are in the events.
+	// DistributionRounds queries every round of a distribution, in round
+	// order: each round's record (D-80).
+	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
+	// DistributionRound queries one round of a distribution, by its number.
+	DistributionRound(context.Context, *QueryDistributionRoundRequest) (*QueryDistributionRoundResponse, error)
+	// ClaimedRewards queries which of a distribution's rewards are claimed,
+	// one bit per reward for the whole date, read from its claim chunks.
+	ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error)
+	// VotingAgents queries an operator's voting agents, in agent address
+	// order, in one answer. A revoked voting agent is deleted: past voting
+	// agents are in the events.
 	VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error)
-	// AgentChanges queries how many authorize and revoke messages an operator
-	// has sent today (UTC), paid or not, and the daily limit,
-	// voting.agents.max_changes_per_day (D-142).
-	AgentChanges(context.Context, *QueryAgentChangesRequest) (*QueryAgentChangesResponse, error)
-	// Vote queries an operator's vote on a distribution in its current round,
-	// or in the round named (D-168), whether that round is stale or was reset,
-	// It fails with ErrRecordsPruned once pruning of the distribution's
-	// votes has started (DistributionPruning).
-	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
-	// Votes queries the full vote records of a distribution, every round's,
-	// optionally of one round, root or implementation id, for analysis off
-	// chain. It fails with ErrRecordsPruned once pruning of the
-	// distribution's votes has started (DistributionPruning, D-169). A vote's
-	// algorithm is in its root's VotedRoot record (VotedRoots).
+	// VotingAgent queries a voting agent and the operator it votes for (D-16).
+	VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error)
+	// Votes queries every vote in one round of a distribution, in operator
+	// order. It fails with ErrRecordsPruned once pruning of the
+	// distribution's votes has started (DistributionPruning, D-169).
 	Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error)
-	// VotedRoots queries the roots voted for on a distribution in a round,
-	// with their halves and summaries, by default its current round.
-	VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error)
-	// VoteAllowance queries how much of its vote allowance an agent has used
-	// on a distribution in its current round, zero-fee and paid votes
-	// together, and the limit (D-20, D-142). It fails with ErrRecordsPruned
-	// once pruning of the distribution's vote counters has started.
+	// Vote queries an operator's vote in one round of a distribution. It fails
+	// with ErrRecordsPruned once pruning of the distribution's votes has
+	// started.
+	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
+	// VoteAllowance queries how many votes an agent has used on a distribution
+	// in its current round, and the most it can use (D-20, D-142). It answers
+	// only while the agent can vote on the distribution.
 	VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error)
-	// RootTallies queries a round's root tallies from its latest tally, by
-	// default for the distribution's current round.
-	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
+	// CandidateRoots queries each root voted for in one round of a
+	// distribution, with its two halves and its summary, in root order.
+	CandidateRoots(context.Context, *QueryCandidateRootsRequest) (*QueryCandidateRootsResponse, error)
 	// Tally queries a round's latest tally: which groups and thresholds it
 	// used and whether it approved a root, with the approved root's root
 	// tally.
 	Tally(context.Context, *QueryTallyRequest) (*QueryTallyResponse, error)
-	// DistributionRounds queries a distribution's round records: one for each
-	// round opened, the current one included, with its approval and reset
-	// when it has them (D-80). The Technical reference calls it RoundHistory.
-	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
-	// Challenge returns a challenge with every evidence entry, and its support
-	// totals summed from its support records.
-	Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error)
-	// Challenges returns a distribution's challenges in id order, each with
-	// its support totals, filtered by status when given.
+	// RootTallies queries each root's vote count and weights at a round's
+	// latest tally, in root order.
+	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
+	// Challenges queries every challenge filed against a distribution, in any
+	// round, in id order, optionally in some statuses.
 	Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error)
-	// ChallengeSupporters returns a challenge's supporters in address order:
-	// who supports it and when, with no weights (D-223).
+	// Challenge queries one challenge, by its id.
+	Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error)
+	// ChallengeSupporters queries who supports a challenge and since when, in
+	// address order, with no weights (D-223).
 	ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error)
-	// ClaimedRewards returns which of a distribution's rewards are claimed,
-	// one bit per reward for the whole date, read from the stored claim
-	// chunks, with its status, reward count and claimed reward count. It is
-	// not paginated. Before approval there are no bits, and none once pruning
-	// of its claim chunks has started: it is then CLOSED, so every reward is
-	// claimed.
-	ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -735,119 +571,98 @@ type UnimplementedQueryServer struct {
 func (UnimplementedQueryServer) Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Params not implemented")
 }
-func (UnimplementedQueryServer) Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Actions not implemented")
-}
-func (UnimplementedQueryServer) Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Grants not implemented")
-}
-func (UnimplementedQueryServer) GrantsByGrantee(context.Context, *QueryGrantsByGranteeRequest) (*QueryGrantsByGranteeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GrantsByGrantee not implemented")
-}
-func (UnimplementedQueryServer) GrantsByScope(context.Context, *QueryGrantsByScopeRequest) (*QueryGrantsByScopeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GrantsByScope not implemented")
-}
-func (UnimplementedQueryServer) Can(context.Context, *QueryCanRequest) (*QueryCanResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Can not implemented")
-}
-func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
-}
 func (UnimplementedQueryServer) Config(context.Context, *QueryConfigRequest) (*QueryConfigResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Config not implemented")
 }
 func (UnimplementedQueryServer) TrustedOperators(context.Context, *QueryTrustedOperatorsRequest) (*QueryTrustedOperatorsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TrustedOperators not implemented")
 }
-func (UnimplementedQueryServer) DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
+func (UnimplementedQueryServer) Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Actions not implemented")
+}
+func (UnimplementedQueryServer) Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Grants not implemented")
+}
+func (UnimplementedQueryServer) GranteeGrants(context.Context, *QueryGranteeGrantsRequest) (*QueryGranteeGrantsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GranteeGrants not implemented")
+}
+func (UnimplementedQueryServer) Allocations(context.Context, *QueryAllocationsRequest) (*QueryAllocationsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Allocations not implemented")
+}
+func (UnimplementedQueryServer) Totals(context.Context, *QueryTotalsRequest) (*QueryTotalsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Totals not implemented")
 }
 func (UnimplementedQueryServer) DistributionTypes(context.Context, *QueryDistributionTypesRequest) (*QueryDistributionTypesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionTypes not implemented")
 }
-func (UnimplementedQueryServer) RewardType(context.Context, *QueryRewardTypeRequest) (*QueryRewardTypeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RewardType not implemented")
-}
-func (UnimplementedQueryServer) RewardTypes(context.Context, *QueryRewardTypesRequest) (*QueryRewardTypesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RewardTypes not implemented")
-}
-func (UnimplementedQueryServer) Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Algorithm not implemented")
+func (UnimplementedQueryServer) DistributionType(context.Context, *QueryDistributionTypeRequest) (*QueryDistributionTypeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionType not implemented")
 }
 func (UnimplementedQueryServer) Algorithms(context.Context, *QueryAlgorithmsRequest) (*QueryAlgorithmsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Algorithms not implemented")
 }
-func (UnimplementedQueryServer) ActiveAlgorithm(context.Context, *QueryActiveAlgorithmRequest) (*QueryActiveAlgorithmResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ActiveAlgorithm not implemented")
+func (UnimplementedQueryServer) Algorithm(context.Context, *QueryAlgorithmRequest) (*QueryAlgorithmResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Algorithm not implemented")
 }
-func (UnimplementedQueryServer) AlgorithmsInUse(context.Context, *QueryAlgorithmsInUseRequest) (*QueryAlgorithmsInUseResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AlgorithmsInUse not implemented")
-}
-func (UnimplementedQueryServer) TreeFormatVersion(context.Context, *QueryTreeFormatVersionRequest) (*QueryTreeFormatVersionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersion not implemented")
-}
-func (UnimplementedQueryServer) TreeFormatVersionsInUse(context.Context, *QueryTreeFormatVersionsInUseRequest) (*QueryTreeFormatVersionsInUseResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TreeFormatVersionsInUse not implemented")
-}
-func (UnimplementedQueryServer) Limits(context.Context, *QueryLimitsRequest) (*QueryLimitsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Limits not implemented")
-}
-func (UnimplementedQueryServer) Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
+func (UnimplementedQueryServer) TreeFormats(context.Context, *QueryTreeFormatsRequest) (*QueryTreeFormatsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TreeFormats not implemented")
 }
 func (UnimplementedQueryServer) Snapshots(context.Context, *QuerySnapshotsRequest) (*QuerySnapshotsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Snapshots not implemented")
 }
-func (UnimplementedQueryServer) Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Distribution not implemented")
+func (UnimplementedQueryServer) Snapshot(context.Context, *QuerySnapshotRequest) (*QuerySnapshotResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Snapshot not implemented")
 }
 func (UnimplementedQueryServer) Distributions(context.Context, *QueryDistributionsRequest) (*QueryDistributionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Distributions not implemented")
 }
+func (UnimplementedQueryServer) Distribution(context.Context, *QueryDistributionRequest) (*QueryDistributionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Distribution not implemented")
+}
 func (UnimplementedQueryServer) UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnfinalizedDistributions not implemented")
-}
-func (UnimplementedQueryServer) VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VotingAgent not implemented")
-}
-func (UnimplementedQueryServer) VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VotingAgents not implemented")
-}
-func (UnimplementedQueryServer) AgentChanges(context.Context, *QueryAgentChangesRequest) (*QueryAgentChangesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AgentChanges not implemented")
-}
-func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
-}
-func (UnimplementedQueryServer) Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Votes not implemented")
-}
-func (UnimplementedQueryServer) VotedRoots(context.Context, *QueryVotedRootsRequest) (*QueryVotedRootsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VotedRoots not implemented")
-}
-func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
-}
-func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RootTallies not implemented")
-}
-func (UnimplementedQueryServer) Tally(context.Context, *QueryTallyRequest) (*QueryTallyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Tally not implemented")
 }
 func (UnimplementedQueryServer) DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionRounds not implemented")
 }
-func (UnimplementedQueryServer) Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Challenge not implemented")
+func (UnimplementedQueryServer) DistributionRound(context.Context, *QueryDistributionRoundRequest) (*QueryDistributionRoundResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionRound not implemented")
+}
+func (UnimplementedQueryServer) ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClaimedRewards not implemented")
+}
+func (UnimplementedQueryServer) VotingAgents(context.Context, *QueryVotingAgentsRequest) (*QueryVotingAgentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingAgents not implemented")
+}
+func (UnimplementedQueryServer) VotingAgent(context.Context, *QueryVotingAgentRequest) (*QueryVotingAgentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VotingAgent not implemented")
+}
+func (UnimplementedQueryServer) Votes(context.Context, *QueryVotesRequest) (*QueryVotesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Votes not implemented")
+}
+func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
+}
+func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
+}
+func (UnimplementedQueryServer) CandidateRoots(context.Context, *QueryCandidateRootsRequest) (*QueryCandidateRootsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CandidateRoots not implemented")
+}
+func (UnimplementedQueryServer) Tally(context.Context, *QueryTallyRequest) (*QueryTallyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Tally not implemented")
+}
+func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RootTallies not implemented")
 }
 func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Challenges not implemented")
 }
+func (UnimplementedQueryServer) Challenge(context.Context, *QueryChallengeRequest) (*QueryChallengeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Challenge not implemented")
+}
 func (UnimplementedQueryServer) ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupporters not implemented")
-}
-func (UnimplementedQueryServer) ClaimedRewards(context.Context, *QueryClaimedRewardsRequest) (*QueryClaimedRewardsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ClaimedRewards not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -876,114 +691,6 @@ func _Query_Params_Handler(srv interface{}, ctx context.Context, dec func(interf
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).Params(ctx, req.(*QueryParamsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Actions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryActionsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Actions(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Actions_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Actions(ctx, req.(*QueryActionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Grants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryGrantsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Grants(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Grants_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Grants(ctx, req.(*QueryGrantsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_GrantsByGrantee_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryGrantsByGranteeRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).GrantsByGrantee(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_GrantsByGrantee_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).GrantsByGrantee(ctx, req.(*QueryGrantsByGranteeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_GrantsByScope_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryGrantsByScopeRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).GrantsByScope(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_GrantsByScope_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).GrantsByScope(ctx, req.(*QueryGrantsByScopeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Can_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryCanRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Can(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Can_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Can(ctx, req.(*QueryCanRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Totals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTotalsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Totals(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Totals_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Totals(ctx, req.(*QueryTotalsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1024,20 +731,92 @@ func _Query_TrustedOperators_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_DistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryDistributionTypeRequest)
+func _Query_Actions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryActionsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).DistributionType(ctx, in)
+		return srv.(QueryServer).Actions(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_DistributionType_FullMethodName,
+		FullMethod: Query_Actions_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).DistributionType(ctx, req.(*QueryDistributionTypeRequest))
+		return srv.(QueryServer).Actions(ctx, req.(*QueryActionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Grants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryGrantsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Grants(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Grants_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Grants(ctx, req.(*QueryGrantsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_GranteeGrants_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryGranteeGrantsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GranteeGrants(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_GranteeGrants_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GranteeGrants(ctx, req.(*QueryGranteeGrantsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Allocations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAllocationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Allocations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Allocations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Allocations(ctx, req.(*QueryAllocationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Totals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTotalsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Totals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Totals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Totals(ctx, req.(*QueryTotalsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1060,56 +839,20 @@ func _Query_DistributionTypes_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_RewardType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryRewardTypeRequest)
+func _Query_DistributionType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionTypeRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).RewardType(ctx, in)
+		return srv.(QueryServer).DistributionType(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_RewardType_FullMethodName,
+		FullMethod: Query_DistributionType_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).RewardType(ctx, req.(*QueryRewardTypeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_RewardTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryRewardTypesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).RewardTypes(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_RewardTypes_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).RewardTypes(ctx, req.(*QueryRewardTypesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Algorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Algorithm(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Algorithm_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Algorithm(ctx, req.(*QueryAlgorithmRequest))
+		return srv.(QueryServer).DistributionType(ctx, req.(*QueryDistributionTypeRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1132,110 +875,38 @@ func _Query_Algorithms_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_ActiveAlgorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryActiveAlgorithmRequest)
+func _Query_Algorithm_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAlgorithmRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).ActiveAlgorithm(ctx, in)
+		return srv.(QueryServer).Algorithm(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_ActiveAlgorithm_FullMethodName,
+		FullMethod: Query_Algorithm_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ActiveAlgorithm(ctx, req.(*QueryActiveAlgorithmRequest))
+		return srv.(QueryServer).Algorithm(ctx, req.(*QueryAlgorithmRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_AlgorithmsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAlgorithmsInUseRequest)
+func _Query_TreeFormats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTreeFormatsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).AlgorithmsInUse(ctx, in)
+		return srv.(QueryServer).TreeFormats(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_AlgorithmsInUse_FullMethodName,
+		FullMethod: Query_TreeFormats_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AlgorithmsInUse(ctx, req.(*QueryAlgorithmsInUseRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_TreeFormatVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTreeFormatVersionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).TreeFormatVersion(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_TreeFormatVersion_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).TreeFormatVersion(ctx, req.(*QueryTreeFormatVersionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_TreeFormatVersionsInUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTreeFormatVersionsInUseRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).TreeFormatVersionsInUse(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_TreeFormatVersionsInUse_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).TreeFormatVersionsInUse(ctx, req.(*QueryTreeFormatVersionsInUseRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Limits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryLimitsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Limits(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Limits_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Limits(ctx, req.(*QueryLimitsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Snapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QuerySnapshotRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Snapshot(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Snapshot_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Snapshot(ctx, req.(*QuerySnapshotRequest))
+		return srv.(QueryServer).TreeFormats(ctx, req.(*QueryTreeFormatsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1258,20 +929,20 @@ func _Query_Snapshots_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_Distribution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryDistributionRequest)
+func _Query_Snapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySnapshotRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).Distribution(ctx, in)
+		return srv.(QueryServer).Snapshot(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_Distribution_FullMethodName,
+		FullMethod: Query_Snapshot_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Distribution(ctx, req.(*QueryDistributionRequest))
+		return srv.(QueryServer).Snapshot(ctx, req.(*QuerySnapshotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1294,6 +965,24 @@ func _Query_Distributions_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_Distribution_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Distribution(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Distribution_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Distribution(ctx, req.(*QueryDistributionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_UnfinalizedDistributions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryUnfinalizedDistributionsRequest)
 	if err := dec(in); err != nil {
@@ -1308,168 +997,6 @@ func _Query_UnfinalizedDistributions_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).UnfinalizedDistributions(ctx, req.(*QueryUnfinalizedDistributionsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_VotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVotingAgentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).VotingAgent(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_VotingAgent_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).VotingAgent(ctx, req.(*QueryVotingAgentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_VotingAgents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVotingAgentsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).VotingAgents(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_VotingAgents_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).VotingAgents(ctx, req.(*QueryVotingAgentsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_AgentChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAgentChangesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).AgentChanges(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_AgentChanges_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).AgentChanges(ctx, req.(*QueryAgentChangesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVoteRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Vote(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Vote_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Vote(ctx, req.(*QueryVoteRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Votes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVotesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Votes(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Votes_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Votes(ctx, req.(*QueryVotesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_VotedRoots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVotedRootsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).VotedRoots(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_VotedRoots_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).VotedRoots(ctx, req.(*QueryVotedRootsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_VoteAllowance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryVoteAllowanceRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).VoteAllowance(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_VoteAllowance_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).VoteAllowance(ctx, req.(*QueryVoteAllowanceRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_RootTallies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryRootTalliesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).RootTallies(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_RootTallies_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).RootTallies(ctx, req.(*QueryRootTalliesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Tally_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTallyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Tally(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Tally_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Tally(ctx, req.(*QueryTallyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1492,56 +1019,20 @@ func _Query_DistributionRounds_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_Challenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryChallengeRequest)
+func _Query_DistributionRound_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionRoundRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).Challenge(ctx, in)
+		return srv.(QueryServer).DistributionRound(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_Challenge_FullMethodName,
+		FullMethod: Query_DistributionRound_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Challenge(ctx, req.(*QueryChallengeRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_Challenges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryChallengesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).Challenges(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_Challenges_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Challenges(ctx, req.(*QueryChallengesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Query_ChallengeSupporters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryChallengeSupportersRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(QueryServer).ChallengeSupporters(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Query_ChallengeSupporters_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).ChallengeSupporters(ctx, req.(*QueryChallengeSupportersRequest))
+		return srv.(QueryServer).DistributionRound(ctx, req.(*QueryDistributionRoundRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1564,6 +1055,204 @@ func _Query_ClaimedRewards_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_VotingAgents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingAgentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingAgents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingAgents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingAgents(ctx, req.(*QueryVotingAgentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VotingAgent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotingAgentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VotingAgent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VotingAgent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VotingAgent(ctx, req.(*QueryVotingAgentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Votes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVotesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Votes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Votes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Votes(ctx, req.(*QueryVotesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Vote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Vote(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Vote_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Vote(ctx, req.(*QueryVoteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_VoteAllowance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteAllowanceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VoteAllowance(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VoteAllowance_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VoteAllowance(ctx, req.(*QueryVoteAllowanceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_CandidateRoots_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryCandidateRootsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).CandidateRoots(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_CandidateRoots_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).CandidateRoots(ctx, req.(*QueryCandidateRootsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Tally_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTallyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Tally(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Tally_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Tally(ctx, req.(*QueryTallyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_RootTallies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRootTalliesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).RootTallies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_RootTallies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).RootTallies(ctx, req.(*QueryRootTalliesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Challenges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Challenges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Challenges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Challenges(ctx, req.(*QueryChallengesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Challenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Challenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Challenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Challenge(ctx, req.(*QueryChallengeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ChallengeSupporters_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeSupportersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ChallengeSupporters(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_ChallengeSupporters_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ChallengeSupporters(ctx, req.(*QueryChallengeSupportersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Query_ServiceDesc is the grpc.ServiceDesc for Query service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1576,30 +1265,6 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Params_Handler,
 		},
 		{
-			MethodName: "Actions",
-			Handler:    _Query_Actions_Handler,
-		},
-		{
-			MethodName: "Grants",
-			Handler:    _Query_Grants_Handler,
-		},
-		{
-			MethodName: "GrantsByGrantee",
-			Handler:    _Query_GrantsByGrantee_Handler,
-		},
-		{
-			MethodName: "GrantsByScope",
-			Handler:    _Query_GrantsByScope_Handler,
-		},
-		{
-			MethodName: "Can",
-			Handler:    _Query_Can_Handler,
-		},
-		{
-			MethodName: "Totals",
-			Handler:    _Query_Totals_Handler,
-		},
-		{
 			MethodName: "Config",
 			Handler:    _Query_Config_Handler,
 		},
@@ -1608,124 +1273,120 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_TrustedOperators_Handler,
 		},
 		{
-			MethodName: "DistributionType",
-			Handler:    _Query_DistributionType_Handler,
+			MethodName: "Actions",
+			Handler:    _Query_Actions_Handler,
+		},
+		{
+			MethodName: "Grants",
+			Handler:    _Query_Grants_Handler,
+		},
+		{
+			MethodName: "GranteeGrants",
+			Handler:    _Query_GranteeGrants_Handler,
+		},
+		{
+			MethodName: "Allocations",
+			Handler:    _Query_Allocations_Handler,
+		},
+		{
+			MethodName: "Totals",
+			Handler:    _Query_Totals_Handler,
 		},
 		{
 			MethodName: "DistributionTypes",
 			Handler:    _Query_DistributionTypes_Handler,
 		},
 		{
-			MethodName: "RewardType",
-			Handler:    _Query_RewardType_Handler,
-		},
-		{
-			MethodName: "RewardTypes",
-			Handler:    _Query_RewardTypes_Handler,
-		},
-		{
-			MethodName: "Algorithm",
-			Handler:    _Query_Algorithm_Handler,
+			MethodName: "DistributionType",
+			Handler:    _Query_DistributionType_Handler,
 		},
 		{
 			MethodName: "Algorithms",
 			Handler:    _Query_Algorithms_Handler,
 		},
 		{
-			MethodName: "ActiveAlgorithm",
-			Handler:    _Query_ActiveAlgorithm_Handler,
+			MethodName: "Algorithm",
+			Handler:    _Query_Algorithm_Handler,
 		},
 		{
-			MethodName: "AlgorithmsInUse",
-			Handler:    _Query_AlgorithmsInUse_Handler,
-		},
-		{
-			MethodName: "TreeFormatVersion",
-			Handler:    _Query_TreeFormatVersion_Handler,
-		},
-		{
-			MethodName: "TreeFormatVersionsInUse",
-			Handler:    _Query_TreeFormatVersionsInUse_Handler,
-		},
-		{
-			MethodName: "Limits",
-			Handler:    _Query_Limits_Handler,
-		},
-		{
-			MethodName: "Snapshot",
-			Handler:    _Query_Snapshot_Handler,
+			MethodName: "TreeFormats",
+			Handler:    _Query_TreeFormats_Handler,
 		},
 		{
 			MethodName: "Snapshots",
 			Handler:    _Query_Snapshots_Handler,
 		},
 		{
-			MethodName: "Distribution",
-			Handler:    _Query_Distribution_Handler,
+			MethodName: "Snapshot",
+			Handler:    _Query_Snapshot_Handler,
 		},
 		{
 			MethodName: "Distributions",
 			Handler:    _Query_Distributions_Handler,
 		},
 		{
+			MethodName: "Distribution",
+			Handler:    _Query_Distribution_Handler,
+		},
+		{
 			MethodName: "UnfinalizedDistributions",
 			Handler:    _Query_UnfinalizedDistributions_Handler,
-		},
-		{
-			MethodName: "VotingAgent",
-			Handler:    _Query_VotingAgent_Handler,
-		},
-		{
-			MethodName: "VotingAgents",
-			Handler:    _Query_VotingAgents_Handler,
-		},
-		{
-			MethodName: "AgentChanges",
-			Handler:    _Query_AgentChanges_Handler,
-		},
-		{
-			MethodName: "Vote",
-			Handler:    _Query_Vote_Handler,
-		},
-		{
-			MethodName: "Votes",
-			Handler:    _Query_Votes_Handler,
-		},
-		{
-			MethodName: "VotedRoots",
-			Handler:    _Query_VotedRoots_Handler,
-		},
-		{
-			MethodName: "VoteAllowance",
-			Handler:    _Query_VoteAllowance_Handler,
-		},
-		{
-			MethodName: "RootTallies",
-			Handler:    _Query_RootTallies_Handler,
-		},
-		{
-			MethodName: "Tally",
-			Handler:    _Query_Tally_Handler,
 		},
 		{
 			MethodName: "DistributionRounds",
 			Handler:    _Query_DistributionRounds_Handler,
 		},
 		{
-			MethodName: "Challenge",
-			Handler:    _Query_Challenge_Handler,
+			MethodName: "DistributionRound",
+			Handler:    _Query_DistributionRound_Handler,
+		},
+		{
+			MethodName: "ClaimedRewards",
+			Handler:    _Query_ClaimedRewards_Handler,
+		},
+		{
+			MethodName: "VotingAgents",
+			Handler:    _Query_VotingAgents_Handler,
+		},
+		{
+			MethodName: "VotingAgent",
+			Handler:    _Query_VotingAgent_Handler,
+		},
+		{
+			MethodName: "Votes",
+			Handler:    _Query_Votes_Handler,
+		},
+		{
+			MethodName: "Vote",
+			Handler:    _Query_Vote_Handler,
+		},
+		{
+			MethodName: "VoteAllowance",
+			Handler:    _Query_VoteAllowance_Handler,
+		},
+		{
+			MethodName: "CandidateRoots",
+			Handler:    _Query_CandidateRoots_Handler,
+		},
+		{
+			MethodName: "Tally",
+			Handler:    _Query_Tally_Handler,
+		},
+		{
+			MethodName: "RootTallies",
+			Handler:    _Query_RootTallies_Handler,
 		},
 		{
 			MethodName: "Challenges",
 			Handler:    _Query_Challenges_Handler,
 		},
 		{
-			MethodName: "ChallengeSupporters",
-			Handler:    _Query_ChallengeSupporters_Handler,
+			MethodName: "Challenge",
+			Handler:    _Query_Challenge_Handler,
 		},
 		{
-			MethodName: "ClaimedRewards",
-			Handler:    _Query_ClaimedRewards_Handler,
+			MethodName: "ChallengeSupporters",
+			Handler:    _Query_ChallengeSupporters_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

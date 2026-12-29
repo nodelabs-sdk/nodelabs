@@ -10,6 +10,8 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -43,7 +45,7 @@ func countersOn(t *testing.T, lc *liveChain, date string) int {
 // reopens keeps its round 1 votes and counters (D-169: nothing is pruned
 // before finalization); a round 2 vote is a new record that leaves round
 // 1's intact; the tally reads round 2 only; the Vote query answers for
-// either round and says which is stale or was reset; and once the date is
+// either round, and DistributionRound says which was reset; and once the date is
 // finalized, the votes and counters of both rounds are pruned. The chain
 // exports and imports at each step.
 func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
@@ -54,22 +56,29 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	require.Len(t, round1, 1)
 	require.Equal(t, 1, countersOn(t, lc, "2026-12-02"))
 
-	// STALE: the current round's vote is marked stale.
-	res, err := q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-12-02", Operator: op})
+	// STALE: the current round's vote stands, and the round is not reset.
+	res, err := q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op, Round: 1})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), res.Round)
-	require.True(t, res.Stale)
-	require.False(t, res.Reset_)
+	require.Equal(t, uint32(1), res.Vote.Round)
+	require.Equal(t, types.StatusStale, lc.dist(t, "2026-12-02").Status)
+	resetHeight := func(round uint32) int64 {
+		t.Helper()
+		r, err := q.DistributionRound(lc.Ctx, &types.QueryDistributionRoundRequest{DistributionType: "network", Date: "2026-12-02", Round: round})
+		require.NoError(t, err)
+		require.Equal(t, "2026-12-02", r.DistributionRound.Date)
+		return r.DistributionRound.ResetHeight
+	}
+	require.Zero(t, resetHeight(1))
 
 	// The reset deletes nothing.
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
 	require.NoError(t, lc.reset(ctx, "2026-12-02"))
 	require.Equal(t, round1, votesInRound(t, lc, "2026-12-02", 1), "a reset deletes no vote")
 	require.Equal(t, 1, countersOn(t, lc, "2026-12-02"), "nor a counter")
-	res, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-12-02", Operator: op})
+	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op, Round: 1})
 	require.NoError(t, err)
-	require.True(t, res.Reset_, "reset, not yet reopened")
-	require.False(t, res.Stale)
+	require.Positive(t, resetHeight(1), "reset, not yet reopened")
+	require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-02").Status)
 	lc.roundTrip(t)
 
 	// Reopened in round 2, with the voter's round 2 vote: a new record.
@@ -83,25 +92,26 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	require.Equal(t, uint32(2), round2[0].Round)
 	require.Equal(t, 2, countersOn(t, lc, "2026-12-02"))
 
-	// Vote: round 0 is the current round; round 1 says it was reset; a
-	// round not reached is NotFound.
-	res, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-12-02", Operator: op})
+	// Vote answers for either round; round 1 was reset and round 2 not; a
+	// round not reached is NotFound, and round 0 is refused.
+	res, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op, Round: 2})
 	require.NoError(t, err)
-	require.Equal(t, uint32(2), res.Round)
-	require.False(t, res.Reset_ || res.Stale)
-	res, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-12-02", Operator: op, Round: 1})
+	require.Equal(t, types.NewVoteView(round2[0]), res.Vote)
+	require.Zero(t, resetHeight(2))
+	res, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op, Round: 1})
 	require.NoError(t, err)
-	require.Equal(t, round1[0], res.Vote)
-	require.True(t, res.Reset_)
-	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-12-02", Operator: op, Round: 3})
+	require.Equal(t, types.NewVoteView(round1[0]), res.Vote)
+	require.Positive(t, resetHeight(1))
+	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op, Round: 3})
 	require.Equal(t, codes.NotFound, status.Code(err))
-	// Votes lists both rounds in (round, operator) order, or one round.
-	all, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-12-02"})
-	require.NoError(t, err)
-	require.Equal(t, []types.Vote{round1[0], round2[0]}, all.Votes)
-	one, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: "2026-12-02", Round: 1})
-	require.NoError(t, err)
-	require.Equal(t, round1, one.Votes)
+	_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-12-02", Operator: op})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
+	// Votes lists one round's votes.
+	for round, want := range map[uint32][]types.Vote{1: round1, 2: round2} {
+		one, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: "2026-12-02", Round: round})
+		require.NoError(t, err)
+		require.Equal(t, []types.VoteItem{types.NewVoteItem(want[0])}, one.Votes)
+	}
 	lc.roundTrip(t)
 
 	// The round 2 tally counts the round 2 vote only: round 1's is not in
@@ -123,8 +133,8 @@ func TestVotesPerRoundAndPruneAfterFinalization(t *testing.T) {
 	require.Zero(t, countersOn(t, lc, "2026-12-02"))
 	_, err = lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-12-02"), uint32(1)))
 	require.NoError(t, err, "tally records are kept for good")
-	_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: "2026-12-02", Agent: lc.voters[0].agent})
-	require.Equal(t, codes.NotFound, status.Code(err), "a finalized date's counters are pruned")
+	_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: "2026-12-02", Agent: lc.voters[0].agent})
+	require.ErrorIs(t, err, types.ErrDistributionNotVoting, "a finalized date is not voting, so its pruned counters are never read")
 	lc.roundTrip(t)
 }
 

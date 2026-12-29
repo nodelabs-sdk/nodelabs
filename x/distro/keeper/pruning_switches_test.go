@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
 
@@ -57,8 +55,8 @@ func countersOnDate(t *testing.T, lc *liveChain, date string) int {
 	return n
 }
 
-// By default nothing is pruned, and a finalized date's votes and counters
-// are still returned; a network that leaves the whole group out (every
+// By default nothing is pruned, a finalized date's votes are still
+// returned and its counters kept; a network that leaves the whole group out (every
 // field zero) is the same, and its node starts.
 func TestPruningOffByDefault(t *testing.T) {
 	require.False(t, types.DefaultConfig().Pruning.Any())
@@ -78,13 +76,13 @@ func TestPruningOffByDefault(t *testing.T) {
 			q := queryServer(lc.Fixture)
 			for _, date := range dates(t, "2026-11-14", "2026-11-17") {
 				require.Equal(t, types.StatusFinalized, lc.dist(t, date).Status)
-				res, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: date})
+				res, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: date, Round: 1})
 				require.NoError(t, err)
 				require.Len(t, res.Votes, 5, date)
-				_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: date, Operator: lc.voters[0].operator})
+				_, err = q.Vote(lc.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: date, Round: 1, Operator: lc.voters[0].operator})
 				require.NoError(t, err)
-				_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: date, Agent: lc.voters[0].agent})
-				require.NoError(t, err)
+				_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: date, Agent: lc.voters[0].agent})
+				require.ErrorIs(t, err, types.ErrDistributionNotVoting, "a finalized date gives no allowance")
 				require.Equal(t, 5, countersOnDate(t, lc, date))
 			}
 			lc.roundTrip(t)
@@ -129,8 +127,8 @@ func TestPruningLimitsCheckedAtStartup(t *testing.T) {
 }
 
 // Each switch on by itself prunes its kind and nothing else: votes, vote
-// counters, claim chunks. Votes alone leaves the counters (VoteAllowance
-// still answers); counters alone leaves the votes (Votes still answers).
+// counters, claim chunks. Votes alone leaves the counters; counters alone
+// leaves the votes (Votes still answers).
 func TestPruningEachSwitch(t *testing.T) {
 	t.Run("votes", func(t *testing.T) {
 		lc := finalizedVotes(t)
@@ -143,9 +141,7 @@ func TestPruningEachSwitch(t *testing.T) {
 			p := pruningOf(t, lc.Fixture, "network", date)
 			require.Positive(t, p.Votes.FinishedHeight)
 			require.Nil(t, p.VoteCounters)
-			_, err := q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: date, Agent: lc.voters[0].agent})
-			require.NoError(t, err)
-			_, err = q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: date})
+			_, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: date, Round: 1})
 			require.ErrorIs(t, err, types.ErrRecordsPruned)
 		}
 		lc.roundTrip(t)
@@ -161,12 +157,11 @@ func TestPruningEachSwitch(t *testing.T) {
 			p := pruningOf(t, lc.Fixture, "network", date)
 			require.Nil(t, p.Votes)
 			require.Positive(t, p.VoteCounters.FinishedHeight)
-			res, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: date})
+			res, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: date, Round: 1})
 			require.NoError(t, err)
 			require.Len(t, res.Votes, 5)
-			_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: date, Agent: lc.voters[0].agent})
-			require.ErrorIs(t, err, types.ErrRecordsPruned)
-			require.Equal(t, codes.NotFound, status.Code(err))
+			_, err = q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: date, Agent: lc.voters[0].agent})
+			require.ErrorIs(t, err, types.ErrDistributionNotVoting, "the pruned counters are never read")
 		}
 		lc.roundTrip(t)
 	})
@@ -369,8 +364,9 @@ func TestPruningInterval(t *testing.T) {
 // The limit, for each kind: exactly as many records as the limit finishes a
 // distribution in one block; one more leaves it started, not finished, and
 // the next block finishes it and starts the next. Before a distribution is
-// started its records are returned; once started, partly or wholly, the
-// queries fail with ErrRecordsPruned.
+// started its votes are returned; once started, partly or wholly, Votes
+// fails with ErrRecordsPruned. No query reads vote counters of a finalized
+// date.
 func TestPruningLimitAndProgress(t *testing.T) {
 	for _, kind := range []string{"votes", "vote counters"} {
 		t.Run(kind+" exactly the limit", func(t *testing.T) {
@@ -393,11 +389,16 @@ func TestPruningLimitAndProgress(t *testing.T) {
 			q := queryServer(lc.Fixture)
 			queryFails := func(date string) error {
 				if kind == "votes" {
-					_, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Day: date})
+					_, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: date, Round: 1})
 					return err
 				}
-				_, err := q.VoteAllowance(lc.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: date, Agent: lc.voters[0].agent})
-				return err
+				// No query reads a finalized date's counters; read whether
+				// their pruning has started from its record.
+				p := progressOf(t, lc, kind, date)
+				if p != nil {
+					return types.ErrRecordsPruned
+				}
+				return nil
 			}
 			require.NoError(t, queryFails("2026-11-14"), "not started")
 			nextBlocks(t, lc, 1)

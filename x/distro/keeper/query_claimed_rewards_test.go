@@ -226,14 +226,14 @@ func TestClaimedRewardsNotFound(t *testing.T) {
 	f := distroDays(t)
 	q := queryServer(f)
 	for _, req := range []*types.QueryClaimedRewardsRequest{
-		{DistributionType: "nosuch", Day: "2026-11-14"},
-		{DistributionType: "network", Day: "2026-11-30"},
+		{DistributionType: "nosuch", Date: "2026-11-14"},
+		{DistributionType: "network", Date: "2026-11-30"},
 	} {
 		_, err := q.ClaimedRewards(f.Ctx, req)
 		requireRegistered(t, err, types.ErrDistributionNotFound)
 		require.Equal(t, codes.NotFound, status.Code(err))
 	}
-	_, err := q.ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-31"})
+	_, err := q.ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2026-11-31"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 	require.NotEqual(t, codes.NotFound, status.Code(err))
 }

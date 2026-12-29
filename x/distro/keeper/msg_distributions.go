@@ -222,7 +222,7 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // min_challenge_period_end_time; root, summary_root, rewards_root, summary
 // and next_tally_time, which the uphold cleared, are cleared again), and
 // sets WAITING with the round unchanged. Everything of
-// the ended round is kept: its record, votes, voted roots, counters, tally
+// the ended round is kept: its record, votes, candidate roots, counters, tally
 // record and root tallies (Q-46). Challenges, the pause and every other date
 // are untouched. The open walk reopens the date in round + 1 with a full
 // voting period once no earlier date of its type is STALE, so resets can be
@@ -233,7 +233,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	k := ms.k
-	day, _ := types.DayFromDate(msg.Day)
+	day, _ := types.DayFromDate(msg.Date)
 	if err := k.requireTypeAction(ctx, msg.Signer, types.ActionDistributionReset, msg.DistributionType); err != nil {
 		return nil, err
 	}
@@ -242,10 +242,10 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, err
 	}
 	if types.IsFinalized(d) {
-		return nil, types.ErrDistributionFinalized.Wrapf("%s %s is %s: a finalized distribution is never reset", msg.DistributionType, msg.Day, d.Status.ShortName())
+		return nil, types.ErrDistributionFinalized.Wrapf("%s %s is %s: a finalized distribution is never reset", msg.DistributionType, msg.Date, d.Status.ShortName())
 	}
 	if d.Status != types.StatusStale {
-		return nil, types.ErrNotStale.Wrapf("%s %s is %s: only a STALE distribution can be reset", msg.DistributionType, msg.Day, d.Status.ShortName())
+		return nil, types.ErrNotStale.Wrapf("%s %s is %s: only a STALE distribution can be reset", msg.DistributionType, msg.Date, d.Status.ShortName())
 	}
 	// Its records must agree with its status (Technical reference 6.1).
 	s, err := k.DistributionTypes.Get(ctx, msg.DistributionType)
@@ -255,16 +255,16 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if f, err := k.statusFault(ctx, d, s.LastFinalizedDay); err != nil {
 		return nil, err
 	} else if f != nil {
-		return nil, types.ErrRecordMismatch.Wrapf("%s %s is STALE, but %s %s gives %s", msg.DistributionType, msg.Day, f.record, f.key, f.fields)
+		return nil, types.ErrRecordMismatch.Wrapf("%s %s is STALE, but %s %s gives %s", msg.DistributionType, msg.Date, f.record, f.key, f.fields)
 	}
 	if has, err := k.hasClaimChunk(ctx, msg.DistributionType, day); err != nil {
 		return nil, err
 	} else if has {
-		return nil, types.ErrClaimsPaid.Wrapf("%s %s has a claim chunk", msg.DistributionType, msg.Day)
+		return nil, types.ErrClaimsPaid.Wrapf("%s %s has a claim chunk", msg.DistributionType, msg.Date)
 	}
 	if d.OpenChallengeCount > 0 {
 		return nil, types.ErrChallengesOpen.Wrapf("%s %s has %d challenges OPEN or UNDER_REVIEW: each must be ruled on first",
-			msg.DistributionType, msg.Day, d.OpenChallengeCount)
+			msg.DistributionType, msg.Date, d.OpenChallengeCount)
 	}
 	round, fault, err := k.roundRecord(ctx, d)
 	if err != nil {
@@ -274,7 +274,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 		return nil, types.ErrRecordMismatch.Wrapf("round record %s: %s", roundKeyString(collections.Join3(d.DistributionType, d.Day, d.Round)), fault)
 	}
 	if round.ResetHeight != 0 || round.ResetTime != nil {
-		return nil, types.ErrRecordMismatch.Wrapf("%s %s round %d is STALE but its round record is already reset", msg.DistributionType, msg.Day, d.Round)
+		return nil, types.ErrRecordMismatch.Wrapf("%s %s round %d is STALE but its round record is already reset", msg.DistributionType, msg.Date, d.Round)
 	}
 
 	sdkCtx := sdk.UnwrapSDKContext(ctx)

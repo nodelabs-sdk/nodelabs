@@ -11,12 +11,12 @@ import (
 )
 
 // validateTallies checks the root tallies, tallies and round records against
-// the distributions, votes and voted roots, as the tally writes them:
+// the distributions, votes and candidate roots, as the tally writes them:
 //
 //   - a tally and its root tallies belong to a round from 1 to its
 //     distribution's current one (a reset keeps the ended round's, Q-46),
 //     no earlier than the round opened and no later than it was reset; each
-//     root tally belongs to a round with a tally, has a voted root, and has
+//     root tally belongs to a round with a tally, has a candidate root, and has
 //     weight in a group the tally had enabled (a root with none is left
 //     out);
 //   - a tally has approved set exactly when its approved_root is set, and
@@ -27,14 +27,14 @@ import (
 //     then the only reason. A tally that approved nothing on the current
 //     round of a VOTING distribution has its next tally after it;
 //   - every round that was approved, an ended one included, has its
-//     approving tally and the voted root of its approved root, which states
+//     approving tally and the candidate root of its approved root, which states
 //     the date's recorded snapshot height while the approval stands (the
 //     current round of a date APPROVED or later), and the root tally of its
 //     approved root, which meets every threshold of the tally against the
 //     tally's total eligible weights (D-22);
 //   - a distribution APPROVED or later matches its approved root
 //     (ApprovedRootMismatch): its root is the round's approved root, its
-//     halves join to it, and its summary is the voted root's.
+//     halves join to it, and its summary is the candidate root's.
 //
 // Which rounds have records is checked by validateRoundRecords.
 func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) error {
@@ -52,11 +52,11 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 	current := func(what, typ string, day, round uint32) (Distribution, error) {
 		return roundOfDistribution(dists, what, typ, day, round)
 	}
-	voted := map[roundKey]map[string]VotedRoot{}
-	for _, r := range gs.VotedRoots {
+	voted := map[roundKey]map[string]CandidateRoot{}
+	for _, r := range gs.CandidateRoots {
 		k := roundKey{r.DistributionType, r.Day, r.Round}
 		if voted[k] == nil {
-			voted[k] = map[string]VotedRoot{}
+			voted[k] = map[string]CandidateRoot{}
 		}
 		voted[k][string(r.Root)] = r
 	}
@@ -97,7 +97,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 			return fmt.Errorf("root tally %s %s round %d root %X: no tally for its round", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
 		}
 		if _, ok := voted[rk][string(t.Root)]; !ok {
-			return fmt.Errorf("root tally %s %s round %d root %X: no voted root for its root", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
+			return fmt.Errorf("root tally %s %s round %d root %X: no candidate root for its root", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
 		}
 		if err := validateRootTallyAmounts(t, tally.VoterGroups); err != nil {
 			return fmt.Errorf("root tally %s %s root %X: %w", t.DistributionType, DateFromDay(t.Day), t.Root, err)
@@ -122,7 +122,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		}
 		s, ok := voted[k][string(r.ApprovedRoot)]
 		if !ok {
-			return fmt.Errorf("%s has no voted root for its approved root", where)
+			return fmt.Errorf("%s has no candidate root for its approved root", where)
 		}
 		// A root whose summary states another snapshot height never
 		// qualifies (D-5). Compared only for an approval that still stands,
@@ -152,7 +152,7 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		}
 		k := roundKey{d.DistributionType, d.Day, d.Round}
 		r := rounds[k]
-		var vr *VotedRoot
+		var vr *CandidateRoot
 		if v, ok := voted[k][string(r.ApprovedRoot)]; ok {
 			vr = &v
 		}
@@ -239,7 +239,7 @@ func validateTally(t Tally, d Distribution, round DistributionRound) error {
 
 // tallyBlockedReasons are the reasons a tally can list.
 var tallyBlockedReasons = []string{
-	TallyVoterGroupsInvalid, TallyVotedRootMismatch, TallySnapshotMismatch, TallyTreeFormatMismatch,
+	TallyVoterGroupsInvalid, TallyCandidateRootMismatch, TallySnapshotMismatch, TallyTreeFormatMismatch,
 	TallyAlgorithmMismatch, TallyOverAllocation, TallySummaryCheck, TallyLimitsUnavailable,
 }
 
@@ -331,7 +331,7 @@ func intEqual(a, b math.Int) bool {
 // SummaryEqual reports whether two summaries carry the same values, field
 // by field, the reward denomination and the order of the reward-type totals
 // included: a distribution's summary is copied from its approved root's
-// voted root at approval, so the two are the same. Genesis does not compare
+// candidate root at approval, so the two are the same. Genesis does not compare
 // a record's denomination with the coded reward_denom, because an upgrade
 // that changes the denomination leaves earlier records in the old one, and
 // a claim on them fails (D-146, ErrRewardDenomMismatch).

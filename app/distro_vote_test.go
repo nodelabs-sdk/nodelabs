@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	errorsmod "cosmossdk.io/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	distrokeeper "github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -158,9 +160,22 @@ func (f *appFixture) inAppDenom(m *distrotypes.MsgVote) *distrotypes.MsgVote {
 func (f *appFixture) used(t *testing.T, v appVoter, date string) uint32 {
 	t.Helper()
 	res, err := distrokeeper.NewQuerier(f.app.DistroKeeper).VoteAllowance(f.queryCtx(), &distrotypes.QueryVoteAllowanceRequest{
-		DistributionType: "network", Day: date, Agent: v.agent.addr.String()})
+		DistributionType: "network", Date: date, Agent: v.agent.addr.String()})
 	require.NoError(t, err)
-	return res.Used
+	return res.VoteCount
+}
+
+// agentChangesUsed is how many voting agent changes operator's counter
+// holds for the UTC day of the query block, as the daily limit reads it.
+func (f *appFixture) agentChangesUsed(t *testing.T, operator string) uint32 {
+	t.Helper()
+	ctx := f.queryCtx()
+	c, err := f.app.DistroKeeper.AgentChangeCounters.Get(ctx, operator)
+	if errors.Is(err, collections.ErrNotFound) {
+		return 0
+	}
+	require.NoError(t, err)
+	return uint32(counter.Current(uint64(c.Count), c.LastTime, ctx.BlockTime()))
 }
 
 // currentVote is v's operator's vote on network date in its current round.
@@ -407,13 +422,7 @@ func testAgentChangesPaidAndLimited(t *testing.T, f *appFixture) {
 	require.NoError(t, err)
 	limit := p.Voting.Agents.MaxChangesPerDay
 	v := f.newVoter(t, keyTypes[0], 1) // one change: its authorization
-	q := distrokeeper.NewQuerier(f.app.DistroKeeper)
-	used := func() uint32 {
-		res, err := q.AgentChanges(f.queryCtx(), &distrotypes.QueryAgentChangesRequest{Operator: v.operator.addr.String()})
-		require.NoError(t, err)
-		require.Equal(t, limit, res.Limit)
-		return res.Used
-	}
+	used := func() uint32 { return f.agentChangesUsed(t, v.operator.addr.String()) }
 	require.Equal(t, uint32(1), used())
 	revoke := &distrotypes.MsgRevokeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
 	authorize := &distrotypes.MsgAuthorizeVotingAgent{Operator: v.operator.addr.String(), Agent: v.agent.addr.String()}
@@ -648,11 +657,14 @@ func testScenarioSeveralDatesVoting(t *testing.T, f *appFixture) {
 	}
 	res = f.zeroFee(t, gita.agent, f.vote(t, gita, voteDate, "gita"))
 	requireCode(t, distrotypes.ErrDistributionApproved, res.Code, res.Codespace, res.Log)
-	require.Zero(t, f.used(t, gita, voteDate))
+	// The approved date is no longer voting: it has no allowance to show.
+	_, err = distrokeeper.NewQuerier(f.app.DistroKeeper).VoteAllowance(f.queryCtx(), &distrotypes.QueryVoteAllowanceRequest{
+		DistributionType: "network", Date: voteDate, Agent: gita.agent.addr.String()})
+	require.ErrorIs(t, err, distrotypes.ErrDistributionNotVoting)
 }
 
 // testDistroGenesisExportImport: the app's export of the distro genesis,
-// with voting agents, daily counts of voting-agent changes, votes, voted roots,
+// with voting agents, daily counts of voting-agent changes, votes, candidate roots,
 // counters, tallies and an
 // approved date, imported into
 // emptied stores, exports identically.
@@ -665,7 +677,7 @@ func testDistroGenesisExportImport(t *testing.T, f *appFixture) {
 	require.NotEmpty(t, gs.VotingAgents)
 	require.NotEmpty(t, gs.AgentChangeCounters)
 	require.NotEmpty(t, gs.Votes)
-	require.NotEmpty(t, gs.VotedRoots)
+	require.NotEmpty(t, gs.CandidateRoots)
 	require.NotEmpty(t, gs.VoteCounters)
 	require.NotEmpty(t, gs.RootTallies)
 	require.NotEmpty(t, gs.Tallies)

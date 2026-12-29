@@ -30,10 +30,10 @@ const (
 	// TallyVoterGroupsInvalid: the voter groups in coded configuration break
 	// the voter-group rule (D-121). No root is blocked by name.
 	TallyVoterGroupsInvalid = "voter_groups_invalid"
-	// TallyVotedRootMismatch: the root's VotedRoots record is missing, or
+	// TallyCandidateRootMismatch: the root's CandidateRoots record is missing, or
 	// does not match its key, the current round or the root. Given alone,
 	// since the record's summary cannot be trusted.
-	TallyVotedRootMismatch = "voted_root_mismatch"
+	TallyCandidateRootMismatch = "candidate_root_mismatch"
 	// TallySnapshotMismatch: the root's summary states a snapshot height
 	// other than the recorded one (D-5).
 	TallySnapshotMismatch = "snapshot_mismatch"
@@ -262,10 +262,10 @@ func JoinsTo(summaryRoot, rewardsRoot, root []byte) bool {
 	return bytes.Equal(j[:], root)
 }
 
-// VotedRootMismatch names the fields of a voted root that differ from the
+// CandidateRootMismatch names the fields of a candidate root that differ from the
 // key it is stored under (type, date, round, root), plus "join" when its
 // summary and rewards roots do not join to the root, or returns "".
-func VotedRootMismatch(distributionType string, day, round uint32, root []byte, r VotedRoot) string {
+func CandidateRootMismatch(distributionType string, day, round uint32, root []byte, r CandidateRoot) string {
 	var fields []string
 	if r.DistributionType != distributionType {
 		fields = append(fields, "distribution_type")

@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 
@@ -14,10 +15,12 @@ import (
 	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -143,9 +146,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all.VotingAgents, 2)
 	require.Less(t, all.VotingAgents[0].Agent, all.VotingAgents[1].Agent, "in agent order")
-	changes, err := q.AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
-	require.NoError(t, err)
-	require.Equal(t, &types.QueryAgentChangesResponse{Used: 4, Limit: 100}, changes, "three authorizations and a revoke succeeded")
+	require.Equal(t, uint32(4), agentChangesUsed(t, vf.Fixture, ctx, operator), "three authorizations and a revoke succeeded")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
@@ -163,11 +164,7 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 		nodes[i] = sample.AccAddress()
 		vf.Network.Activate(sdk.MustAccAddressFromBech32(nodes[i]), op)
 	}
-	used := func(ctx sdk.Context) uint32 {
-		res, err := queryServer(vf.Fixture).AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
-		require.NoError(t, err)
-		return res.Used
-	}
+	used := func(ctx sdk.Context) uint32 { return agentChangesUsed(t, vf.Fixture, ctx, operator) }
 	paidAuthorize := func(ctx sdk.Context, node string) error {
 		_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
 		return err
@@ -266,10 +263,10 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
 		Round: 1, Root: first.Root, Implementation: *first.Implementation,
 		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z")}, got)
-	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
+	summary, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.Summary, summary.Summary, "the summary is stored exactly as sent")
-	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its voted root")
+	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its candidate root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
 	votes := eventsOf(ctx, types.EventTypeVote)
@@ -294,27 +291,41 @@ func TestVoteRecorded(t *testing.T) {
 	q := queryServer(vf.Fixture)
 	// An operator with no vote, and a distribution that does not exist, are
 	// two different errors.
-	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: sample.AccAddress()})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 1, Operator: sample.AccAddress()})
 	require.Equal(t, codes.NotFound, status.Code(err), "%v", err)
 	require.ErrorContains(t, err, "has not voted on network "+voteDate)
 	require.NotErrorIs(t, err, types.ErrDistributionNotFound)
-	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-11-20", Operator: a.operator})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-11-20", Round: 1, Operator: a.operator})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
-	one, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Operator: a.operator})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 2, Operator: a.operator})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
+	one, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 1, Operator: a.operator})
 	require.NoError(t, err)
 	require.Equal(t, second.Root, one.Vote.Root)
-	require.Equal(t, uint32(1), one.CurrentRound)
-	all, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Day: voteDate})
+	require.Equal(t, voteDate, one.Vote.Date)
+	require.Equal(t, uint32(1), one.Vote.Round)
+	all, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	require.NoError(t, err)
 	require.Len(t, all.Votes, 2)
-	byRoot, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Day: voteDate, Root: first.Root})
-	require.NoError(t, err)
-	require.Len(t, byRoot.Votes, 1)
-	require.Equal(t, b.operator, byRoot.Votes[0].Operator)
-	sums, err := q.VotedRoots(ctx, &types.QueryVotedRootsRequest{DistributionType: "network", Day: voteDate})
+	require.Equal(t, "network", all.DistributionType)
+	require.Equal(t, voteDate, all.Date)
+	require.Equal(t, uint32(1), all.Round)
+	require.Less(t, all.Votes[0].Operator, all.Votes[1].Operator, "in operator order")
+	_, err = q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate, Round: 2})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
+	sums, err := q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	require.NoError(t, err)
 	require.Equal(t, uint32(1), sums.Round)
-	require.Len(t, sums.VotedRoots, 2, "the replaced root stays")
+	require.Equal(t, voteDate, sums.Date)
+	require.Len(t, sums.CandidateRoots, 2, "the replaced root stays")
+	_, err = q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: 2})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
@@ -386,10 +397,10 @@ func TestVoteRules(t *testing.T) {
 		"never authorized":        {voter{agent: sample.AccAddress()}.vote("x"), types.ErrNotVotingAgent},
 		"node not active":         {gone.vote("x"), types.ErrNodeNotActive},
 		"unknown type":            {resealed(func(m *types.MsgVote) { m.DistributionType = "nosuch" }), types.ErrUnknownDistributionType},
-		"no distribution":         {resealed(func(m *types.MsgVote) { m.Day = "2026-11-20" }), types.ErrDistributionNotFound},
-		"waiting":                 {resealed(func(m *types.MsgVote) { m.Day = "2026-11-10" }), types.ErrDistributionNotVoting},
-		"stale":                   {resealed(func(m *types.MsgVote) { m.Day = "2026-11-11" }), types.ErrDistributionNotVoting},
-		"approved":                {resealed(func(m *types.MsgVote) { m.Day = "2026-11-12" }), types.ErrDistributionApproved},
+		"no distribution":         {resealed(func(m *types.MsgVote) { m.Date = "2026-11-20" }), types.ErrDistributionNotFound},
+		"waiting":                 {resealed(func(m *types.MsgVote) { m.Date = "2026-11-10" }), types.ErrDistributionNotVoting},
+		"stale":                   {resealed(func(m *types.MsgVote) { m.Date = "2026-11-11" }), types.ErrDistributionNotVoting},
+		"approved":                {resealed(func(m *types.MsgVote) { m.Date = "2026-11-12" }), types.ErrDistributionApproved},
 		"round ahead":             {resealed(func(m *types.MsgVote) { m.Round = 2 }), types.ErrWrongRound},
 		"round behind":            {resealed(func(m *types.MsgVote) { m.Round = 0 }), types.ErrWrongRound},
 		"duplicate":               {a.vote("current"), types.ErrDuplicateVote},
@@ -464,10 +475,10 @@ func TestVoteAllowance(t *testing.T) {
 	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxVotesPerRound = 3 })
 	g := gate(t, vf.Fixture, false)
 	used := func() uint32 {
-		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
+		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: voteDate, Agent: a.agent})
 		require.NoError(t, err)
-		require.Equal(t, uint32(3), res.Limit)
-		return res.Used
+		require.Equal(t, uint32(3), res.VoteLimit)
+		return res.VoteCount
 	}
 
 	// A zero-fee vote is counted once: at admission, not again in the
@@ -523,9 +534,9 @@ func TestPaidVotesEachCounted(t *testing.T) {
 		_, err := vf.ms.Vote(vf.Ctx, a.vote(label))
 		require.NoError(t, err)
 	}
-	res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
+	res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: voteDate, Agent: a.agent})
 	require.NoError(t, err)
-	require.Equal(t, uint32(3), res.Used)
+	require.Equal(t, uint32(3), res.VoteCount)
 	for _, m := range types.RequiredFeeExemptMessages() {
 		require.Equal(t, uint64(1), m.MaxPerTx)
 	}
@@ -546,7 +557,7 @@ func TestVoteGasSameForEveryVoter(t *testing.T) {
 		require.Equal(t, 1, vf.Network.Reads-before, "one x/network read per vote")
 		return ctx.GasMeter().GasConsumed()
 	}
-	gas(vf.newVoter(t)) // the first vote writes the voted root
+	gas(vf.newVoter(t)) // the first vote writes the candidate root
 	require.Equal(t, gas(a), gas(b))
 }
 
@@ -663,4 +674,16 @@ func TestVoteImplementationOptional(t *testing.T) {
 			require.Equal(t, noneRoot, got.Root, "the failed vote is not recorded")
 		})
 	}
+}
+
+// agentChangesUsed is how many voting agent changes the operator's counter
+// holds for the UTC day of ctx's block, as the daily limit reads it.
+func agentChangesUsed(t *testing.T, f *keepertest.Fixture, ctx sdk.Context, operator string) uint32 {
+	t.Helper()
+	c, err := f.Keeper.AgentChangeCounters.Get(ctx, operator)
+	if errors.Is(err, collections.ErrNotFound) {
+		return 0
+	}
+	require.NoError(t, err)
+	return uint32(counter.Current(uint64(c.Count), c.LastTime, ctx.BlockTime()))
 }

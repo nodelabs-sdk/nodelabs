@@ -521,9 +521,9 @@ func NewApp(
 		DistroSummaryCheck,
 		distroCheck,
 		distroNetworkActions,
-		// Each date's SDK Tree Format version (D-173): version 1 for every
-		// date. NewKeeper validates it.
-		DistroTreeFormats,
+		// The SDK Tree Format versions (D-173): version 1 from the first
+		// date. NewKeeper validates the list.
+		DistroTreeFormats(),
 	)
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here

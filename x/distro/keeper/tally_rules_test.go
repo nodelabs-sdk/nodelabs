@@ -325,7 +325,7 @@ func TestVotesCountWhateverTheirAgent(t *testing.T) {
 	require.NoError(t, err)
 	tf.Network.Deactivate(sdk.MustAccAddressFromBech32(deactivated.agent))
 	for _, v := range []voter{valid, revoked, deactivated} {
-		res, err := queryServer(tf.Fixture).Vote(tf.Ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: v.operator})
+		res, err := queryServer(tf.Fixture).Vote(tf.Ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 1, Operator: v.operator})
 		require.NoError(t, err)
 		require.Equal(t, v.agent, res.Vote.Agent)
 	}
@@ -341,13 +341,11 @@ func TestVotesCountWhateverTheirAgent(t *testing.T) {
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
 	d.Round = 2
 	require.NoError(t, tf.Keeper.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d))
-	_, err = queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: earlier.operator})
+	_, err = queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Operator: earlier.operator, Round: 2})
 	require.Error(t, err, "no vote in the current round, 2 (D-168)")
-	res, err := queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: earlier.operator, Round: 1})
+	res, err := queryServer(tf.Fixture).Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Operator: earlier.operator, Round: 1})
 	require.NoError(t, err)
-	require.True(t, res.Reset_, "an earlier round was reset")
-	require.Equal(t, uint32(1), res.Round)
-	require.Equal(t, uint32(2), res.CurrentRound)
+	require.Equal(t, uint32(1), res.Vote.Round)
 }
 
 // License weights are read once per block (P-19, D-177): the eligible total

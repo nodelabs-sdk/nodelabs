@@ -2,8 +2,6 @@ package keeper
 
 import (
 	"context"
-	"errors"
-	"math"
 	"slices"
 
 	"cosmossdk.io/collections"
@@ -16,8 +14,8 @@ import (
 )
 
 // pagedDistributions pages through the distributions of one type, or of
-// every type, in status (any, when UNSPECIFIED) and in r, in (type, day)
-// order, each with whether it is paused.
+// every type, in statuses (any, when nil) and in r, in (type, date) order,
+// each as Distribution gives it (distributionView).
 //
 // The types come from their type records, in id order: each type's record
 // is read once per request, and gives the pause of all its dates. For each
@@ -34,22 +32,12 @@ import (
 // not be given with a key; reverse walks the types and their dates in
 // descending order, from the key down when one is given. next_key is the
 // key of the next selected distribution, empty when there is none.
-func (q Querier) pagedDistributions(ctx context.Context, distributionType string, status types.DistributionStatus, r dayRange,
+func (q Querier) pagedDistributions(ctx context.Context, distributionType string, statuses map[types.DistributionStatus]bool, r dayRange,
 	pageReq *query.PageRequest,
-) ([]types.DistributionInfo, *query.PageResponse, error) {
-	page := query.PageRequest{}
-	if pageReq != nil {
-		page = *pageReq
-	}
-	if len(page.Key) == 0 {
-		page.Key = nil
-	}
-	if page.Limit == 0 {
-		page.Limit = query.DefaultLimit
-		page.CountTotal = true
-	}
-	if page.Offset > 0 && page.Key != nil {
-		return nil, nil, sdkerrors.ErrInvalidRequest.Wrap("either offset or key is expected, got both")
+) ([]types.DistributionView, *query.PageResponse, error) {
+	page, err := pageRequest(pageReq)
+	if err != nil {
+		return nil, nil, err
 	}
 	codec := q.Keeper.Distributions.KeyCodec()
 	var at *collections.Pair[string, uint32]
@@ -64,28 +52,16 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 		at = &k
 	}
 
-	var states []types.DistributionType
-	if distributionType != "" {
-		s, err := q.Keeper.DistributionTypes.Get(ctx, distributionType)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-		case err != nil:
-			return nil, nil, err
-		default:
-			states = append(states, s)
-		}
-	} else {
-		var err error
-		if states, err = values(ctx, q.Keeper.DistributionTypes); err != nil {
-			return nil, nil, err
-		}
+	states, err := q.typeRecords(ctx, distributionType)
+	if err != nil {
+		return nil, nil, err
 	}
 	if page.Reverse {
 		slices.Reverse(states)
 	}
 
 	var (
-		out      = []types.DistributionInfo{}
+		out      = []types.DistributionView{}
 		selected uint64
 		skip     = page.Offset
 		nextKey  []byte
@@ -96,7 +72,7 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 			continue
 		}
 		err := q.Keeper.Distributions.Walk(ctx, rng, func(k collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-			if status != types.DistributionStatus_DISTRIBUTION_STATUS_UNSPECIFIED && d.Status != status {
+			if statuses != nil && !statuses[d.Status] {
 				return false, nil
 			}
 			selected++
@@ -104,11 +80,11 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 			case skip > 0:
 				skip--
 			case uint64(len(out)) < page.Limit:
-				count, total, err := q.claimedOf(ctx, d)
+				v, err := q.distributionView(ctx, d, types.IsPaused(s, d.Day))
 				if err != nil {
 					return true, err
 				}
-				out = append(out, distributionInfo(d, types.IsPaused(s, d.Day), count, total))
+				out = append(out, v)
 			case nextKey == nil:
 				buf := make([]byte, codec.Size(k))
 				if _, err := codec.Encode(buf, k); err != nil {
@@ -138,13 +114,7 @@ func (q Querier) pagedDistributions(ctx context.Context, distributionType string
 // passed, or a range that is empty, gives false.
 func distributionRange(distributionType string, r dayRange, at *collections.Pair[string, uint32], reverse bool,
 ) (*collections.PairRange[string, uint32], bool) {
-	lo, hi := uint32(0), uint32(math.MaxUint32)
-	if r.from != nil {
-		lo = *r.from
-	}
-	if r.to != nil {
-		hi = *r.to
-	}
+	lo, hi := r.bounds()
 	if at != nil {
 		switch {
 		case at.K1() == distributionType && reverse:
@@ -163,33 +133,6 @@ func distributionRange(distributionType string, r dayRange, at *collections.Pair
 		rng = rng.Descending()
 	}
 	return rng, true
-}
-
-// distributionInfo is a distribution's entry in Query/Distributions: every
-// field of its record, paused, and its claimed count and total (claimedOf).
-func distributionInfo(d types.Distribution, paused bool, count uint64, total sdkmath.Int) types.DistributionInfo {
-	return types.DistributionInfo{
-		DistributionType:          d.DistributionType,
-		Day:                       d.Day,
-		Status:                    d.Status,
-		Round:                     d.Round,
-		NextTallyTime:             d.NextTallyTime,
-		Root:                      d.Root,
-		SummaryRoot:               d.SummaryRoot,
-		RewardsRoot:               d.RewardsRoot,
-		Summary:                   d.Summary,
-		ChallengePeriodEndTime:    d.ChallengePeriodEndTime,
-		MinChallengePeriodEndTime: d.MinChallengePeriodEndTime,
-		FinalizedHeight:           d.FinalizedHeight,
-		FinalizedTime:             d.FinalizedTime,
-		ClosedHeight:              d.ClosedHeight,
-		ClosedTime:                d.ClosedTime,
-		ClaimedRewardCount:        count,
-		ClaimedRewardTotal:        total,
-		FinalizationBlocked:       d.FinalizationBlocked,
-		OpenChallengeCount:        d.OpenChallengeCount,
-		Paused:                    paused,
-	}
 }
 
 // claimedOf is how many of a distribution's rewards are claimed and how much,

@@ -44,7 +44,7 @@ func setFinalization(t *testing.T, f *keepertest.Fixture, challengePeriod, minIn
 
 // approveByHand makes a VOTING date APPROVED as a tally would: its root and
 // subtree roots, which join to the approved root written in its round record
-// and in a voted root with the same summary, a summary with rewards leaves and a total within its limits, approved
+// and in a candidate root with the same summary, a summary with rewards leaves and a total within its limits, approved
 // at approved, with its challenge period ending at end.
 func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approved, end time.Time, rewards uint64) {
 	t.Helper()
@@ -66,7 +66,7 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 	r.ApprovedRoot = root
 	r.ApprovedHeight, r.ApprovedTime = 100, types.TimeRef(approved)
 	require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, collections.Join3(typ, d.Day, d.Round), r))
-	require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, collections.Join4(typ, d.Day, d.Round, root), types.VotedRoot{
+	require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, collections.Join4(typ, d.Day, d.Round, root), types.CandidateRoot{
 		DistributionType: typ, Day: d.Day, Round: d.Round, Root: root, SummaryRoot: sr.Bytes(), RewardsRoot: rr.Bytes(), Summary: summary,
 	}))
 }
@@ -81,7 +81,7 @@ func eventDays(t *testing.T, events []sdk.Event) []string {
 	t.Helper()
 	var out []string
 	for _, e := range events {
-		out = append(out, attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDay))
+		out = append(out, attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate))
 	}
 	return out
 }
@@ -317,7 +317,7 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 				require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
 			}
 			require.Len(t, blocked, 1, "reported once")
-			require.Equal(t, "2026-11-01", attr(t, blocked[0], types.AttributeKeyDay))
+			require.Equal(t, "2026-11-01", attr(t, blocked[0], types.AttributeKeyDate))
 			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReason))
 			require.True(t, distributionOf(t, f, "network", "2026-11-01").FinalizationBlocked)
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-01"))
@@ -478,14 +478,14 @@ func TestScenarioNormalDayFinalized(t *testing.T) {
 	require.Equal(t, types.StatusFinalized, statusOf(t, tf.Fixture, "network", voteDate))
 
 	q := queryServer(tf.Fixture)
-	res, err := q.Distribution(tf.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: voteDate})
+	res, err := q.Distribution(tf.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: voteDate})
 	require.NoError(t, err)
 	require.Equal(t, types.StatusFinalized, res.Distribution.Status)
 	requireTime(t, at(t, "2026-11-21T00:00:04Z"), res.Distribution.FinalizedTime)
 	typ, err := q.DistributionType(tf.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
-	require.Equal(t, day(t, voteDate), typ.DistributionType.LastFinalizedDay)
-	list, err := q.Distributions(tf.Ctx, &types.QueryDistributionsRequest{Status: types.StatusFinalized})
+	require.Equal(t, voteDate, typ.DistributionType.LastFinalizedDate)
+	list, err := q.Distributions(tf.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusFinalized}})
 	require.NoError(t, err)
 	require.Len(t, list.Distributions, 1)
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
@@ -779,9 +779,9 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 			var networkTallies, stakingTallies []string
 			for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
 				if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-					networkTallies = append(networkTallies, attr(t, e, types.AttributeKeyDay))
+					networkTallies = append(networkTallies, attr(t, e, types.AttributeKeyDate))
 				} else {
-					stakingTallies = append(stakingTallies, attr(t, e, types.AttributeKeyDay))
+					stakingTallies = append(stakingTallies, attr(t, e, types.AttributeKeyDate))
 				}
 			}
 			require.Empty(t, networkTallies)
@@ -798,7 +798,7 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 			require.Equal(t, "network/2026-11-02", attr(t, mm[0], types.AttributeKeyKey))
 			require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
 			require.Equal(t, "network", attr(t, mm[0], types.AttributeKeyDistributionType))
-			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDay))
+			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 		})
 	}
 }
@@ -842,7 +842,7 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			ctx := tf.blockAt(t, "2026-11-23T00:00:03Z")
 			blocked := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, blocked, 1)
-			require.Equal(t, "2026-11-16", attr(t, blocked[0], types.AttributeKeyDay))
+			require.Equal(t, "2026-11-16", attr(t, blocked[0], types.AttributeKeyDate))
 			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReason))
 			require.True(t, distributionOf(t, tf.Fixture, "network", "2026-11-16").FinalizationBlocked)
 
@@ -888,7 +888,7 @@ func TestFinalizeAndTallyInOneBlock(t *testing.T) {
 	var network []string
 	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
 		if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-			network = append(network, attr(t, e, types.AttributeKeyDay))
+			network = append(network, attr(t, e, types.AttributeKeyDate))
 		}
 	}
 	require.Equal(t, []string{"2026-11-02"}, network)
@@ -936,14 +936,14 @@ func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 			require.Equal(t, "distribution", attr(t, mm[0], types.AttributeKeyRecord))
 			require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
 			require.Equal(t, c.fields, attr(t, mm[0], types.AttributeKeyFields))
-			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDay))
+			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 		})
 	}
 }
 
 // Genesis requires of a FINALIZED or CLOSED date the approving records an
 // APPROVED date needs: its round record's approval, the tally record that
-// approved it, and the voted root of its approved root. A vote recorded at
+// approved it, and the candidate root of its approved root. A vote recorded at
 // or after the approval is refused on a finalized or closed date as on an
 // approved one.
 func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
@@ -979,16 +979,16 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 				}
 				gs.Tallies, gs.RootTallies = recs, rts
 			}, "has no tally that approved it"},
-			"no voted root for its approved root": {func(gs *types.GenesisState) {
-				var kept []types.VotedRoot
-				for _, v := range gs.VotedRoots {
+			"no candidate root for its approved root": {func(gs *types.GenesisState) {
+				var kept []types.CandidateRoot
+				for _, v := range gs.CandidateRoots {
 					if !isRound(v.DistributionType, v.Day, v.Round) {
 						kept = append(kept, v)
 					}
 				}
-				require.Less(t, len(kept), len(gs.VotedRoots))
-				gs.VotedRoots = kept
-			}, "no voted root for its root"},
+				require.Less(t, len(kept), len(gs.CandidateRoots))
+				gs.CandidateRoots = kept
+			}, "no candidate root for its root"},
 			// Pruning finished the finalized date's votes; one left behind
 			// is refused.
 			"vote left on a pruned date": {func(gs *types.GenesisState) {

@@ -119,7 +119,7 @@ func (tr *ownTree) item(j int) distrotypes.ClaimItem {
 	for i, a := range tr.aunts[j] {
 		proof[i] = a.Bytes()
 	}
-	return distrotypes.ClaimItem{DistributionType: "network", Day: tr.date, Index: uint64(256 * j),
+	return distrotypes.ClaimItem{DistributionType: "network", Date: tr.date, Index: uint64(256 * j),
 		Recipient: tr.recipients[j].String(), RewardType: tr.types[j], Amount: tr.amounts[j], Proof: proof}
 }
 

@@ -328,25 +328,6 @@ func (td TypeDefinitions) CheckAlgorithmFor(algorithm, day uint32) error {
 	return nil
 }
 
-// RewardTypes returns copies of the reward types algorithm n lists for
-// distributionType, or for every distribution type when it is empty, in id
-// order, and whether the code defines the algorithm. A distribution type
-// the algorithm does not list has none.
-func (td TypeDefinitions) RewardTypes(n uint32, distributionType string) ([]AlgorithmRewardType, bool) {
-	i, ok := td.byNumber[n]
-	if !ok {
-		return nil, false
-	}
-	out := []AlgorithmRewardType{}
-	for _, dt := range td.algorithms[i].def.DistributionTypes {
-		if distributionType == "" || dt.Id == distributionType {
-			out = append(out, cloneRewardTypes(dt.RewardTypes)...)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
-	return out, true
-}
-
 // RewardType returns a copy of a reward type as algorithm n lists it, with
 // the id of the distribution type it belongs to, and whether the algorithm
 // lists it. An algorithm the code does not define lists none.

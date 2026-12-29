@@ -496,7 +496,7 @@ func emitFault(ctx context.Context, d types.Distribution, f *recordFault) {
 // the date before it. A date already flagged finalization_blocked that
 // still fails check 5 or 6 stops there: the later checks could only add
 // reasons, and nothing is written or emitted for a flagged date, so it costs
-// its round record, its voted root, its own allocation and, if that passes,
+// its round record, its candidate root, its own allocation and, if that passes,
 // the summary check, each block. A flagged date that passes them goes on to
 // the later checks as any other.
 //
@@ -724,7 +724,7 @@ func (c finalizationCheck) attrs() []sdk.Attribute {
 // finalizationChecks makes the checks at finalization of an APPROVED date,
 // in the order the event lists them: its round record can be used
 // (roundFault, from roundRecord); its root, summary_root, rewards_root and
-// summary are set and match the approved root, read with the voted root of
+// summary are set and match the approved root, read with the candidate root of
 // the round's approved root (approvedRootFault; approved_root_mismatch);
 // its summary names the algorithm the network's code defines and gives for
 // the date (D-194); its total is within its distribution type's allocation
@@ -811,14 +811,14 @@ func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, ro
 
 // approvedRootFault is the check that d matches its approved root
 // (types.ApprovedRootMismatch), the one shared by finalization, claims and
-// the invariants: it reads the voted root of round's approved root, the
+// the invariants: it reads the candidate root of round's approved root, the
 // distribution's current round, and names the checks that fail, or returns
 // "". round must be d's current round record, usable. A distribution
 // without root, summary_root, rewards_root and summary fails it too.
 func (k Keeper) approvedRootFault(ctx context.Context, d types.Distribution, round types.DistributionRound) (string, error) {
-	var voted *types.VotedRoot
+	var voted *types.CandidateRoot
 	if len(round.ApprovedRoot) != 0 {
-		vr, err := k.VotedRoots.Get(ctx, collections.Join4(d.DistributionType, d.Day, d.Round, round.ApprovedRoot))
+		vr, err := k.CandidateRoots.Get(ctx, collections.Join4(d.DistributionType, d.Day, d.Round, round.ApprovedRoot))
 		switch {
 		case errors.Is(err, collections.ErrNotFound):
 		case err != nil:

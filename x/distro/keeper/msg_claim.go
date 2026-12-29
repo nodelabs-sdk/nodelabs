@@ -252,7 +252,7 @@ func (k Keeper) planClaim(ctx context.Context, msg *types.MsgClaim, free freeRew
 		}
 		lk := leafKey{it.DistributionType, leaf.Day, it.Index}
 		if j, dup := seen[lk]; dup {
-			return nil, types.ErrDuplicateClaim.Wrapf("items %d and %d both claim %s %s index %d", j, i, it.DistributionType, it.Day, it.Index)
+			return nil, types.ErrDuplicateClaim.Wrapf("items %d and %d both claim %s %s index %d", j, i, it.DistributionType, it.Date, it.Index)
 		}
 		seen[lk] = i
 		entries[i] = &claimEntry{pos: i, item: it, leaf: leaf}
@@ -507,7 +507,7 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 	}
 	for _, e := range entries {
 		r := types.RewardClaimResult{
-			DistributionType: e.item.DistributionType, Day: e.item.Day, Index: e.item.Index,
+			DistributionType: e.item.DistributionType, Date: e.item.Date, Index: e.item.Index,
 			Recipient: e.item.Recipient, RewardType: e.item.RewardType, Amount: e.item.Amount,
 		}
 		switch {

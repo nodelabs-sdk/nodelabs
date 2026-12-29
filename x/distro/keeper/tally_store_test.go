@@ -26,7 +26,7 @@ func TestTallyQuery(t *testing.T) {
 	tf := g.tf
 	q := queryServer(tf.Fixture)
 	ask := func(typ, date string, round uint32) (*types.QueryTallyResponse, error) {
-		return q.Tally(tf.Ctx, &types.QueryTallyRequest{DistributionType: typ, Day: date, Round: round})
+		return q.Tally(tf.Ctx, &types.QueryTallyRequest{DistributionType: typ, Date: date, Round: round})
 	}
 
 	res, err := ask("network", voteDate, 1)
@@ -36,7 +36,9 @@ func TestTallyQuery(t *testing.T) {
 	require.Equal(t, rootOf(g.a, "R"), res.Tally.ApprovedRoot)
 	require.Equal(t, tf.roundRecord(t, "network", voteDate, 1).ApprovedRoot, res.Tally.ApprovedRoot, "the same root in the tally and the round")
 	require.NotNil(t, res.ApprovedRootTally)
-	require.Equal(t, tf.rootTally(t, "network", voteDate, 1, rootOf(g.a, "R")), *res.ApprovedRootTally)
+	require.Equal(t, types.NewRootTallyView(tf.rootTally(t, "network", voteDate, 1, rootOf(g.a, "R"))), *res.ApprovedRootTally)
+	require.Equal(t, voteDate, res.Tally.Date)
+	require.Equal(t, voteDate, res.ApprovedRootTally.Date)
 
 	res, err = ask("staking", voteDate, 1)
 	require.NoError(t, err)
@@ -111,8 +113,8 @@ func TestTallyRootWithoutWeightRemoved(t *testing.T) {
 }
 
 // A root that meets every group but states another snapshot height is the
-// tally's blocked root, with snapshot_mismatch; a root whose voted root
-// record no longer matches is blocked with voted_root_mismatch alone, and
+// tally's blocked root, with snapshot_mismatch; a root whose candidate root
+// record no longer matches is blocked with candidate_root_mismatch alone, and
 // the tally reports the record.
 func TestTallyBlockedReasons(t *testing.T) {
 	t.Run("snapshot_mismatch", func(t *testing.T) {
@@ -137,20 +139,20 @@ func TestTallyBlockedReasons(t *testing.T) {
 		require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 	})
 
-	t.Run("voted_root_mismatch", func(t *testing.T) {
+	t.Run("candidate_root_mismatch", func(t *testing.T) {
 		tf := newTallyFixture(t)
 		a := tf.voterWith(t, 1000, 1000)
 		tf.cast(t, a, "R")
 		key := collections.Join4("network", day(t, voteDate), uint32(1), rootOf(a, "R"))
-		vr, err := tf.Keeper.VotedRoots.Get(tf.Ctx, key)
+		vr, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, key)
 		require.NoError(t, err)
 		vr.SummaryRoot = votetest.Word("another summary root")
-		require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, key, vr))
+		require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
 		ctx := tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved, "nothing is approved")
 		require.Equal(t, rootOf(a, "R"), rec.BlockedRoot)
-		require.Equal(t, []string{types.TallyVotedRootMismatch}, rec.BlockedReasons, "given alone")
+		require.Equal(t, []string{types.TallyCandidateRootMismatch}, rec.BlockedReasons, "given alone")
 		require.NotEmpty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusVoting, d.Status)

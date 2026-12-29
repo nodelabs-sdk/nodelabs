@@ -66,7 +66,7 @@ func (tr *appTree) claim(claimer sdk.AccAddress, idx ...int) *distrotypes.MsgCla
 		for j, a := range tr.aunts[i] {
 			proof[j] = a.Bytes()
 		}
-		m.Items = append(m.Items, distrotypes.ClaimItem{DistributionType: "network", Day: voteDate, Index: uint64(i),
+		m.Items = append(m.Items, distrotypes.ClaimItem{DistributionType: "network", Date: voteDate, Index: uint64(i),
 			Recipient: tr.recipients[i].String(), RewardType: tr.types[i], Amount: tr.amounts[i], Proof: proof})
 	}
 	return m

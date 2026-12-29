@@ -304,7 +304,7 @@ func recordPruned(ctx context.Context, typ, record string, n int) {
 
 // tallyOutcome is MetricTallyRun's result for a tally: approved; why
 // nothing could be (groups_invalid, no_root); or, for a blocked root, the
-// first of its reasons in this order: root_mismatch (its voted root, or its
+// first of its reasons in this order: root_mismatch (its candidate root, or its
 // summary's snapshot height, tree format or algorithm, does not match),
 // limit_unavailable, over_allocation, summary_check.
 func tallyOutcome(res tallyResult) string {
@@ -319,7 +319,7 @@ func tallyOutcome(res tallyResult) string {
 	}
 	for _, r := range t.BlockedReasons {
 		switch r {
-		case types.TallyVotedRootMismatch, types.TallySnapshotMismatch, types.TallyTreeFormatMismatch, types.TallyAlgorithmMismatch:
+		case types.TallyCandidateRootMismatch, types.TallySnapshotMismatch, types.TallyTreeFormatMismatch, types.TallyAlgorithmMismatch:
 			return TallyRootMismatch
 		}
 	}

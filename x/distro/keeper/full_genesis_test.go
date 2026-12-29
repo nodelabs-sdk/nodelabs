@@ -36,7 +36,7 @@ type populated struct {
 //     closed;
 //   - network Nov 19 onwards WAITING behind the stale dates, at round 0;
 //   - staking dates VOTING (no one votes on them) and staking paused;
-//   - votes, voted roots, root tallies, tally records and vote counters of
+//   - votes, candidate roots, root tallies, tally records and vote counters of
 //     every network date voted; voting agents and their change counters;
 //     two trusted operators; snapshots
 //     for every date.
@@ -187,7 +187,7 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 	exported := lc.roundTrip(t)
 	require.NotEmpty(t, exported.Snapshots)
 	require.NotEmpty(t, exported.Votes)
-	require.NotEmpty(t, exported.VotedRoots)
+	require.NotEmpty(t, exported.CandidateRoots)
 	require.NotEmpty(t, exported.RootTallies)
 	require.NotEmpty(t, exported.Tallies)
 	require.NotEmpty(t, exported.VoteCounters)
@@ -210,7 +210,7 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 		}
 	}
 	require.True(t, paused, "staking is paused")
-	// Every approved summary, and every voted root's summary, carries its
+	// Every approved summary, and every candidate root's summary, carries its
 	// SDK Tree Format version through the round trip.
 	var summaries int
 	for _, d := range exported.Distributions {
@@ -220,7 +220,7 @@ func TestGenesisRoundTripFullyPopulated(t *testing.T) {
 		}
 	}
 	require.NotZero(t, summaries)
-	for _, vr := range exported.VotedRoots {
+	for _, vr := range exported.CandidateRoots {
 		require.Equal(t, uint32(1), vr.Summary.TreeFormat)
 	}
 }

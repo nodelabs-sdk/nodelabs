@@ -95,11 +95,11 @@ type typeDay struct {
 	date string
 }
 
-func keysOf(t testing.TB, ds []types.DistributionInfo) []typeDay {
+func keysOf(t testing.TB, ds []types.DistributionView) []typeDay {
 	t.Helper()
 	out := []typeDay{}
 	for _, d := range ds {
-		out = append(out, typeDay{d.DistributionType, types.DateFromDay(d.Day)})
+		out = append(out, typeDay{d.DistributionType, d.Date})
 	}
 	return out
 }
@@ -150,52 +150,28 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, span("network", "2026-11-14", 8), keysOf(t, res.Distributions))
 	for _, e := range res.Distributions {
-		date := types.DateFromDay(e.Day)
-		single, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: date})
+		date := e.Date
+		single, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: date})
 		require.NoError(t, err)
-		require.Equal(t, single.Paused, e.Paused, date)
+		// The single query gives the same entry, built by the same code.
+		require.Equal(t, single.Distribution, e, date)
 		require.Equal(t, date >= "2026-11-18", e.Paused, date)
-		// The claimed figures are the claims record's, as the single
-		// query gives them (D-222).
-		require.Equal(t, single.ClaimedRewardCount, e.ClaimedRewardCount, date)
-		require.Equal(t, single.ClaimedRewardTotal.String(), e.ClaimedRewardTotal.String(), date)
+		// The claimed figures are the claims record's (D-222).
 		if date == "2026-11-17" {
 			require.Equal(t, uint64(3), e.ClaimedRewardCount)
 			require.Equal(t, "300", e.ClaimedRewardTotal.String())
 		}
-		// The entry has the record's field numbers: the record's bytes read
-		// as an entry, with paused and the claimed figures added, are the
-		// entry.
-		record, err := single.Distribution.Marshal()
-		require.NoError(t, err)
-		var asEntry types.DistributionInfo
-		require.NoError(t, asEntry.Unmarshal(record))
-		asEntry.Paused = e.Paused
-		asEntry.ClaimedRewardCount, asEntry.ClaimedRewardTotal = e.ClaimedRewardCount, e.ClaimedRewardTotal
-		entry, err := e.Marshal()
-		require.NoError(t, err)
-		again, err := asEntry.Marshal()
-		require.NoError(t, err)
-		require.Equal(t, entry, again, date)
-
-		// And the record's JSON names and forms, with paused and the
-		// claimed figures added.
-		rj, err := codec.ProtoMarshalJSON(&single.Distribution, nil)
-		require.NoError(t, err)
-		ej, err := codec.ProtoMarshalJSON(&e, nil)
-		require.NoError(t, err)
-		var rm, em map[string]any
-		require.NoError(t, json.Unmarshal(rj, &rm))
-		require.NoError(t, json.Unmarshal(ej, &em))
-		require.Equal(t, e.Paused, em["paused"], date)
-		delete(em, "paused")
-		delete(em, "claimed_reward_count")
-		delete(em, "claimed_reward_total")
-
-		require.Equal(t, rm, em, date)
+		// Every field of the record, with its date as text.
+		record := distributionOf(t, f, "network", date)
+		require.Equal(t, types.NewDistributionView(record, e.Paused, e.ClaimedRewardCount, e.ClaimedRewardTotal), e, date)
+		if date == "2026-11-17" {
+			require.Equal(t, full.MinChallengePeriodEndTime, e.MinChallengePeriodEndTime)
+			require.Equal(t, full.Root, e.Root)
+			require.Equal(t, full.OpenChallengeCount, e.OpenChallengeCount)
+		}
 	}
 	// One list mixes paused and unpaused dates, staking's unpaused.
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDay: "2026-11-17", ToDay: "2026-11-18"})
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-17", ToDate: "2026-11-18"})
 	require.NoError(t, err)
 	var paused []bool
 	for _, e := range res.Distributions {
@@ -215,24 +191,26 @@ func TestDistributionsRangeReadsOnlyTheRange(t *testing.T) {
 		require.NoError(t, err)
 		return keysOf(t, res.Distributions)
 	}
-	require.Equal(t, span("network", "2026-11-17", 5), list(&types.QueryDistributionsRequest{DistributionType: "network", FromDay: "2026-11-17"}))
+	require.Equal(t, span("network", "2026-11-17", 5), list(&types.QueryDistributionsRequest{DistributionType: "network", FromDate: "2026-11-17"}))
 	require.Equal(t, append(span("network", "2026-11-17", 5), span("staking", "2026-11-17", 5)...),
-		list(&types.QueryDistributionsRequest{FromDay: "2026-11-17"}))
+		list(&types.QueryDistributionsRequest{FromDate: "2026-11-17"}))
 	require.Equal(t, append(span("network", "2026-11-17", 3), span("staking", "2026-11-17", 3)...),
-		list(&types.QueryDistributionsRequest{FromDay: "2026-11-17", ToDay: "2026-11-19"}))
-	require.Equal(t, span("staking", "2026-11-14", 2), list(&types.QueryDistributionsRequest{DistributionType: "staking", ToDay: "2026-11-15"}))
-	require.Empty(t, list(&types.QueryDistributionsRequest{FromDay: "2026-11-19", ToDay: "2026-11-18"}))
-	require.Empty(t, list(&types.QueryDistributionsRequest{DistributionType: "nosuch"}))
+		list(&types.QueryDistributionsRequest{FromDate: "2026-11-17", ToDate: "2026-11-19"}))
+	require.Equal(t, span("staking", "2026-11-14", 2), list(&types.QueryDistributionsRequest{DistributionType: "staking", ToDate: "2026-11-15"}))
+	_, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-19", ToDate: "2026-11-18"})
+	require.ErrorIs(t, err, types.ErrInvalidDate, "to_date before from_date")
+	_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "nosuch"})
+	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 
 	for _, c := range []struct {
 		req      *types.QueryDistributionsRequest
 		from, to string
 		n        int
 	}{
-		{&types.QueryDistributionsRequest{FromDay: "2026-11-17", ToDay: "2026-11-19"}, "2026-11-17", "2026-11-19", 6},
-		{&types.QueryDistributionsRequest{FromDay: "2026-11-20"}, "2026-11-20", "2026-11-21", 4},
-		{&types.QueryDistributionsRequest{DistributionType: "staking", FromDay: "2026-11-21"}, "2026-11-21", "2026-11-21", 1},
-		{&types.QueryDistributionsRequest{ToDay: "2026-11-14"}, "2026-11-14", "2026-11-14", 2},
+		{&types.QueryDistributionsRequest{FromDate: "2026-11-17", ToDate: "2026-11-19"}, "2026-11-17", "2026-11-19", 6},
+		{&types.QueryDistributionsRequest{FromDate: "2026-11-20"}, "2026-11-20", "2026-11-21", 4},
+		{&types.QueryDistributionsRequest{DistributionType: "staking", FromDate: "2026-11-21"}, "2026-11-21", "2026-11-21", 1},
+		{&types.QueryDistributionsRequest{ToDate: "2026-11-14"}, "2026-11-14", "2026-11-14", 2},
 	} {
 		var err error
 		touched := distributionKeysTouched(t, f, tracedOps(t, f, func() { _, err = q.Distributions(f.Ctx, c.req) }))
@@ -268,7 +246,7 @@ func TestDistributionsRangePaging(t *testing.T) {
 			var key []byte
 			for page := 0; ; page++ {
 				require.Less(t, page, 20)
-				res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDay: "2026-11-16",
+				res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16",
 					Pagination: &query.PageRequest{Key: key, Limit: limit, CountTotal: true, Reverse: reverse}})
 				require.NoError(t, err)
 				require.LessOrEqual(t, uint64(len(res.Distributions)), limit)
@@ -285,24 +263,24 @@ func TestDistributionsRangePaging(t *testing.T) {
 			}
 			require.Equal(t, w, got, "limit %d reverse %v", limit, reverse)
 		}
-		res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDay: "2026-11-16",
+		res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16",
 			Pagination: &query.PageRequest{Offset: 5, Limit: 3, CountTotal: true, Reverse: reverse}})
 		require.NoError(t, err)
 		require.Equal(t, w[5:8], keysOf(t, res.Distributions))
 		require.Equal(t, uint64(12), res.Pagination.Total)
 	}
 	// With no limit, the default page and count_total, as the SDK's.
-	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDay: "2026-11-16"})
+	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16"})
 	require.NoError(t, err)
 	require.Equal(t, want, keysOf(t, res.Distributions))
 	require.Equal(t, uint64(12), res.Pagination.Total)
 	require.Empty(t, res.Pagination.NextKey)
 	// One type: a key from it pages on within it.
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "staking", FromDay: "2026-11-19",
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "staking", FromDate: "2026-11-19",
 		Pagination: &query.PageRequest{Limit: 2}})
 	require.NoError(t, err)
 	require.Equal(t, span("staking", "2026-11-19", 2), keysOf(t, res.Distributions))
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "staking", FromDay: "2026-11-19",
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "staking", FromDate: "2026-11-19",
 		Pagination: &query.PageRequest{Limit: 2, Key: res.Pagination.NextKey}})
 	require.NoError(t, err)
 	require.Equal(t, span("staking", "2026-11-21", 1), keysOf(t, res.Distributions))
@@ -327,17 +305,17 @@ func TestDistributionsRangePaging(t *testing.T) {
 	// Refused: a real next key with one extra byte after it, with and
 	// without a type named.
 	for _, typ := range []string{"", "staking"} {
-		res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: typ, FromDay: "2026-11-16",
+		res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: typ, FromDate: "2026-11-16",
 			Pagination: &query.PageRequest{Limit: 2}})
 		require.NoError(t, err)
 		require.NotEmpty(t, res.Pagination.NextKey)
 		long := append(append([]byte{}, res.Pagination.NextKey...), 0x00)
-		_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: typ, FromDay: "2026-11-16",
+		_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: typ, FromDate: "2026-11-16",
 			Pagination: &query.PageRequest{Limit: 2, Key: long}})
 		require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "type %q", typ)
 	}
 	// A key before from_day starts at from_day.
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDay: "2026-11-20", Pagination: &query.PageRequest{Key: netKey, Limit: 3}})
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-20", Pagination: &query.PageRequest{Key: netKey, Limit: 3}})
 	require.NoError(t, err)
 	require.Equal(t, append(span("network", "2026-11-20", 2), typeDay{"staking", "2026-11-20"}), keysOf(t, res.Distributions))
 }
@@ -347,22 +325,22 @@ func TestDistributionsRangePaging(t *testing.T) {
 func TestDistributionsStatusInRange(t *testing.T) {
 	f := distroDays(t)
 	q := queryServer(f)
-	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusApproved, FromDay: "2026-11-16"})
+	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved}, FromDate: "2026-11-16"})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"network", "2026-11-16"}, {"staking", "2026-11-18"}}, keysOf(t, res.Distributions))
 	require.Equal(t, uint64(2), res.Pagination.Total)
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusApproved, FromDay: "2026-11-17"})
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved}, FromDate: "2026-11-17"})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"staking", "2026-11-18"}}, keysOf(t, res.Distributions))
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusApproved, ToDay: "2026-11-17"})
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved}, ToDate: "2026-11-17"})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"network", "2026-11-16"}}, keysOf(t, res.Distributions))
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusVoting, DistributionType: "staking",
-		FromDay: "2026-11-17", ToDay: "2026-11-19"})
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusVoting}, DistributionType: "staking",
+		FromDate: "2026-11-17", ToDate: "2026-11-19"})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"staking", "2026-11-17"}, {"staking", "2026-11-19"}}, keysOf(t, res.Distributions))
 
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusApproved,
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved},
 		Pagination: &query.PageRequest{Limit: 1, CountTotal: true}})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"network", "2026-11-16"}}, keysOf(t, res.Distributions))
@@ -370,7 +348,7 @@ func TestDistributionsStatusInRange(t *testing.T) {
 	_, next, err := f.Keeper.Distributions.KeyCodec().Decode(res.Pagination.NextKey)
 	require.NoError(t, err)
 	require.Equal(t, collections.Join("staking", day(t, "2026-11-18")), next, "the next key is the next selected distribution")
-	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: types.StatusApproved,
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved},
 		Pagination: &query.PageRequest{Limit: 1, Key: res.Pagination.NextKey}})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"staking", "2026-11-18"}}, keysOf(t, res.Distributions))
@@ -378,9 +356,9 @@ func TestDistributionsStatusInRange(t *testing.T) {
 }
 
 // DistributionType and DistributionTypes give each type flat: its id, its
-// last finalized date and its pause, unset when it is not paused. A type
-// the module has not started has the day before its first date. The list
-// is distribution_types in JSON.
+// last finalized date and its pause, null when it is not paused, with its
+// dates as text. A type the module has not started has the day before its
+// first date. The list is distribution_types in JSON.
 func TestDistributionTypeEntries(t *testing.T) {
 	// Not started: no state record yet.
 	fresh := typedFixture(t, "2026-11-20")
@@ -388,7 +366,7 @@ func TestDistributionTypeEntries(t *testing.T) {
 	require.ErrorIs(t, err, collections.ErrNotFound)
 	dt, err := queryServer(fresh).DistributionType(fresh.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
-	require.Equal(t, types.DistributionTypeInfo{Id: "network", LastFinalizedDay: day(t, "2026-11-19")}, dt.DistributionType)
+	require.Equal(t, types.DistributionTypeView{Id: "network", LastFinalizedDate: "2026-11-19"}, dt.DistributionType)
 
 	f := distroDays(t)
 	// Started: staking has finalized Nov 15.
@@ -399,15 +377,17 @@ func TestDistributionTypeEntries(t *testing.T) {
 	q := queryServer(f)
 	dt, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "staking"})
 	require.NoError(t, err)
-	require.Equal(t, types.DistributionTypeInfo{Id: "staking", LastFinalizedDay: day(t, "2026-11-15")}, dt.DistributionType)
+	require.Equal(t, types.DistributionTypeView{Id: "staking", LastFinalizedDate: "2026-11-15"}, dt.DistributionType)
 	// Paused: every pause field.
 	ns, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	dt, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
-	require.Equal(t, types.DistributionTypeInfo{Id: "network", LastFinalizedDay: day(t, "2026-11-13"), Pause: ns.Pause}, dt.DistributionType)
-	require.Equal(t, types.DistributionTypePause{FromDay: day(t, "2026-11-18"), UpdatedHeight: 15, UpdatedTime: at(t, "2026-11-19T08:00:00Z"),
-		UpdatedBy: ns.Pause.UpdatedBy, Reason: "endpoint misconfiguration"}, *dt.DistributionType.Pause)
+	from := "2026-11-18"
+	require.Equal(t, types.DistributionTypeView{Id: "network", LastFinalizedDate: "2026-11-13", Pause: &types.DistributionTypePauseView{
+		FromDate: &from, UpdatedHeight: 15, UpdatedTime: at(t, "2026-11-19T08:00:00Z"),
+		UpdatedBy: ns.Pause.UpdatedBy, Reason: "endpoint misconfiguration",
+	}}, dt.DistributionType)
 	// Unknown: the same error and status as before.
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "nosuch"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
@@ -417,7 +397,7 @@ func TestDistributionTypeEntries(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, dts.DistributionTypes, 2)
 	require.Equal(t, dt.DistributionType, dts.DistributionTypes[0])
-	require.Equal(t, types.DistributionTypeInfo{Id: "staking", LastFinalizedDay: day(t, "2026-11-15")}, dts.DistributionTypes[1])
+	require.Equal(t, types.DistributionTypeView{Id: "staking", LastFinalizedDate: "2026-11-15"}, dts.DistributionTypes[1])
 
 	bz, err := codec.ProtoMarshalJSON(dts, nil)
 	require.NoError(t, err)
@@ -428,14 +408,24 @@ func TestDistributionTypeEntries(t *testing.T) {
 	require.True(t, ok, string(bz))
 	require.Len(t, list, 2)
 	for _, e := range list {
-		require.Len(t, e, 3, "id, last_finalized_day and pause only: %v", e)
-		for _, k := range []string{"id", "last_finalized_day", "pause"} {
+		require.Len(t, e, 3, "id, last_finalized_date and pause only: %v", e)
+		for _, k := range []string{"id", "last_finalized_date", "pause"} {
 			require.Contains(t, e, k)
 		}
 	}
-	require.NotNil(t, list[0]["pause"])
+	require.Equal(t, "2026-11-18", list[0]["pause"].(map[string]any)["from_date"])
 	require.Nil(t, list[1]["pause"], "null when the type is not paused")
 	bz, err = codec.ProtoMarshalJSON(dt, nil)
 	require.NoError(t, err)
 	require.Contains(t, string(bz), `"distribution_type":{"id":"network"`)
+
+	// A pause of every date, from day 0, has a null from_date.
+	ns.Pause.FromDay = 0
+	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", ns))
+	dt, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
+	require.NoError(t, err)
+	require.Nil(t, dt.DistributionType.Pause.FromDate)
+	bz, err = codec.ProtoMarshalJSON(dt, nil)
+	require.NoError(t, err)
+	require.Contains(t, string(bz), `"from_date":null`)
 }

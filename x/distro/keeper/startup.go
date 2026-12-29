@@ -192,7 +192,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 				t.Id, types.DateFromDay(day), le)
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",
-			"distribution_type", t.Id, "day", types.DateFromDay(day), "reason", le.Reason, "detail", le.Detail)
+			"distribution_type", t.Id, "date", types.DateFromDay(day), "reason", le.Reason, "detail", le.Detail)
 		recordStartupLimitRules(ctx, t.Id, le)
 	}
 	return nil
@@ -522,9 +522,9 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 			records[byKey[t.Id]].state = s
 			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
 				sdk.NewAttribute(types.AttributeKeyID, t.Id),
-				sdk.NewAttribute(types.AttributeKeyPreviousStartDay, types.DateFromDay(previous)),
-				sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.FirstDay)),
-				sdk.NewAttribute(types.AttributeKeyEndDay, end)))
+				sdk.NewAttribute(types.AttributeKeyPreviousStartDate, types.DateFromDay(previous)),
+				sdk.NewAttribute(types.AttributeKeyStartDate, types.DateFromDay(t.FirstDay)),
+				sdk.NewAttribute(types.AttributeKeyEndDate, end)))
 			continue
 		}
 		s := types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1}
@@ -534,8 +534,8 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 		records = append(records, record{key: t.Id, state: s})
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
 			sdk.NewAttribute(types.AttributeKeyID, t.Id),
-			sdk.NewAttribute(types.AttributeKeyStartDay, types.DateFromDay(t.FirstDay)),
-			sdk.NewAttribute(types.AttributeKeyEndDay, end)))
+			sdk.NewAttribute(types.AttributeKeyStartDate, types.DateFromDay(t.FirstDay)),
+			sdk.NewAttribute(types.AttributeKeyEndDate, end)))
 	}
 	return result(), reads, nil
 }

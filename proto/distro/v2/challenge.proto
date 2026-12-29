@@ -124,19 +124,3 @@ message ChallengeSupporter {
   // supported_time is when.
   google.protobuf.Timestamp supported_time = 8 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
-
-// ChallengeSupportTotals sums the current weights of a challenge's
-// supporters. It is worked out by the queries and never stored (D-29,
-// D-223).
-message ChallengeSupportTotals {
-  // supporters is the number of supporters.
-  uint64 supporters = 1;
-  // license_weight is the sum of their license weights, a decimal.
-  string license_weight = 2 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // validator_power is the sum of their validator power.
-  string validator_power = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // stake is the sum of their stake.
-  string stake = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // trusted_operator_weight is how many were trusted operators.
-  uint64 trusted_operator_weight = 5;
-}

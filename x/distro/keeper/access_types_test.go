@@ -48,7 +48,7 @@ func TestProtectedMessagesForEveryType(t *testing.T) {
 			return err
 		}},
 		{types.ActionDistributionReset, func(ctx sdk.Context, signer, typ string) error {
-			_, err := ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: signer, DistributionType: typ, Day: "2026-11-15"})
+			_, err := ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: signer, DistributionType: typ, Date: "2026-11-15"})
 			return err
 		}},
 		{types.ActionChallengeReview, func(ctx sdk.Context, signer, typ string) error {
@@ -68,7 +68,7 @@ func TestProtectedMessagesForEveryType(t *testing.T) {
 			return err
 		}},
 		{types.ActionChallengeExtend, func(ctx sdk.Context, signer, typ string) error {
-			_, err := ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: signer, DistributionType: typ, Day: "2026-11-15",
+			_, err := ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: signer, DistributionType: typ, Date: "2026-11-15",
 				MinRemaining: time.Hour})
 			return err
 		}},

@@ -69,7 +69,7 @@ func byType(t *testing.T, ctx sdk.Context, typ string) map[string][]string {
 	out := map[string][]string{}
 	for _, e := range eventsOf(ctx, typ) {
 		id := attr(t, e, types.AttributeKeyDistributionType)
-		out[id] = append(out[id], attr(t, e, types.AttributeKeyDay))
+		out[id] = append(out[id], attr(t, e, types.AttributeKeyDate))
 	}
 	return out
 }
@@ -100,27 +100,26 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 	ev := eventsOf(ctx, types.EventTypeSnapshotSeeded)
 	require.Len(t, ev, 8)
 	for i, s := range seeded {
-		require.Equal(t, backlog[i], attr(t, ev[i], types.AttributeKeyDay))
+		require.Equal(t, backlog[i], attr(t, ev[i], types.AttributeKeyDate))
 		require.Equal(t, strconv.FormatInt(s.Height, 10), attr(t, ev[i], types.AttributeKeySnapshotHeight))
 		require.Equal(t, s, snapshotOf(t, lc.Fixture, backlog[i]), "the seeded height is the date's snapshot")
 	}
 	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), "every ended date was seeded")
 	var added []string
 	for _, e := range eventsOf(ctx, types.EventTypeDistributionTypeAdded) {
-		added = append(added, attr(t, e, types.AttributeKeyID)+" from "+attr(t, e, types.AttributeKeyStartDay))
+		added = append(added, attr(t, e, types.AttributeKeyID)+" from "+attr(t, e, types.AttributeKeyStartDate))
 	}
 	require.Equal(t, []string{"network from " + backfillFirst, "staking from " + backfillFirst}, added)
 	created, opened := byType(t, ctx, types.EventTypeDistributionCreated), byType(t, ctx, types.EventTypeDistributionOpened)
-	q := queryServer(lc.Fixture)
 	for _, typ := range []string{"network", "staking"} {
 		require.Equal(t, backlog, created[typ], typ+" created in date order")
 		require.Equal(t, backlog, opened[typ], typ+" opened in date order")
 		for _, date := range backlog {
 			require.Equal(t, types.StatusVoting, distributionOf(t, lc.Fixture, typ, date).Status, typ+" "+date)
 			require.Equal(t, backfillHeight, roundOf(t, lc.Fixture, typ, date, 1).OpenedHeight, typ+" "+date)
-			l, err := q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
+			l, err := allocationOf(lc.Fixture, typ, date)
 			require.NoError(t, err, typ+" "+date)
-			require.True(t, l.DistributionTypeAllocation.IsPositive(), typ+" "+date)
+			require.True(t, l.IsPositive(), typ+" "+date)
 		}
 		_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join(typ, day(t, backfillU)))
 		require.ErrorIs(t, err, collections.ErrNotFound, "nothing for the upgrade day")
@@ -143,7 +142,7 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 	next := lc.blockAtString(t, "2026-11-24T00:00:02Z")
 	recorded := eventsOf(next, types.EventTypeSnapshotRecorded)
 	require.Len(t, recorded, 1)
-	require.Equal(t, backfillU, attr(t, recorded[0], types.AttributeKeyDay))
+	require.Equal(t, backfillU, attr(t, recorded[0], types.AttributeKeyDate))
 	require.Equal(t, types.Snapshot{Day: day(t, backfillU), Height: backfillHeight}, snapshotOf(t, lc.Fixture, backfillU))
 	created = byType(t, next, types.EventTypeDistributionCreated)
 	require.Equal(t, map[string][]string{"network": {backfillU}, "staking": {backfillU}}, created)

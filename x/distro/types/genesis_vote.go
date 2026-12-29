@@ -8,8 +8,8 @@ import (
 )
 
 // validateVoting checks the voting agents, the daily counts of
-// voting-agent changes, votes, voted roots and vote counters: exactly what
-// the handlers and the block step can produce. Votes, voted roots and counters belong to a round from 1 to
+// voting-agent changes, votes, candidate roots and vote counters: exactly what
+// the handlers and the block step can produce. Votes, candidate roots and counters belong to a round from 1 to
 // their distribution's current one: votes are kept per round (D-168), a
 // reset keeps the ended round's records until the date is finalized
 // (D-169), and a distribution not yet reopened, WAITING, keeps its ended
@@ -47,19 +47,19 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound) err
 		day, round uint32
 		root       string
 	}
-	summaries := make(map[summaryKey]struct{}, len(gs.VotedRoots))
-	for _, r := range gs.VotedRoots {
+	summaries := make(map[summaryKey]struct{}, len(gs.CandidateRoots))
+	for _, r := range gs.CandidateRoots {
 		k := summaryKey{r.DistributionType, r.Day, r.Round, string(r.Root)}
 		if _, dup := summaries[k]; dup {
-			return fmt.Errorf("voted root %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
+			return fmt.Errorf("candidate root %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
 		}
 		summaries[k] = struct{}{}
-		d, err := voting("voted root", r.DistributionType, r.Day, r.Round)
+		d, err := voting("candidate root", r.DistributionType, r.Day, r.Round)
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVotedRoot(r, d); err != nil {
-			return fmt.Errorf("voted root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
+		if err := gs.validateCandidateRoot(r, d); err != nil {
+			return fmt.Errorf("candidate root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
 		}
 	}
 
@@ -82,7 +82,7 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound) err
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
-			return fmt.Errorf("vote of %s on %s %s: no voted root for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
+			return fmt.Errorf("vote of %s on %s %s: no candidate root for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
 		}
 	}
 
@@ -200,7 +200,7 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	return nil
 }
 
-// validateVotedRoot checks a voted root as the vote that wrote it was
+// validateCandidateRoot checks a candidate root as the vote that wrote it was
 // checked: 32-byte roots whose join is the root, a valid summary, totals
 // that add up, and reward types named for the distribution's type (their
 // ids start with its id and a dot). Neither the summary's algorithm nor its
@@ -211,7 +211,7 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 // limits are not checked: they are not stored, and import never calls the
 // network's limit rules (D-148). The summary root cannot be rebuilt without
 // the vote's proof.
-func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
+func (gs GenesisState) validateCandidateRoot(r CandidateRoot, d Distribution) error {
 	if len(r.Root) != merkle.WordSize || len(r.SummaryRoot) != merkle.WordSize || len(r.RewardsRoot) != merkle.WordSize {
 		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
 	}
@@ -228,7 +228,7 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
 		})
 }
 
-// roundOfDistribution returns the distribution a vote, voted root, counter,
+// roundOfDistribution returns the distribution a vote, candidate root, counter,
 // tally or root tally names, checking the record is for a round from
 // 1 to the distribution's current one: a round that has opened.
 func roundOfDistribution(dists map[string]map[uint32]Distribution, what, typ string, day, round uint32) (Distribution, error) {

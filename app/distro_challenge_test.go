@@ -107,7 +107,7 @@ func (c *challengeApp) fileAndReview(t *testing.T) uint64 {
 	t.Helper()
 	before := c.stake(t, c.challenger.addr)
 	res := c.deliver(t, c.challenger, &distrotypes.MsgFileChallenge{Challenger: c.challenger.addr.String(), DistributionType: "network",
-		Day: voteDate, Summary: "node X is paid twice"})
+		Date: voteDate, Summary: "node X is paid twice"})
 	require.Zero(t, res.Code, res.Log)
 	require.Equal(t, before.SubRaw(1_000), c.stake(t, c.challenger.addr), "filing takes the bond")
 	seq, err := c.app.DistroKeeper.ChallengeSeq.Peek(c.queryCtx())
@@ -187,7 +187,7 @@ func testFilerWithTooLittleBalance(t *testing.T, c *challengeApp) {
 	c.nextBlock(t)
 	c.fund(t, poor.addr)
 	res := c.deliver(t, poor, &distrotypes.MsgFileChallenge{Challenger: poor.addr.String(), DistributionType: "network",
-		Day: voteDate, Summary: "too poor"})
+		Date: voteDate, Summary: "too poor"})
 	requireCode(t, distrotypes.ErrInsufficientBond, res.Code, res.Codespace, res.Log)
 	require.Equal(t, math.NewInt(999), c.stake(t, poor.addr))
 	c.requireBondsHeld(t)

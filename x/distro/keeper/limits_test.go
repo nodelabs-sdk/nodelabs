@@ -48,12 +48,30 @@ func panicWith(v any) func(string, uint32) error {
 	return func(string, uint32) error { panic(v) }
 }
 
-// allocationNow is a date's allocation as the Limits query reads it now.
+// allocationNow is a type's allocation for a date as the fixture's limit
+// rules give it now, which a check reads in the rules' own precision
+// (D-170).
 func allocationNow(t testing.TB, f *keepertest.Fixture, typ, date string) math.Int {
 	t.Helper()
-	r, err := queryServer(f).Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
+	l, err := f.Rules.DistributionTypeAllocationForDay(typ, day(t, date))
 	require.NoError(t, err)
-	return r.DistributionTypeAllocation
+	return l
+}
+
+// allocationOf is a type's entry in the Allocations query for a date, or
+// the query's error. A type the date's algorithm does not list is
+// ErrDistributionNotFound.
+func allocationOf(f *keepertest.Fixture, typ, date string) (math.Int, error) {
+	r, err := queryServer(f).Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: date})
+	if err != nil {
+		return math.Int{}, err
+	}
+	for _, a := range r.Allocations {
+		if a.DistributionType == typ {
+			return a.Limit, nil
+		}
+	}
+	return math.Int{}, types.ErrDistributionNotFound.Wrapf("the algorithm for %s does not list %s", date, typ)
 }
 
 // limitChain is a live chain from 2026-11-14 with three voters whose
@@ -89,7 +107,7 @@ func eventsFor(t *testing.T, ctx sdk.Context, typ, date string) []sdk.Event {
 	t.Helper()
 	var out []sdk.Event
 	for _, e := range eventsOf(ctx, typ) {
-		if attr(t, e, types.AttributeKeyDistributionType) == "network" && attr(t, e, types.AttributeKeyDay) == date {
+		if attr(t, e, types.AttributeKeyDistributionType) == "network" && attr(t, e, types.AttributeKeyDate) == date {
 			out = append(out, e)
 		}
 	}
@@ -159,8 +177,8 @@ func (lc *liveChain) rootTallyRoot(t *testing.T, date string) []byte {
 	t.Helper()
 	var roots [][]byte
 	d := lc.dist(t, date)
-	require.NoError(t, lc.Keeper.VotedRoots.Walk(lc.Ctx, collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, []byte]("network", d.Day, d.Round),
-		func(k collections.Quad[string, uint32, uint32, []byte], _ types.VotedRoot) (bool, error) {
+	require.NoError(t, lc.Keeper.CandidateRoots.Walk(lc.Ctx, collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, []byte]("network", d.Day, d.Round),
+		func(k collections.Quad[string, uint32, uint32, []byte], _ types.CandidateRoot) (bool, error) {
 			roots = append(roots, k.K4())
 			return false, nil
 		}))
@@ -468,8 +486,7 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 	lc.tx(t, "2026-11-15T06:00:00Z")
 	// An upgrade schedules version 2 from Nov 16, which this code does not
 	// support.
-	lc.Formats.Override = types.TreeFormatSchedule{{FirstDay: 0, Version: 1}, {FirstDay: day(t, "2026-11-16"), Version: 2}}
-	lc.SetTypes(lc.Types...)
+	lc.SetTreeFormats(types.TreeFormats{{Number: 1, EffectiveDay: 0}, {Number: 2, EffectiveDay: day(t, "2026-11-16")}})
 	lc.ms = newMsgServer(lc.Fixture)
 	lc.run(t, at(t, "2026-11-15T07:00:02Z"), at(t, "2026-11-17T01:00:02Z"), time.Hour, nil)
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-16").Status)
@@ -488,14 +505,10 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 	// vote fails before it would be.
 	require.ErrorIs(t, vote(1, 2), types.ErrUnsupportedFormatVersion)
 
-	q := queryServer(lc.Fixture)
-	tf, err := q.TreeFormatVersion(lc.Ctx, &types.QueryTreeFormatVersionRequest{Day: "2026-11-16"})
+	tf, err := queryServer(lc.Fixture).TreeFormats(lc.Ctx, &types.QueryTreeFormatsRequest{})
 	require.NoError(t, err)
-	require.Equal(t, &types.QueryTreeFormatVersionResponse{TreeFormatVersion: 2, Supported: false}, tf)
-	inUse, err := q.TreeFormatVersionsInUse(lc.Ctx, &types.QueryTreeFormatVersionsInUseRequest{})
-	require.NoError(t, err)
-	require.Equal(t, []types.TreeFormatVersionInUse{{TreeFormatVersion: 1, Supported: true}, {TreeFormatVersion: 2, Supported: false}},
-		inUse.Versions)
+	require.Equal(t, []types.TreeFormatView{{Number: 1, EffectiveDate: "1970-01-01"}, {Number: 2, EffectiveDate: "2026-11-16"}},
+		tf.TreeFormats)
 
 	// Tallies of the date and the rest of the chain carry on; Nov 14 and
 	// Nov 15, under version 1, finalize, and Nov 16 is tallied after them.
@@ -525,10 +538,11 @@ func (lc *liveChain) hasTallyRecord(t *testing.T, date string) bool {
 
 // The algorithm queries give each algorithm from code only, and never ask
 // the limit rules: rules that panic for every type change nothing. The
-// Limits query gives the type's allocation for the date, fails with
-// ErrLimitUnavailable when the rules fail, and is refused after a type's
-// last date.
-func TestAlgorithmsQueryAndLimits(t *testing.T) {
+// Allocations query gives the date's algorithm, the limit of every type
+// together and each listed type's allocation; it fails with
+// ErrLimitUnavailable when the rules fail or panic for the date or for any
+// of its types, and never returns part of an answer.
+func TestAlgorithmsQueryAndAllocations(t *testing.T) {
 	f := lifecycle(t)
 	ts := lifecycleTypes(t, "2026-11-14")
 	network, both := ts[:1], ts
@@ -543,18 +557,15 @@ func TestAlgorithmsQueryAndLimits(t *testing.T) {
 	f.Rules.Before = panicWith("never asked")
 	res, err := q.Algorithms(f.Ctx, &types.QueryAlgorithmsRequest{})
 	require.NoError(t, err)
-	require.Len(t, res.Entries, 3)
-	for i, e := range res.Entries {
+	require.Len(t, res.Algorithms, 3)
+	for i, e := range res.Algorithms {
 		a, ok := f.Keeper.TypeDefinitions().Algorithm(uint32(i + 1))
 		require.True(t, ok)
-		require.Equal(t, types.AlgorithmEntry{Algorithm: a}, e)
+		require.Equal(t, types.NewAlgorithmView(a), e)
 	}
 	one, err := q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 2})
 	require.NoError(t, err)
-	require.Equal(t, res.Entries[1], one.Entry)
-	active, err := q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-27"})
-	require.NoError(t, err)
-	require.Equal(t, res.Entries[2], active.Entry)
+	require.Equal(t, res.Algorithms[1], one.Algorithm)
 	_, err = q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 4})
 	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
 
@@ -567,23 +578,42 @@ func TestAlgorithmsQueryAndLimits(t *testing.T) {
 		}
 		return nil
 	}
-	limitsOf := func(typ, date string) (*types.QueryLimitsResponse, error) {
-		return q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: typ, Day: date})
+	r, err := q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-20"})
+	require.NoError(t, err)
+	wantNetwork, err := f.Rules.DistributionTypeAllocationForDay("network", day(t, "2026-11-20"))
+	require.NoError(t, err)
+	wantStaking, err := f.Rules.DistributionTypeAllocationForDay("staking", day(t, "2026-11-20"))
+	require.NoError(t, err)
+	wantLimit, err := f.Rules.AllocationForDay(day(t, "2026-11-20"))
+	require.NoError(t, err)
+	require.Equal(t, &types.QueryAllocationsResponse{
+		Date: "2026-11-20", Algorithm: 2, Limit: wantLimit,
+		Allocations: []types.DistributionTypeAllocation{
+			{DistributionType: "network", Limit: wantNetwork},
+			{DistributionType: "staking", Limit: wantStaking},
+		},
+	}, r)
+	for _, date := range []string{"2026-11-21", "2026-11-29"} {
+		r, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: date})
+		require.ErrorIs(t, err, types.ErrLimitUnavailable, date)
+		require.Nil(t, r, "no part of an answer")
 	}
-	r, err := limitsOf("network", "2026-11-20")
-	require.NoError(t, err)
-	want, err := f.Rules.DistributionTypeAllocationForDay("network", day(t, "2026-11-20"))
-	require.NoError(t, err)
-	require.Equal(t, &types.QueryLimitsResponse{DistributionTypeAllocation: want}, r)
-	_, err = limitsOf("staking", "2026-11-21")
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
-	_, err = limitsOf("network", "2026-11-29")
-	require.ErrorIs(t, err, types.ErrLimitUnavailable)
 	require.ErrorContains(t, err, "network broke")
-	_, err = limitsOf("staking", "2026-11-24")
+	_, err = allocationOf(f, "staking", "2026-11-24")
 	require.NoError(t, err, "staking's last date")
-	_, err = limitsOf("staking", "2026-11-25")
-	require.ErrorIs(t, err, types.ErrDistributionNotFound, "after staking's last date")
+	r, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-25"})
+	require.NoError(t, err)
+	require.Equal(t, uint32(3), r.Algorithm)
+	require.Len(t, r.Allocations, 1, "algorithm 3 lists only network")
+	require.Equal(t, "network", r.Allocations[0].DistributionType)
+	_, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-13"})
+	require.ErrorIs(t, err, types.ErrAlgorithmNotFound, "before the first algorithm")
+	for _, bad := range []string{"", "2026-13-01", "20261120"} {
+		_, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: bad})
+		require.ErrorIs(t, err, types.ErrInvalidDate, bad)
+	}
+	_, err = q.Allocations(f.Ctx, nil)
+	require.Error(t, err)
 }
 
 // The start-up check reads each type's allocation on its first date not
@@ -614,7 +644,7 @@ func TestStartupLimitCoverage(t *testing.T) {
 			}
 			require.Len(t, logs, 2, "both types")
 			for _, l := range logs {
-				require.Equal(t, "2026-11-14", l.Day)
+				require.Equal(t, "2026-11-14", l.Date)
 			}
 		})
 	}
@@ -697,7 +727,7 @@ func TestStartupLimitCoverageReadsFirstUnfinalizedDate(t *testing.T) {
 		logs := ruleLogs(t, lc.Fixture)
 		require.Len(t, logs, 1)
 		require.Equal(t, "network", logs[0].DistributionType)
-		require.Equal(t, "2026-11-15", logs[0].Day)
+		require.Equal(t, "2026-11-15", logs[0].Date)
 	})
 }
 
@@ -740,7 +770,7 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 	logs := ruleLogs(t, lc.Fixture)
 	require.Len(t, logs, 1)
 	require.Equal(t, "network", logs[0].DistributionType)
-	require.Equal(t, "2026-11-14", logs[0].Day)
+	require.Equal(t, "2026-11-14", logs[0].Date)
 }
 
 // ruleLog is one error-level line the keeper logged about the limit rules.
@@ -748,7 +778,7 @@ type ruleLog struct {
 	Level            string `json:"level"`
 	Message          string `json:"message"`
 	DistributionType string `json:"distribution_type"`
-	Day              string `json:"day"`
+	Date             string `json:"date"`
 	Reason           string `json:"reason"`
 	Detail           string `json:"detail"`
 }
@@ -859,7 +889,7 @@ func TestLimitRulesLoggedAtRestart(t *testing.T) {
 			for _, l := range logs {
 				require.NotEmpty(t, l.DistributionType, "every log names a type")
 				typesLogged = append(typesLogged, l.DistributionType)
-				require.Equal(t, "2026-11-14", l.Day)
+				require.Equal(t, "2026-11-14", l.Date)
 				require.Contains(t, []string{types.LimitReasonError, types.LimitReasonPanic}, l.Reason)
 				require.Contains(t, l.Message, "votes fail")
 			}
@@ -873,11 +903,8 @@ func TestLimitRulesLoggedAtRestart(t *testing.T) {
 
 			_, err = lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "other", totalsOf(6, 3)...)
 			require.ErrorIs(t, err, types.ErrLimitUnavailable)
-			q := queryServer(lc.Fixture)
-			if len(c.types) == 1 {
-				_, err = q.Limits(lc.Ctx, &types.QueryLimitsRequest{DistributionType: "staking", Day: "2026-11-14"})
-				require.NoError(t, err, "other types are unaffected")
-			}
+			_, err = queryServer(lc.Fixture).Allocations(lc.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-14"})
+			require.ErrorIs(t, err, types.ErrLimitUnavailable, "the query reads the rules as the vote does")
 
 			// Good rules again, at a second restart: the date is approved.
 			goodRules(lc)

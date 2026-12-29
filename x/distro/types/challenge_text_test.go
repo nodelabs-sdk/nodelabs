@@ -66,7 +66,7 @@ func TestTextRule(t *testing.T) {
 func TestChallengeMessagesTextRule(t *testing.T) {
 	addr := sample.AccAddress()
 	file := func(s string) error {
-		return (&types.MsgFileChallenge{Challenger: addr, DistributionType: "network", Day: "2026-11-02", Summary: s}).ValidateBasic()
+		return (&types.MsgFileChallenge{Challenger: addr, DistributionType: "network", Date: "2026-11-02", Summary: s}).ValidateBasic()
 	}
 	add := func(s string) error {
 		return (&types.MsgAddChallengeEvidence{Challenger: addr, ChallengeId: 1, Summary: s}).ValidateBasic()
@@ -87,7 +87,7 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 			return (&types.MsgReviewChallenge{Signer: addr, ChallengeId: 1, Reason: r}).ValidateBasic()
 		},
 		"extend": func(r string) error {
-			return (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Day: "2026-11-02",
+			return (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
 				MinRemaining: time.Hour, Reason: r}).ValidateBasic()
 		},
 	}
@@ -131,6 +131,6 @@ func TestNegativeMinRemainingRefused(t *testing.T) {
 	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
 		MinRemaining: &zero}).ValidateBasic())
 	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
-	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Day: "2026-11-02",
+	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
 		MinRemaining: neg}).ValidateBasic(), types.ErrInvalidDuration)
 }

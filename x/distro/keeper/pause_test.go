@@ -63,10 +63,12 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	require.Equal(t, kim, s.Pause.UpdatedBy)
 	res, err := queryServer(lc.Fixture).UnfinalizedDistributions(lc.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	require.Equal(t, day(t, "2026-11-20"), res.Types[0].Pause.FromDay)
-	for _, v := range res.Types[0].Distributions {
-		require.Equal(t, v.Day >= day(t, "2026-11-20"), v.Paused, types.DateFromDay(v.Day))
+	for _, v := range res.Distributions {
+		require.Equal(t, v.Date >= "2026-11-20", v.Paused, v.Date)
 	}
+	typ, err := queryServer(lc.Fixture).DistributionType(lc.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
+	require.NoError(t, err)
+	require.Equal(t, "2026-11-20", *typ.DistributionType.Pause.FromDate)
 
 	ctx := lc.blockAtString(t, "2026-11-24T00:00:02Z")
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-20").Status, "not tallied: paused")
@@ -113,7 +115,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	lc.run(t, at(t, "2026-11-25T04:00:02Z"), at(t, "2026-11-29T04:00:00Z"), time.Hour, func(ctx sdk.Context) {
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionFinalized) {
 			if attr(t, e, types.AttributeKeyDistributionType) == "network" {
-				finalized[attr(t, e, types.AttributeKeyDay)] = ctx.BlockTime()
+				finalized[attr(t, e, types.AttributeKeyDate)] = ctx.BlockTime()
 			}
 		}
 		switch ctx.BlockTime() {
@@ -156,7 +158,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 			require.Len(t, ext, len(ends))
 			require.Equal(t, "2h0m0s", attr(t, eventsOf(lc.Ctx, types.EventTypeDistributionsResumed)[0], types.AttributeKeyExtend), "as sent, below resume.min")
 			for i, e := range ext {
-				require.Equal(t, ends[i], attr(t, e, types.AttributeKeyDay))
+				require.Equal(t, ends[i], attr(t, e, types.AttributeKeyDate))
 				require.Equal(t, types.CauseResume, attr(t, e, types.AttributeKeyCause))
 				require.Equal(t, "", attr(t, e, types.AttributeKeyChallengeID))
 				require.Equal(t, lc.owner, attr(t, e, types.AttributeKeySigner))

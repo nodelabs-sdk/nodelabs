@@ -74,7 +74,7 @@ func cloneDist(d types.Distribution) types.Distribution {
 }
 
 // editApprovedSummary edits an approved date's summary as stored on the
-// distribution and in the voted root of its approved root, so the two
+// distribution and in the candidate root of its approved root, so the two
 // still match, and returns a function that puts both back.
 func editApprovedSummary(t testing.TB, f *keepertest.Fixture, typ, date string, edit func(*types.DistributionSummary)) func() {
 	t.Helper()
@@ -82,7 +82,7 @@ func editApprovedSummary(t testing.TB, f *keepertest.Fixture, typ, date string, 
 	d, err := f.Keeper.Distributions.Get(f.Ctx, dkey)
 	require.NoError(t, err)
 	vkey := collections.Join4(typ, d.Day, d.Round, d.Root)
-	vr, err := f.Keeper.VotedRoots.Get(f.Ctx, vkey)
+	vr, err := f.Keeper.CandidateRoots.Get(f.Ctx, vkey)
 	require.NoError(t, err)
 	savedD, savedV := cloneDist(d), vr
 	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
@@ -90,9 +90,9 @@ func editApprovedSummary(t testing.TB, f *keepertest.Fixture, typ, date string, 
 	edit(d.Summary)
 	vr.Summary = *d.Summary
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, dkey, d))
-	require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, vkey, vr))
+	require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, vr))
 	return func() {
 		require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, dkey, savedD))
-		require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, vkey, savedV))
+		require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, savedV))
 	}
 }

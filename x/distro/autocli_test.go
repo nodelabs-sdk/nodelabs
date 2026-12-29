@@ -1,11 +1,21 @@
 package distro
 
 import (
+	"context"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	autocliv1 "cosmossdk.io/api/cosmos/autocli/v1"
+	"cosmossdk.io/client/v2/autocli/flag"
+
+	addresscodec "github.com/cosmos/cosmos-sdk/codec/address"
+
+	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 )
@@ -43,4 +53,103 @@ func TestAutoCLIChallengeCommands(t *testing.T) {
 	require.NotNil(t, supporters)
 	require.Equal(t, "challenge-supporters [challenge-id]", supporters.Use)
 	require.Nil(t, rpcOptions(q, "ChallengeSupports"))
+}
+
+// Every Query method has a command or is the custom claimed-rewards command,
+// every positional argument names a field of its request, and the flags of
+// each command build from the request descriptor.
+func TestAutoCLIQueryCommandsBuild(t *testing.T) {
+	opts := NewAppModule(nil, keeper.Keeper{}).AutoCLIOptions()
+	b := autocliQueryFlagBuilder()
+
+	service, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(distrov2.Query_ServiceDesc.ServiceName))
+	require.NoError(t, err)
+	methods := service.(protoreflect.ServiceDescriptor).Methods()
+	for i := 0; i < methods.Len(); i++ {
+		m := methods.Get(i)
+		name := string(m.Name())
+		o := rpcOptions(opts.Query.RpcCommandOptions, name)
+		if name == "ClaimedRewards" {
+			require.True(t, o != nil && o.Skip, "ClaimedRewards uses its own command")
+			continue
+		}
+		require.NotNil(t, o, "no command for %s", name)
+		for _, a := range o.PositionalArgs {
+			require.NotNil(t, m.Input().Fields().ByName(protoreflect.Name(a.ProtoField)),
+				"%s: no field %s", name, a.ProtoField)
+		}
+		mt, err := protoregistry.GlobalTypes.FindMessageByName(m.Input().FullName())
+		require.NoError(t, err)
+		ctx := context.Background()
+		_, err = b.AddMessageFlags(&ctx, (&cobra.Command{}).Flags(), mt, o)
+		require.NoError(t, err, name)
+	}
+	for _, o := range opts.Query.RpcCommandOptions {
+		require.NotNil(t, methods.ByName(protoreflect.Name(o.RpcMethod)), "command for unknown method %s", o.RpcMethod)
+	}
+}
+
+// --status takes several short names on distributions and challenges, and a
+// round is the positional argument after the date.
+func TestAutoCLIQueryArguments(t *testing.T) {
+	opts := NewAppModule(nil, keeper.Keeper{}).AutoCLIOptions()
+	b := autocliQueryFlagBuilder()
+
+	parse := func(method string, args []string, flags ...string) protoreflect.Message {
+		t.Helper()
+		o := rpcOptions(opts.Query.RpcCommandOptions, method)
+		require.NotNil(t, o)
+		mt, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName("distro.v2.Query" + method + "Request"))
+		require.NoError(t, err)
+		fs := (&cobra.Command{}).Flags()
+		ctx := context.Background()
+		binder, err := b.AddMessageFlags(&ctx, fs, mt, o)
+		require.NoError(t, err)
+		require.NoError(t, fs.Parse(flags))
+		msg, err := binder.BuildMessage(args)
+		require.NoError(t, err)
+		return msg
+	}
+
+	d := parse("Distributions", nil, "--status", "voting", "--status", "approved", "--from-date", "2026-11-14")
+	var got distrov2.QueryDistributionsRequest
+	proto.Merge(&got, d.Interface())
+	require.Equal(t, []distrov2.DistributionStatus{
+		distrov2.DistributionStatus_DISTRIBUTION_STATUS_VOTING,
+		distrov2.DistributionStatus_DISTRIBUTION_STATUS_APPROVED,
+	}, got.Status)
+	require.Equal(t, "2026-11-14", got.FromDate)
+
+	d = parse("Distributions", nil, "--status", "finalized")
+	got = distrov2.QueryDistributionsRequest{}
+	proto.Merge(&got, d.Interface())
+	require.Equal(t, []distrov2.DistributionStatus{distrov2.DistributionStatus_DISTRIBUTION_STATUS_FINALIZED}, got.Status)
+
+	c := parse("Challenges", []string{"network", "2026-11-14"}, "--status", "open", "--status", "under-review")
+	var ch distrov2.QueryChallengesRequest
+	proto.Merge(&ch, c.Interface())
+	require.Equal(t, "network", ch.DistributionType)
+	require.Equal(t, "2026-11-14", ch.Date)
+	require.Equal(t, []distrov2.ChallengeStatus{
+		distrov2.ChallengeStatus_CHALLENGE_STATUS_OPEN,
+		distrov2.ChallengeStatus_CHALLENGE_STATUS_UNDER_REVIEW,
+	}, ch.Status)
+
+	for _, method := range []string{"Votes", "CandidateRoots", "Tally", "RootTallies", "DistributionRound"} {
+		m := parse(method, []string{"network", "2026-11-14", "3"})
+		fields := m.Descriptor().Fields()
+		require.Equal(t, "network", m.Get(fields.ByName("distribution_type")).String(), method)
+		require.Equal(t, "2026-11-14", m.Get(fields.ByName("date")).String(), method)
+		require.Equal(t, uint64(3), m.Get(fields.ByName("round")).Uint(), method)
+	}
+}
+
+func autocliQueryFlagBuilder() *flag.Builder {
+	return &flag.Builder{
+		TypeResolver:          protoregistry.GlobalTypes,
+		FileResolver:          protoregistry.GlobalFiles,
+		AddressCodec:          addresscodec.NewBech32Codec("cosmos"),
+		ValidatorAddressCodec: addresscodec.NewBech32Codec("cosmosvaloper"),
+		ConsensusAddressCodec: addresscodec.NewBech32Codec("cosmosvalcons"),
+	}
 }

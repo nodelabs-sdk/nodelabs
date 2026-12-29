@@ -91,7 +91,7 @@ func TestClaimSkipMatrix(t *testing.T) {
 				result = "ALREADY_PAID"
 			}
 			require.Equal(t, []string{
-				fmt.Sprintf("%s/%d:%s %s", it.Day, it.Index, result, strings.Join(c.reasons, ",")),
+				fmt.Sprintf("%s/%d:%s %s", it.Date, it.Index, result, strings.Join(c.reasons, ",")),
 				"2026-11-15/0:PAID",
 			}, outcomes(res), name)
 			require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1000)), res.AmountPaid, name)
@@ -172,7 +172,7 @@ func TestClaimEverythingSkipped(t *testing.T) {
 	// Each result names the reward in full.
 	r := res.Results[1]
 	require.Equal(t, types.RewardClaimResult{
-		DistributionType: "network", Day: "2026-11-16", Index: 1, Recipient: rc.recipients[1],
+		DistributionType: "network", Date: "2026-11-16", Index: 1, Recipient: rc.recipients[1],
 		RewardType: "network.node.nano", Amount: math.NewInt(6000), Result: types.ClaimResult_CLAIM_RESULT_INELIGIBLE,
 		Reasons: []string{reasonHeld},
 	}, r)

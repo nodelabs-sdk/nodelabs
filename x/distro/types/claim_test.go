@@ -144,7 +144,7 @@ func mustDay(t *testing.T, d string) uint32 {
 // ValidateBasic checks the claimer and each item's shape against the
 // absolute bounds.
 func TestMsgClaimValidateBasic(t *testing.T) {
-	item := types.ClaimItem{DistributionType: "network", Day: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
+	item := types.ClaimItem{DistributionType: "network", Date: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
 		RewardType: "network.node.lite", Amount: math.NewInt(5), Proof: [][]byte{make([]byte, 32)}}
 	ok := types.MsgClaim{Claimer: sample.AccAddress(), Items: []types.ClaimItem{item}}
 	require.NoError(t, ok.ValidateBasic())
@@ -155,7 +155,7 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 		"bad claimer":   {func(m *types.MsgClaim) { m.Claimer = "x" }, types.ErrInvalidAddress},
 		"no items":      {func(m *types.MsgClaim) { m.Items = nil }, types.ErrNoClaims},
 		"501 items":     {func(m *types.MsgClaim) { m.Items = make([]types.ClaimItem, 501) }, types.ErrTooManyClaims},
-		"bad date":      {func(m *types.MsgClaim) { m.Items[0].Day = "2026-11-31" }, types.ErrInvalidDate},
+		"bad date":      {func(m *types.MsgClaim) { m.Items[0].Date = "2026-11-31" }, types.ErrInvalidDate},
 		"bad recipient": {func(m *types.MsgClaim) { m.Items[0].Recipient = "x" }, types.ErrInvalidAddress},
 		"nil amount":    {func(m *types.MsgClaim) { m.Items[0].Amount = math.Int{} }, types.ErrInvalidAmount},
 		"amount 0":      {func(m *types.MsgClaim) { m.Items[0].Amount = math.ZeroInt() }, types.ErrInvalidAmount},

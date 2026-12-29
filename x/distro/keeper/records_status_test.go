@@ -77,7 +77,7 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	// A least end on a VOTING date is kept until its approval.
 	ctx := lc.tx(t, "2026-12-08T10:00:00Z")
 	_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Day: "2026-12-06", MinRemaining: 30 * types.Day})
+		Date: "2026-12-06", MinRemaining: 30 * types.Day})
 	require.NoError(t, err)
 	require.NotNil(t, lc.dist(t, "2026-12-06").MinChallengePeriodEndTime)
 	minEnd := *lc.dist(t, "2026-12-06").MinChallengePeriodEndTime
@@ -120,7 +120,7 @@ func TestApprovalAppliesAndClearsLeastEnd(t *testing.T) {
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-12-01").Status)
 	ctx := lc.tx(t, "2026-12-02T00:00:03Z")
 	_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Day: "2026-12-01", MinRemaining: 25 * types.Day})
+		Date: "2026-12-01", MinRemaining: 25 * types.Day})
 	require.NoError(t, err)
 	minEnd := *lc.dist(t, "2026-12-01").MinChallengePeriodEndTime
 	lc.noVotes = false
@@ -130,7 +130,7 @@ func TestApprovalAppliesAndClearsLeastEnd(t *testing.T) {
 	require.Nil(t, d.MinChallengePeriodEndTime, "applied, then cleared")
 	require.Nil(t, d.NextTallyTime)
 	requireTime(t, minEnd, d.ChallengePeriodEndTime, "the challenge period ends no earlier than the least end")
-	res, err := queryServer(lc.Fixture).Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Day: "2026-12-01"})
+	res, err := queryServer(lc.Fixture).Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-12-01"})
 	require.NoError(t, err)
 	require.Nil(t, res.Distribution.NextTallyTime)
 	require.Nil(t, res.Distribution.MinChallengePeriodEndTime)
@@ -165,7 +165,7 @@ func requireMismatch(t *testing.T, events []sdk.Event, date, record, fields stri
 	t.Helper()
 	var found bool
 	for _, e := range events {
-		if attr(t, e, types.AttributeKeyDay) == date {
+		if attr(t, e, types.AttributeKeyDate) == date {
 			require.Equal(t, record, attr(t, e, types.AttributeKeyRecord))
 			require.Equal(t, fields, attr(t, e, types.AttributeKeyFields))
 			found = true
@@ -250,7 +250,7 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				tallied = true
 			}
 			for _, e := range eventsOf(ctx, types.EventTypeRecordMismatch) {
-				if attr(t, e, types.AttributeKeyDay) == "2026-12-05" {
+				if attr(t, e, types.AttributeKeyDate) == "2026-12-05" {
 					require.Equal(t, "finalized_height", attr(t, e, types.AttributeKeyFields))
 					mismatched = true
 				}

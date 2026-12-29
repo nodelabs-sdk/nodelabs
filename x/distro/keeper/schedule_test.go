@@ -88,18 +88,17 @@ func TestTotalsQuery(t *testing.T) {
 	require.Equal(t, totals.FinalizedTotal, res.FinalizedTotal)
 	require.True(t, res.FinalizedTotal.GTE(res.MintedTotal))
 	require.Positive(t, res.MintedTotal.Int64(), "leaf 11 was paid")
-	require.Equal(t, "2026-11-14", res.StartDay)
-	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDay)
+	require.Equal(t, "2026-11-14", res.StartDate)
+	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDate)
 	// The schedule's total through yesterday, and its part from the
 	// earliest type's first date.
-	through, err := rc.Rules.AllocationThroughDay(day(t, res.ThroughDay))
+	through, err := rc.Rules.AllocationThroughDay(day(t, res.ThroughDate))
 	require.NoError(t, err)
-	beforeStart, err := rc.Rules.AllocationThroughDay(day(t, res.StartDay) - 1)
+	beforeStart, err := rc.Rules.AllocationThroughDay(day(t, res.StartDate) - 1)
 	require.NoError(t, err)
-	require.Equal(t, through, res.AllocationThroughDay)
-	require.Equal(t, through.Sub(beforeStart), res.AllocationFromStartDay)
-	require.True(t, res.AllocationFromStartDay.IsPositive())
-	require.True(t, res.AllocationThroughDay.GT(res.AllocationFromStartDay))
+	require.Equal(t, through.Sub(beforeStart), res.MintLimit)
+	require.True(t, res.MintLimit.IsPositive())
+	require.True(t, res.SupplyLimit.GT(res.MintLimit))
 	// The supply and its limit, always (D-164): the limit is the
 	// schedule's total through yesterday.
 	require.NotNil(t, res.Supply)
@@ -139,13 +138,11 @@ func TestTotalsWithNoTypes(t *testing.T) {
 	q := queryServer(f)
 	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.Empty(t, res.StartDay, "no type, no start date")
-	require.Equal(t, "2026-11-13", res.ThroughDay)
-	require.True(t, res.AllocationFromStartDay.IsZero())
+	require.Empty(t, res.StartDate, "no type, no start date")
+	require.Equal(t, "2026-11-13", res.ThroughDate)
+	require.True(t, res.MintLimit.IsZero())
 	through, err := f.Rules.AllocationThroughDay(day(t, "2026-11-13"))
 	require.NoError(t, err)
-	require.Equal(t, through, res.AllocationThroughDay)
-
 	require.Equal(t, through, *res.SupplyLimit)
 	require.NotNil(t, res.Supply)
 }

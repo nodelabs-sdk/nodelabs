@@ -325,28 +325,23 @@ func TestQueries(t *testing.T) {
 	require.NoError(t, err)
 	q := keeper.NewQuerier(f.Keeper)
 
-	// Every action is module-wide: none is reported as scoped.
+	// Every action is module-wide: none has a scope type. They come in the
+	// order of the Technical reference.
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, a.Actions, 10)
-	require.NotContains(t, a.Actions, "distribution.votes.raise_limit")
-	require.Equal(t, a.Actions, a.Unscoped)
+	require.Equal(t, []types.Action{
+		{Id: "distribution.pause"}, {Id: "distribution.resume"}, {Id: "distribution.reset"},
+		{Id: "challenge.review"}, {Id: "challenge.uphold"}, {Id: "challenge.reject"},
+		{Id: "challenge.close"}, {Id: "challenge.extend"},
+		{Id: "trusted.operators.add"}, {Id: "trusted.operators.remove"},
+	}, a.Actions)
 
-	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold})
+	byGrantee, err := q.GranteeGrants(f.Ctx, &types.QueryGranteeGrantsRequest{Grantee: grantee})
 	require.NoError(t, err)
-	require.True(t, can.Can)
-	can, err = q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionChallengeUphold, Scope: "staking"})
+	require.Equal(t, []accesstypes.Grant{{Grantee: grantee, Action: types.ActionChallengeUphold}}, byGrantee.Grants)
+	none, err := q.GranteeGrants(f.Ctx, &types.QueryGranteeGrantsRequest{Grantee: sample.AccAddress()})
 	require.NoError(t, err)
-	require.False(t, can.Can, "no grant has a scope")
-	byScope, err := q.GrantsByScope(f.Ctx, &types.QueryGrantsByScopeRequest{})
-	require.NoError(t, err)
-	require.Len(t, byScope.Grants, 1)
-	byScope, err = q.GrantsByScope(f.Ctx, &types.QueryGrantsByScopeRequest{Scope: "staking"})
-	require.NoError(t, err)
-	require.Empty(t, byScope.Grants)
-	byGrantee, err := q.GrantsByGrantee(f.Ctx, &types.QueryGrantsByGranteeRequest{Grantee: grantee})
-	require.NoError(t, err)
-	require.Len(t, byGrantee.Grants, 1)
+	require.Empty(t, none.Grants, "a valid address with no grants")
 	pr, err := q.Params(f.Ctx, &types.QueryParamsRequest{})
 	require.NoError(t, err)
 	require.Equal(t, owner, pr.Params.Owner)
@@ -399,7 +394,7 @@ func TestAuthorityDefault(t *testing.T) {
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
 		runtime.NewKVStoreService(storetypes.NewKVStoreKey("authority_default")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_authority_default")), log.NewNopLogger(), distro.Authority(nil),
 		nil, nil, nil, bondKeepers(),
-		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
+		keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, keepertest.DefaultTreeFormats())
 	require.Equal(t, gov, defaulted.GetAuthority())
 }
 
@@ -409,16 +404,10 @@ func TestQueriesRejectNilRequest(t *testing.T) {
 	q := keeper.NewQuerier(f.Keeper)
 	_, err := q.Grants(f.Ctx, nil)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
-	_, err = q.GrantsByGrantee(f.Ctx, nil)
-	require.Equal(t, codes.InvalidArgument, status.Code(err))
-	_, err = q.GrantsByScope(f.Ctx, nil)
-	require.Equal(t, codes.InvalidArgument, status.Code(err))
-	_, err = q.Can(f.Ctx, nil)
+	_, err = q.GranteeGrants(f.Ctx, nil)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 	// The handlers that read nothing from the request accept nil.
 	_, err = q.Params(f.Ctx, nil)
-	require.NoError(t, err)
-	_, err = q.Actions(f.Ctx, nil)
 	require.NoError(t, err)
 }
 
@@ -607,27 +596,39 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs()))
 }
 
-// The module-wide grants are stored under the empty scope and can be listed
-// by it.
-func TestGrantsByEmptyScope(t *testing.T) {
+// Grants lists every grant of several accounts, each action its own entry
+// under the empty scope, in order of account and then action; GranteeGrants
+// lists one account's.
+func TestGrantsSeveralAccounts(t *testing.T) {
 	f, ms, owner := setup(t)
-	grantee := sample.AccAddress()
-	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
+	a, b := sample.AccAddress(), sample.AccAddress()
+	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: a, Grants: []accesstypes.ActionScopes{
 		{Action: types.ActionTrustedAdd},
 		{Action: types.ActionTrustedRemove},
 		{Action: types.ActionDistributionPause},
 	}})
 	require.NoError(t, err)
+	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: b, Grants: []accesstypes.ActionScopes{
+		{Action: types.ActionChallengeReject},
+	}})
+	require.NoError(t, err)
 	q := keeper.NewQuerier(f.Keeper)
-	wide, err := q.GrantsByScope(f.Ctx, &types.QueryGrantsByScopeRequest{})
+	all, err := q.Grants(f.Ctx, &types.QueryGrantsRequest{})
 	require.NoError(t, err)
-	require.Len(t, wide.Grants, 3)
-	for _, g := range wide.Grants {
+	require.Len(t, all.Grants, 4)
+	for i, g := range all.Grants {
 		require.Equal(t, "", g.Scope)
+		if i > 0 {
+			prev := all.Grants[i-1]
+			require.True(t, prev.Grantee < g.Grantee || (prev.Grantee == g.Grantee && prev.Action < g.Action), "in order")
+		}
 	}
-	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: types.ActionTrustedAdd})
+	ofA, err := q.GranteeGrants(f.Ctx, &types.QueryGranteeGrantsRequest{Grantee: a})
 	require.NoError(t, err)
-	require.True(t, can.Can)
+	require.Len(t, ofA.Grants, 3)
+	ofB, err := q.GranteeGrants(f.Ctx, &types.QueryGranteeGrantsRequest{Grantee: b})
+	require.NoError(t, err)
+	require.Equal(t, []accesstypes.Grant{{Grantee: b, Action: types.ActionChallengeReject}}, ofB.Grants)
 }
 
 // Every defined type has exactly one type record: block processing reads
@@ -665,8 +666,8 @@ func TestGenesisTypeStates(t *testing.T) {
 	added := eventsOf(ctx, types.EventTypeDistributionTypeAdded)
 	require.Len(t, added, 1)
 	require.Equal(t, "staking", attr(t, added[0], types.AttributeKeyID))
-	require.Equal(t, types.DateFromDay(20500), attr(t, added[0], types.AttributeKeyStartDay))
-	require.Equal(t, "", attr(t, added[0], types.AttributeKeyEndDay))
+	require.Equal(t, types.DateFromDay(20500), attr(t, added[0], types.AttributeKeyStartDate))
+	require.Equal(t, "", attr(t, added[0], types.AttributeKeyEndDate))
 	require.NoError(t, exported.ValidateWithTypes(defs))
 }
 

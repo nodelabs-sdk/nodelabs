@@ -168,7 +168,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 				proof[j] = a.Bytes()
 			}
 			m.Items = append(m.Items, distrotypes.ClaimItem{
-				DistributionType: "network", Day: voteDate, Index: uint64(i), Recipient: recipients[i].String(),
+				DistributionType: "network", Date: voteDate, Index: uint64(i), Recipient: recipients[i].String(),
 				RewardType: rtypes[i], Amount: amounts[i], Attributes: attrs[i], Proof: proof,
 			})
 		}

@@ -125,22 +125,22 @@ func TestResetRefusals(t *testing.T) {
 		cctx, _ := ctx.CacheContext()
 		require.NoError(t, lc.Keeper.DistributionClaims.Set(cctx, collections.Join("network", day(t, "2026-12-04")),
 			types.NewDistributionClaims("network", day(t, "2026-12-04"))))
-		_, err := lc.ms.ResetDistribution(cctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Day: "2026-12-04"})
+		_, err := lc.ms.ResetDistribution(cctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Date: "2026-12-04"})
 		require.ErrorIs(t, err, types.ErrRecordMismatch)
 		require.ErrorContains(t, err, "distribution_claims")
 	}
 
 	stranger := sample.AccAddress()
-	_, err = lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: stranger, DistributionType: "network", Day: "2026-12-04"})
+	_, err = lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: stranger, DistributionType: "network", Date: "2026-12-04"})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
-	_, err = lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "nope", Day: "2026-12-04"})
+	_, err = lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "nope", Date: "2026-12-04"})
 	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 	{
 		cctx, _ := ctx.CacheContext()
 		r := lc.round(t, "2026-12-04", 1)
 		r.ResetHeight, r.ResetTime = 5, types.TimeRef(ctx.BlockTime())
 		require.NoError(t, lc.Keeper.DistributionRounds.Set(cctx, collections.Join3("network", day(t, "2026-12-04"), uint32(1)), r))
-		_, err := lc.ms.ResetDistribution(cctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Day: "2026-12-04"})
+		_, err := lc.ms.ResetDistribution(cctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Date: "2026-12-04"})
 		require.ErrorIs(t, err, types.ErrRecordMismatch)
 	}
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionReset), "nothing was reset")

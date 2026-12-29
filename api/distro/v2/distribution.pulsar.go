@@ -9882,7 +9882,7 @@ func (x *DistributionSummary) GetSummaryLeafCount() uint32 {
 // round's record (DistributionRound).
 //
 // root, summary_root, rewards_root and summary are set only while a root is
-// approved: copied together from the root's VotedRoot record at approval,
+// approved: copied together from the root's CandidateRoot record at approval,
 // and cleared together when an upheld challenge makes the distribution
 // stale. So they are set only while it is APPROVED, FINALIZED or CLOSED.
 // The round's record keeps its own approved_root. The chain never relies on

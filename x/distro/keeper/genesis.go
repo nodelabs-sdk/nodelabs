@@ -85,8 +85,8 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 			return err
 		}
 	}
-	for _, r := range gs.VotedRoots {
-		if err := k.VotedRoots.Set(ctx, collections.Join4(r.DistributionType, r.Day, r.Round, r.Root), r); err != nil {
+	for _, r := range gs.CandidateRoots {
+		if err := k.CandidateRoots.Set(ctx, collections.Join4(r.DistributionType, r.Day, r.Round, r.Root), r); err != nil {
 			return err
 		}
 	}
@@ -206,7 +206,7 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 	if gs.Votes, err = values(ctx, k.Votes); err != nil {
 		return nil, err
 	}
-	if gs.VotedRoots, err = values(ctx, k.VotedRoots); err != nil {
+	if gs.CandidateRoots, err = values(ctx, k.CandidateRoots); err != nil {
 		return nil, err
 	}
 	if gs.VoteCounters, err = values(ctx, k.VoteCounters); err != nil {

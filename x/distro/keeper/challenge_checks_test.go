@@ -116,7 +116,7 @@ func TestNewKeeperNeedsModuleAccountPermissions(t *testing.T) {
 		registry := codectypes.NewInterfaceRegistry()
 		keeper.NewKeeper(codec.NewProtoCodec(registry), runtime.NewKVStoreService(storetypes.NewKVStoreKey("macc_perms")), runtime.NewTransientStoreService(storetypes.NewTransientStoreKey("transient_macc_perms")), log.NewNopLogger(), "",
 			nil, nil, nil, types.BondKeepers{Bank: bank, Account: accounts},
-			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, types.OneTreeFormat(1))
+			keepertest.TestConfig(), []types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, nil, nil, keepertest.DefaultTreeFormats())
 	}
 	bank := keepertest.NewBank()
 	accounts := keepertest.NewAccounts(bank)
@@ -164,7 +164,7 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	cf := newChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
 	file := func(summary string) error {
-		_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Day: "2026-11-02",
+		_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
 			Summary: summary})
 		return err
 	}
@@ -186,7 +186,7 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidResolution)
 	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "ok\u202e"})
 	require.ErrorIs(t, err, types.ErrInvalidText)
-	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Day: "2026-11-02",
+	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Date: "2026-11-02",
 		MinRemaining: time.Hour, Reason: "\x00"})
 	require.ErrorIs(t, err, types.ErrInvalidText)
 	require.Equal(t, types.ChallengeUnderReview, challengeOf(t, cf.Fixture, id).Status)
@@ -224,10 +224,9 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	walks := cf.Staking.BondedWalks
 	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
 	require.NoError(t, err)
-	res, err := queryServer(cf.Fixture).Challenge(ctx, &types.QueryChallengeRequest{ChallengeId: id})
+	got, err := keeper.SupportTotalsForTest(ctx, cf.Keeper, id)
 	require.NoError(t, err)
 	require.Equal(t, walks, cf.Staking.BondedWalks, "the totals walk no bonded validators")
-	got := res.Challenge.Support
 
 	license, power, tallyStake, err := keeper.TallyWeightsForTest(ctx, cf.Keeper, supporter.String())
 	require.NoError(t, err)

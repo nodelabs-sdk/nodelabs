@@ -230,7 +230,7 @@ func (lc *liveChain) rootOf(date string, round uint32) string {
 // file files a challenge by the challenger on a network date.
 func (lc *liveChain) file(t testing.TB, ctx sdk.Context, date string) uint64 {
 	t.Helper()
-	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Day: date,
+	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Date: date,
 		Summary: "the current release credits held Nano licenses wrongly", EvidenceUri: "ipfs://" + cidV1})
 	require.NoError(t, err)
 	return res.ChallengeId
@@ -246,7 +246,7 @@ func (lc *liveChain) uphold(t testing.TB, ctx sdk.Context, id uint64) {
 }
 
 func (lc *liveChain) reset(ctx sdk.Context, date string) error {
-	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Day: date})
+	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Date: date})
 	return err
 }
 

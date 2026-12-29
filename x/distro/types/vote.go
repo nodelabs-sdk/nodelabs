@@ -68,7 +68,7 @@ func validUint256(a math.Int) bool {
 }
 
 // ValidateDistributionSummary checks a distribution summary on its own, as a
-// vote sends it and a voted root stores it: the reward total and every
+// vote sends it and a candidate root stores it: the reward total and every
 // reward-type total from 0 to 2^256 - 1, at most MaxVoteRewardTypeTotals
 // totals with valid and distinct reward type ids, the reward total and
 // every reward-type total 0 when reward_count is 0 (the total is the sum of
@@ -141,7 +141,7 @@ func (m *MsgVote) Validate() error {
 	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
 	if len(m.Root) != merkle.WordSize {

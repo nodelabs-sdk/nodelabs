@@ -64,9 +64,9 @@ type Keeper struct {
 	// are pruned, every round's, once the distribution is finalized, and
 	// never before (pruneVotes, D-169).
 	Votes collections.Map[collections.Quad[string, uint32, uint32, string], types.Vote]
-	// VotedRoots is keyed by (type, day, round, root): each root voted for,
+	// CandidateRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.
-	VotedRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.VotedRoot]
+	CandidateRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.CandidateRoot]
 	// VoteCounters is keyed by (type, day, round, agent) (D-20).
 	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
 	// RootTallies is keyed by (type, day, round, root): the latest tally's
@@ -251,9 +251,10 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 //     ErrInvalidTypeConfig, naming the action, on one that is badly named,
 //     repeats another action or starts with a category the module uses
 //     (types.ValidateNetworkActions).
-//   - treeFormats is its SDK Tree Format version for each date (D-173);
-//     required: NewKeeper panics without it, or if it has a Validate method
-//     (as types.TreeFormatSchedule does) that refuses it.
+//   - treeFormats is its list of SDK Tree Format versions, each with its
+//     first date (D-173); required: NewKeeper panics on an empty or badly
+//     ordered list (types.TreeFormats.Validate). A version the running code
+//     does not support is allowed (D-151).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, transientStoreService storetypes.TransientStoreService,
 	logger log.Logger, authority string,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
@@ -326,14 +327,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	if err != nil {
 		panic(err)
 	}
-	if treeFormats == nil {
-		panic("distro: the network's tree formats (types.TreeFormats) are required: they give each date's SDK Tree Format version; " +
-			"use types.OneTreeFormat(1) for version 1 on every date")
-	}
-	if v, ok := treeFormats.(interface{ Validate() error }); ok {
-		if err := v.Validate(); err != nil {
-			panic(fmt.Sprintf("distro: invalid tree formats: %s", err))
-		}
+	if err := treeFormats.Validate(); err != nil {
+		panic(fmt.Sprintf("distro: invalid tree formats: %s", err))
 	}
 	sb := collections.NewSchemaBuilder(storeService)
 
@@ -357,8 +352,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 
 		Votes: collections.NewMap(sb, types.VotesPrefix, "votes",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
-		VotedRoots: collections.NewMap(sb, types.VotedRootsPrefix, "voted_roots",
-			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.VotedRoot](cdc)),
+		CandidateRoots: collections.NewMap(sb, types.CandidateRootsPrefix, "candidate_roots",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.CandidateRoot](cdc)),
 		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
 		RootTallies: collections.NewMap(sb, types.RootTalliesPrefix, "root_tallies",
@@ -396,7 +391,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		startup:        &startupState{},
 		wiring:         &wiring{},
 		limitRules:     limitRules,
-		treeFormats:    treeFormats,
+		treeFormats:    treeFormats.Clone(),
 		summaryCheck:   summaryCheck,
 		summaryReasons: summaryReasons,
 		claimCheck:     claimCheck,

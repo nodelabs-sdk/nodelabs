@@ -31,7 +31,7 @@ func DefaultModuleTotals() ModuleTotals {
 // Validate checks the genesis state on its own, without the network's type
 // definitions: params, trusted operators, grants, module totals, type
 // states, snapshots, distributions and their round records, voting agents
-// and their change counters, votes, voted roots and vote counters, root
+// and their change counters, votes, candidate roots and vote counters, root
 // tallies and tallies, challenges and their supports
 // (validateChallengeRecords) and claim chunks (validateClaims). Whether the
 // module account holds the bonds of
@@ -244,8 +244,8 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	if err := gs.validateClaims(); err != nil {
 		return err
 	}
-	// A voted root's reward types are checked only for their prefix
-	// (validateVotedRoot), with or without the definitions (FB-6).
+	// A candidate root's reward types are checked only for their prefix
+	// (validateCandidateRoot), with or without the definitions (FB-6).
 	if err := gs.validateVoting(rounds); err != nil {
 		return err
 	}
@@ -592,7 +592,7 @@ func roundResetSet(r DistributionRound) bool {
 // a height of at least 1, no earlier than it opened, and a 32-byte root) or
 // none. The current round of a distribution that is not WAITING
 // carries no reset; its approval is checked with the distribution
-// (validateDistribution). An approved round's tally, voted root and root
+// (validateDistribution). An approved round's tally, candidate root and root
 // tally are checked with the tallies (validateTallies).
 func (gs GenesisState) validateRoundRecords(rounds map[roundKey]DistributionRound) error {
 	type distKey struct {
@@ -715,7 +715,7 @@ func validateFinalization(d Distribution) error {
 // stored, and import never calls the network's limit rules (D-148). That
 // its root, halves and summary match the approved root (Technical reference
 // 3, ApprovedRootMismatch), and the tally behind it, are checked with the
-// voted roots and the tallies (validateTallies). validateDistribution
+// candidate roots and the tallies (validateTallies). validateDistribution
 // checked that the four are set.
 //
 // A date that does not match its approved root is one the finalize pass

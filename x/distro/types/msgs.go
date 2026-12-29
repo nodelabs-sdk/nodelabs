@@ -69,7 +69,7 @@ var (
 // TestDistroSelfClaimMeasure, D-203) is a claim of the sender's own
 // rewards whose items are each as costly as the app allows: each in a
 // network date of its own (so a distribution record, its claims record, a
-// type record, the approved root's voted root and a claim chunk are read per
+// type record, the approved root's candidate root and a claim chunk are read per
 // item, and the claims record and the chunk written; the distribution is
 // never written, D-222), each with 32 proof hashes (limits.max_proof_depth
 // 32, a tree of 2^32 leaves), each of 1,000 tokens. A claim's cost grows
@@ -369,7 +369,7 @@ func (m *MsgFileChallenge) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
 	return CheckText("summary", m.Summary, true, ErrInvalidChallenge)
@@ -441,7 +441,7 @@ func (m *MsgExtendChallengePeriod) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
 	if m.MinRemaining <= 0 {
@@ -524,7 +524,7 @@ func (m *MsgResetDistribution) ValidateBasic() error {
 	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
 		return err
 	}
-	_, err := DayFromDate(m.Day)
+	_, err := DayFromDate(m.Date)
 	return err
 }
 

@@ -214,7 +214,7 @@ func CmdClaim() *cobra.Command {
 		Use:   "claim [json-file]",
 		Short: "Claim finalized rewards, read from a JSON MsgClaim; each reward is paid to its leaf's recipient",
 		Long: "Claim finalized rewards. The file is a MsgClaim in JSON: items, each a leaf of a FINALIZED distribution " +
-			"(distribution_type, day YYYY-MM-DD, index, recipient, reward_type, amount in base units, attributes one per " +
+			"(distribution_type, date YYYY-MM-DD, index, recipient, reward_type, amount in base units, attributes one per " +
 			"field in the reward type's order, \"\" for an optional field with no value, and proof, the rewards-subtree " +
 			"proof hashes in base64), and optionally skip. The distributor service gives each leaf and its proof. The " +
 			"claimer is the --from address. Every item is paid, or the claim fails. A reward that can't be paid has its " +
@@ -228,7 +228,7 @@ func CmdClaim() *cobra.Command {
 nodelabsd tx distro claim claim.json --skip claim.already_paid --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs
 
 where claim.json is
-{"items": [{"distribution_type": "network", "day": "2026-11-14", "index": "4117",
+{"items": [{"distribution_type": "network", "date": "2026-11-14", "index": "4117",
   "recipient": "nodelabs1...", "reward_type": "network.node.lite", "amount": "1211693709",
   "attributes": [], "proof": ["3q2+7w...=", "..."]}],
  "skip": ["claim.already_paid"]}`,

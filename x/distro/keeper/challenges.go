@@ -281,7 +281,7 @@ func challengeAttrs(c types.Challenge) []sdk.Attribute {
 	return []sdk.Attribute{
 		sdk.NewAttribute(types.AttributeKeyChallengeID, strconv.FormatUint(c.Id, 10)),
 		sdk.NewAttribute(types.AttributeKeyDistributionType, c.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(c.Day)),
+		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(c.Day)),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(c.Round), 10)),
 	}
 }

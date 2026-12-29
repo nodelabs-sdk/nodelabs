@@ -28,7 +28,7 @@ import (
 // state: it reads each type record, snapshot, distribution, claims record,
 // pruning record and round record once, every claim chunk of every finalized
 // distribution whose chunks are not being pruned, each tally and root tally,
-// every vote, voted root and counter once for their keys, each challenge and
+// every vote, candidate root and counter once for their keys, each challenge and
 // support, and the voting agents and their index. It does not validate the
 // state as genesis: between an upgrade's handler and the next block the
 // state can rightly fail genesis validation, as when a backfilling upgrade

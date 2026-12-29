@@ -64,16 +64,16 @@ func (d Distribution) HasNoApprovedRoot() bool {
 //  1. "root": its root is not 32 bytes, or not the approved_root of its
 //     current round's record, round;
 //  2. "join": SHA-256(0x02 ‖ summary_root ‖ rewards_root) is not its root;
-//  3. "voted_root": voted, the VotedRoot record of the round's approved
+//  3. "candidate_root": voted, the CandidateRoot record of the round's approved
 //     root, is missing (nil) or does not match its key; or "summary": its
-//     summary is unset, or is not the voted root's, field by field. The
+//     summary is unset, or is not the candidate root's, field by field. The
 //     vote that first wrote the record proved that summary against the root
-//     with its summary proof, which is not stored; voted roots are never
+//     with its summary proof, which is not stored; candidate roots are never
 //     pruned.
 //
-// Approval makes the second check on the voted root itself before copying
-// anything from it (VotedRootMismatch).
-func ApprovedRootMismatch(d Distribution, round DistributionRound, voted *VotedRoot) string {
+// Approval makes the second check on the candidate root itself before copying
+// anything from it (CandidateRootMismatch).
+func ApprovedRootMismatch(d Distribution, round DistributionRound, voted *CandidateRoot) string {
 	var fields []string
 	if len(d.Root) != merkle.WordSize || !bytes.Equal(d.Root, round.ApprovedRoot) {
 		fields = append(fields, "root")
@@ -82,8 +82,8 @@ func ApprovedRootMismatch(d Distribution, round DistributionRound, voted *VotedR
 		fields = append(fields, "join")
 	}
 	switch {
-	case voted == nil || VotedRootMismatch(d.DistributionType, d.Day, d.Round, round.ApprovedRoot, *voted) != "":
-		fields = append(fields, "voted_root")
+	case voted == nil || CandidateRootMismatch(d.DistributionType, d.Day, d.Round, round.ApprovedRoot, *voted) != "":
+		fields = append(fields, "candidate_root")
 	case d.Summary == nil || !SummaryEqual(*d.Summary, voted.Summary):
 		fields = append(fields, "summary")
 	}

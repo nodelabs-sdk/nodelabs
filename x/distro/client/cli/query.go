@@ -31,7 +31,7 @@ func GetQueryCmd() *cobra.Command {
 // so nobody has to decode the bits.
 func CmdClaimedRewards() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "claimed-rewards [distribution-type] [day]",
+		Use:   "claimed-rewards [distribution-type] [date]",
 		Short: "Query which rewards of a distribution are claimed: its status, reward count, claimed reward count and the claimed indexes",
 		Long: "Query which rewards of a distribution are claimed. Prints the date's status, reward_count and claimed_reward_count, " +
 			"and claimed_indexes, every claimed reward's index in ascending order, worked out from the query's bits. " +
@@ -45,7 +45,7 @@ func CmdClaimedRewards() *cobra.Command {
 				return err
 			}
 			res, err := types.NewQueryClient(clientCtx).ClaimedRewards(cmd.Context(),
-				&types.QueryClaimedRewardsRequest{DistributionType: args[0], Day: args[1]})
+				&types.QueryClaimedRewardsRequest{DistributionType: args[0], Date: args[1]})
 			if err != nil {
 				return err
 			}

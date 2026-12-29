@@ -50,14 +50,14 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	if k.bonds.Bank.BlockedAddr(challenger) {
 		return nil, types.ErrInvalidAddress.Wrapf("the chain cannot pay challenger %s: the bank module does not send to it, so its bond could not be returned", msg.Challenger)
 	}
-	day, _ := types.DayFromDate(msg.Day)
+	day, _ := types.DayFromDate(msg.Date)
 	d, err := k.getDistribution(ctx, msg.DistributionType, day)
 	if err != nil {
 		return nil, err
 	}
 	if !types.IsChallengeable(d.Status) {
 		return nil, types.ErrNotChallengeable.Wrapf("%s %s is %s: only a VOTING, APPROVED or STALE date can be challenged",
-			msg.DistributionType, msg.Day, d.Status.ShortName())
+			msg.DistributionType, msg.Date, d.Status.ShortName())
 	}
 	p, err := k.GetParams(ctx)
 	if err != nil {
@@ -525,7 +525,7 @@ func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExt
 	if err := types.ValidateMinRemaining(msg.MinRemaining, k.config.Extensions.Challenge, false); err != nil {
 		return nil, err
 	}
-	day, _ := types.DayFromDate(msg.Day)
+	day, _ := types.DayFromDate(msg.Date)
 	if err := k.requireTypeAction(ctx, msg.Signer, types.ActionChallengeExtend, msg.DistributionType); err != nil {
 		return nil, err
 	}
@@ -535,7 +535,7 @@ func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExt
 	}
 	if d.Status != types.StatusVoting && d.Status != types.StatusApproved {
 		return nil, types.ErrChallengePeriodNotExtendable.Wrapf("%s %s is %s: only a VOTING or APPROVED date's challenge period can be extended",
-			msg.DistributionType, msg.Day, d.Status.ShortName())
+			msg.DistributionType, msg.Date, d.Status.ShortName())
 	}
 	if err := k.applyMinRemaining(ctx, &d, msg.MinRemaining, types.CauseExtension, "", msg.Signer); err != nil {
 		return nil, err

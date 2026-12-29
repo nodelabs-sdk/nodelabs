@@ -239,12 +239,7 @@ func TestDistroAgentsMeasure(t *testing.T) {
 	saved := *f.app.FeeExemptGate
 	*f.app.FeeExemptGate = *testGate
 	defer func() { *f.app.FeeExemptGate = saved }()
-	changes := func() uint32 {
-		r, err := distrokeeper.NewQuerier(f.app.DistroKeeper).AgentChanges(f.queryCtx(),
-			&distrotypes.QueryAgentChangesRequest{Operator: o.operator.addr.String()})
-		require.NoError(t, err)
-		return r.Used
-	}
+	changes := func() uint32 { return f.agentChangesUsed(t, o.operator.addr.String()) }
 	require.Equal(t, uint32(998), changes())
 	for _, msg := range []sdk.Msg{o.authorize(), o.revoke()} {
 		bz := f.signTx(t, o.operator, f.gasLimit(t, msg), nil, msg)

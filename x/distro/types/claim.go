@@ -150,7 +150,7 @@ func (it *ClaimItem) validateShape(i int, maxProof uint32) (uint32, sdk.AccAddre
 	if err := ValidateDistributionTypeID(it.DistributionType); err != nil {
 		return 0, nil, err
 	}
-	day, err := DayFromDate(it.Day)
+	day, err := DayFromDate(it.Date)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -238,7 +238,7 @@ func (c *ClaimLeaf) Build(i int, it *ClaimItem, defs TypeDefinitions, algorithm 
 	rt, ok := defs.RewardTypeOf(algorithm, it.DistributionType, it.RewardType)
 	if !ok {
 		return ErrUnknownRewardType.Wrapf("item %d: reward type %q is not one of %q's in algorithm %d, the algorithm of %s's approved summary",
-			i, it.RewardType, it.DistributionType, algorithm, it.Day)
+			i, it.RewardType, it.DistributionType, algorithm, it.Date)
 	}
 	c.RewardType = rt
 	words, err := EncodeAttributes(rt, it.Attributes)

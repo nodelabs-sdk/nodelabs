@@ -48,7 +48,7 @@ func TestMsgVoteValidate(t *testing.T) {
 	}{
 		"bad agent":             {func(m *types.MsgVote) { m.Agent = "nope" }, "invalid address"},
 		"bad distribution type": {func(m *types.MsgVote) { m.DistributionType = "Network" }, `id "Network" does not match [a-z0-9_]{1,32}`},
-		"bad date":              {func(m *types.MsgVote) { m.Day = "2026-11-4" }, "2026-11-4"},
+		"bad date":              {func(m *types.MsgVote) { m.Date = "2026-11-4" }, "2026-11-4"},
 		"short root":            {func(m *types.MsgVote) { m.Root = m.Root[:31] }, "root is 31 bytes, not 32"},
 		"short rewards root":    {func(m *types.MsgVote) { m.RewardsRoot = m.RewardsRoot[:31] }, "rewards_root is 31 bytes, not 32"},
 		"reward total nil":      {func(m *types.MsgVote) { m.Summary.RewardTotal = math.Int{} }, "reward_total must be from 0 to 2^256 - 1"},

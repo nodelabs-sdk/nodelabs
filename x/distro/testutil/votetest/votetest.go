@@ -41,7 +41,7 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 		sum = sum.Add(t.Amount)
 	}
 	return &types.MsgVote{
-		Agent: agent, DistributionType: distributionType, Day: date, Round: round,
+		Agent: agent, DistributionType: distributionType, Date: date, Round: round,
 		RewardsRoot: Word("rewards/" + label),
 		Summary: types.DistributionSummary{
 			RewardCount: uint64(len(totals)), RewardDenom: RewardDenom, RewardTotal: sum, RewardTypeTotals: totals,
@@ -101,7 +101,7 @@ func SealLarge(m *types.MsgVote, chainID string, summaryLeafCount uint32) *types
 }
 
 func summaryLeaf(m *types.MsgVote, chainID string) merkle.SummaryLeaf {
-	day, err := types.DayFromDate(m.Day)
+	day, err := types.DayFromDate(m.Date)
 	if err != nil {
 		panic(err)
 	}

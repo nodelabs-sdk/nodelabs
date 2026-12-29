@@ -17,10 +17,10 @@ import (
 )
 
 // rootBreak is one way an approved date's records stop matching its
-// approved root. It edits the distribution and the voted root of the
-// round's approved root, or deletes the voted root (gone).
+// approved root. It edits the distribution and the candidate root of the
+// round's approved root, or deletes the candidate root (gone).
 type rootBreak struct {
-	edit func(d *types.Distribution, vr *types.VotedRoot)
+	edit func(d *types.Distribution, vr *types.CandidateRoot)
 	gone bool
 	// reason is the fields ApprovedRootMismatch names.
 	reason string
@@ -34,38 +34,38 @@ func flip(b []byte) []byte {
 
 // rootBreaks are the edits the approved-root check must catch.
 var rootBreaks = map[string]rootBreak{
-	"root changed": {edit: func(d *types.Distribution, _ *types.VotedRoot) { d.Root = flip(d.Root) }, reason: "root,join"},
-	"summary_root changed": {edit: func(d *types.Distribution, _ *types.VotedRoot) {
+	"root changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) { d.Root = flip(d.Root) }, reason: "root,join"},
+	"summary_root changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
 		d.SummaryRoot = flip(d.SummaryRoot)
 	}, reason: "join"},
-	"rewards_root changed": {edit: func(d *types.Distribution, _ *types.VotedRoot) {
+	"rewards_root changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
 		d.RewardsRoot = flip(d.RewardsRoot)
 	}, reason: "join"},
-	"summary changed": {edit: func(d *types.Distribution, _ *types.VotedRoot) {
+	"summary changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
 		d.Summary.RewardCount++
 	}, reason: "summary"},
-	"voted root's summary changed": {edit: func(_ *types.Distribution, vr *types.VotedRoot) {
+	"candidate root's summary changed": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.Summary.RewardCount++
 	}, reason: "summary"},
-	"voted root deleted": {gone: true, reason: "voted_root"},
-	// The voted root is under the approved root's key, but its record
+	"candidate root deleted": {gone: true, reason: "candidate_root"},
+	// The candidate root is under the approved root's key, but its record
 	// disagrees with the key.
-	"voted root of another day": {edit: func(_ *types.Distribution, vr *types.VotedRoot) {
+	"candidate root of another day": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.Day++
-	}, reason: "voted_root"},
-	"voted root of another round": {edit: func(_ *types.Distribution, vr *types.VotedRoot) {
+	}, reason: "candidate_root"},
+	"candidate root of another round": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.Round++
-	}, reason: "voted_root"},
-	"voted root of another root": {edit: func(_ *types.Distribution, vr *types.VotedRoot) {
+	}, reason: "candidate_root"},
+	"candidate root of another root": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.Root = flip(vr.Root)
-	}, reason: "voted_root"},
-	"voted root's halves do not give its root": {edit: func(_ *types.Distribution, vr *types.VotedRoot) {
+	}, reason: "candidate_root"},
+	"candidate root's halves do not give its root": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.RewardsRoot = flip(vr.RewardsRoot)
-	}, reason: "voted_root"},
+	}, reason: "candidate_root"},
 }
 
 // breakRoot applies b to date and returns a function that puts the
-// distribution's approval fields and the voted root back, keeping the
+// distribution's approval fields and the candidate root back, keeping the
 // date's other fields as they are then.
 func breakRoot(t *testing.T, f *keepertest.Fixture, date string, b rootBreak) func() {
 	t.Helper()
@@ -73,17 +73,17 @@ func breakRoot(t *testing.T, f *keepertest.Fixture, date string, b rootBreak) fu
 	d, err := f.Keeper.Distributions.Get(f.Ctx, dkey)
 	require.NoError(t, err)
 	vkey := collections.Join4("network", d.Day, d.Round, d.Root)
-	vr, err := f.Keeper.VotedRoots.Get(f.Ctx, vkey)
+	vr, err := f.Keeper.CandidateRoots.Get(f.Ctx, vkey)
 	require.NoError(t, err)
 	saved, savedV := cloneDist(d), vr
 	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
 	d = cloneDist(d)
 	vr.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
 	if b.gone {
-		require.NoError(t, f.Keeper.VotedRoots.Remove(f.Ctx, vkey))
+		require.NoError(t, f.Keeper.CandidateRoots.Remove(f.Ctx, vkey))
 	} else {
 		b.edit(&d, &vr)
-		require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, vkey, vr))
+		require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, vr))
 	}
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, dkey, d))
 	return func() {
@@ -91,11 +91,11 @@ func breakRoot(t *testing.T, f *keepertest.Fixture, date string, b rootBreak) fu
 		require.NoError(t, err)
 		now.Root, now.SummaryRoot, now.RewardsRoot, now.Summary = saved.Root, saved.SummaryRoot, saved.RewardsRoot, saved.Summary
 		require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, dkey, now))
-		require.NoError(t, f.Keeper.VotedRoots.Set(f.Ctx, vkey, savedV))
+		require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, savedV))
 	}
 }
 
-// An approved date whose root, roots, summary or voted root no longer
+// An approved date whose root, roots, summary or candidate root no longer
 // match its round's approved root is not finalized: one
 // finalization_blocked with approved_root_mismatch, the date kept
 // APPROVED with its round, and nothing else written. Once the records are
@@ -124,7 +124,7 @@ func TestApprovedRootCheckAtFinalization(t *testing.T) {
 			after, err := lc.Keeper.GetModuleTotals(lc.Ctx)
 			require.NoError(t, err)
 			require.Equal(t, totals.FinalizedTotal, after.FinalizedTotal, "nothing added to the finalized total")
-			f := types.ApprovedRootMismatch(d, lc.round(t, "2026-12-02", d.Round), votedRootOf(t, lc.Fixture, d, lc.round(t, "2026-12-02", d.Round).ApprovedRoot))
+			f := types.ApprovedRootMismatch(d, lc.round(t, "2026-12-02", d.Round), candidateRootOf(t, lc.Fixture, d, lc.round(t, "2026-12-02", d.Round).ApprovedRoot))
 			require.Equal(t, b.reason, f)
 			restore()
 			lc.blockAt(t, end.Add(4*time.Hour))
@@ -134,9 +134,9 @@ func TestApprovedRootCheckAtFinalization(t *testing.T) {
 	}
 }
 
-func votedRootOf(t *testing.T, f *keepertest.Fixture, d types.Distribution, root []byte) *types.VotedRoot {
+func candidateRootOf(t *testing.T, f *keepertest.Fixture, d types.Distribution, root []byte) *types.CandidateRoot {
 	t.Helper()
-	vr, err := f.Keeper.VotedRoots.Get(f.Ctx, collections.Join4(d.DistributionType, d.Day, d.Round, root))
+	vr, err := f.Keeper.CandidateRoots.Get(f.Ctx, collections.Join4(d.DistributionType, d.Day, d.Round, root))
 	if err != nil {
 		require.ErrorIs(t, err, collections.ErrNotFound)
 		return nil
@@ -217,13 +217,13 @@ func TestApprovedRootCheckSummaryLeafCounts(t *testing.T) {
 			finalizeOn(t, lc, "2026-11-14")
 			d := lc.dist(t, "2026-11-14")
 			r := lc.round(t, "2026-11-14", d.Round)
-			require.Empty(t, types.ApprovedRootMismatch(d, r, votedRootOf(t, lc.Fixture, d, r.ApprovedRoot)))
+			require.Empty(t, types.ApprovedRootMismatch(d, r, candidateRootOf(t, lc.Fixture, d, r.ApprovedRoot)))
 			res, err := lc.claim(t, "2026-11-25T10:00:00Z", tr.claim(alice, 0))
 			require.NoError(t, err)
 			require.Equal(t, specs[0].amount, res.AmountPaid.Amount)
 			d = lc.dist(t, "2026-11-14")
 			d.Summary.RewardCount++
-			require.Equal(t, "summary", types.ApprovedRootMismatch(d, r, votedRootOf(t, lc.Fixture, d, r.ApprovedRoot)))
+			require.Equal(t, "summary", types.ApprovedRootMismatch(d, r, candidateRootOf(t, lc.Fixture, d, r.ApprovedRoot)))
 		})
 	}
 }

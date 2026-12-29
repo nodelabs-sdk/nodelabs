@@ -195,7 +195,7 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 		return err
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotCorrected,
-		sdk.NewAttribute(types.AttributeKeyDay, date),
+		sdk.NewAttribute(types.AttributeKeyDate, date),
 		sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(s.Height, 10)),
 		sdk.NewAttribute(types.AttributeKeyPreviousSnapshotHeight, strconv.FormatInt(old.Height, 10))))
 	return nil

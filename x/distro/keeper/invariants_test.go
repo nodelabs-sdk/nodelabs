@@ -205,7 +205,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		// Back to APPROVED with the approval the uphold cleared from it.
 		d := lc.dist(t, "2026-11-15")
 		r := roundOf(t, lc.Fixture, "network", "2026-11-15", d.Round)
-		vr, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4("network", d.Day, d.Round, r.ApprovedRoot))
+		vr, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4("network", d.Day, d.Round, r.ApprovedRoot))
 		require.NoError(t, err)
 		d.Status = types.StatusApproved
 		d.Root, d.SummaryRoot, d.RewardsRoot, d.Summary = r.ApprovedRoot, vr.SummaryRoot, vr.RewardsRoot, &vr.Summary

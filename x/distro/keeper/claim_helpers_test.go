@@ -145,7 +145,7 @@ func (tr *rewardTree) item(i int) types.ClaimItem {
 		proof[j] = a.Bytes()
 	}
 	return types.ClaimItem{
-		DistributionType: tr.typ, Day: tr.date, Index: uint64(i), Recipient: s.recipient, RewardType: s.rewardType,
+		DistributionType: tr.typ, Date: tr.date, Index: uint64(i), Recipient: s.recipient, RewardType: s.rewardType,
 		Amount: s.amount, Attributes: append([]string(nil), s.attrs...), Proof: proof,
 	}
 }
@@ -181,7 +181,7 @@ func skipPaid(m *types.MsgClaim) *types.MsgClaim {
 func outcomes(res *types.MsgClaimResponse) []string {
 	out := make([]string, len(res.Results))
 	for i, r := range res.Results {
-		s := fmt.Sprintf("%s/%d:%s", r.Day, r.Index, strings.TrimPrefix(r.Result.String(), "CLAIM_RESULT_"))
+		s := fmt.Sprintf("%s/%d:%s", r.Date, r.Index, strings.TrimPrefix(r.Result.String(), "CLAIM_RESULT_"))
 		if len(r.Reasons) > 0 {
 			s += " " + strings.Join(r.Reasons, ",")
 		}

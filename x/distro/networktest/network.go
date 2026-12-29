@@ -1,8 +1,8 @@
 // Package networktest is the distro module's test helper for networks
 // (Technical reference 12.5): a network calls CheckNetwork from its own tests
 // with its coded definitions, a written-out copy of its algorithms, its
-// limit rules, its summary check and amounts of its schedule written out in
-// the test, so a mistake the module would refuse at start-up, or meet only
+// limit rules, its summary check, its tree formats and amounts of its
+// schedule written out in the test, so a mistake the module would refuse at start-up, or meet only
 // on a later date, is caught before release.
 package networktest
 
@@ -14,6 +14,7 @@ import (
 
 	"cosmossdk.io/math"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -33,7 +34,8 @@ type ScheduleAmount struct {
 // CheckNetwork is the test helper of Technical reference 12.5. It takes the
 // network's coded definitions (its config and its algorithms, D-192), a copy
 // of those algorithms written out in the test, its limit rules, its summary
-// check, amounts of its schedule written out in the test (at least one), and,
+// check, its SDK Tree Format versions (the list it gives the keeper),
+// amounts of its schedule written out in the test (at least one), and,
 // optionally, its genesis. It reports every problem it finds, not just the
 // first:
 //
@@ -47,6 +49,14 @@ type ScheduleAmount struct {
 //     formed and unique, every listed type with a reward type, attribute
 //     fields valid, and no type listed again after an algorithm left it out
 //     (D-193);
+//   - the tree formats pass the keeper's check (TreeFormats.Validate: at
+//     least one version, each at least 1, effective dates strictly
+//     increasing), every version is one the running code supports
+//     (merkle.IsSupportedFormat), and the first takes effect on or before
+//     every type's first date, so no date the module handles is without a
+//     version. The keeper itself starts with a version it does not support
+//     (D-151): votes and claims that need it fail, which this check catches
+//     before release;
 //   - limit rules and a summary check are given, and the summary check's
 //     reasons pass the reason rules the keeper applies
 //     (types.NewSummaryCheckReasons): named like a network action, not too
@@ -73,7 +83,7 @@ type ScheduleAmount struct {
 // start-up (D-194). The rules and the check are called as the module calls
 // them, a panic included, which is reported as a failure.
 func CheckNetwork(network types.Definitions, written []types.Algorithm, rules types.LimitRules, check types.SummaryCheck,
-	schedule []ScheduleAmount, gs *types.GenesisState,
+	formats types.TreeFormats, schedule []ScheduleAmount, gs *types.GenesisState,
 ) error {
 	var errs []error
 	if err := CheckAlgorithmsMatch(network.Algorithms, written); err != nil {
@@ -94,6 +104,7 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules ty
 	} else if _, err := types.NewSummaryCheckReasons(check); err != nil {
 		errs = append(errs, fmt.Errorf("summary check: %w", err))
 	}
+	errs = append(errs, checkTreeFormats(formats, types.TypesFromAlgorithms(types.NormalizeAlgorithms(network.Algorithms)))...)
 	if gs != nil && defsErr == nil {
 		if err := gs.ValidateWithTypes(defs); err != nil {
 			errs = append(errs, fmt.Errorf("genesis: %w", err))
@@ -119,6 +130,30 @@ func CheckNetwork(network types.Definitions, written []types.Algorithm, rules ty
 	}
 	errs = append(errs, checkTypesWithinSchedule(distTypes, rules, slices.Sorted(maps.Keys(days)))...)
 	return errors.Join(errs...)
+}
+
+// checkTreeFormats checks the network's tree formats as the keeper does at
+// build (Validate), and what the keeper allows but votes and claims refuse:
+// a version the running code does not support, and a type's first date
+// before the first version.
+func checkTreeFormats(formats types.TreeFormats, distTypes []types.TypeDates) []error {
+	if err := formats.Validate(); err != nil {
+		return []error{err}
+	}
+	var errs []error
+	for _, f := range formats {
+		if !merkle.IsSupportedFormat(f.Number) {
+			errs = append(errs, fmt.Errorf("tree formats: version %d, from %s, is not one this code supports (%v)",
+				f.Number, types.DateFromDay(f.EffectiveDay), merkle.SupportedFormatVersions))
+		}
+	}
+	for _, t := range distTypes {
+		if t.FirstDay < formats[0].EffectiveDay {
+			errs = append(errs, fmt.Errorf("tree formats: distribution type %q starts on %s, before the first version takes effect on %s",
+				t.Id, types.DateFromDay(t.FirstDay), types.DateFromDay(formats[0].EffectiveDay)))
+		}
+	}
+	return errs
 }
 
 // checkStartup is the start-up check of the limit rules as the keeper makes

@@ -103,8 +103,8 @@ func (k Keeper) checkRevoke(ctx context.Context, msg *types.MsgRevokeVotingAgent
 // of the block. The count starts again on the next UTC day.
 //
 // It emits no event: the Technical reference's event catalogue lists none
-// for the counter. The count is read by query (agent-changes,
-// Query/AgentChanges) and is implied by the events: every authorization or
+// for the counter, and no query reads it. The count is implied by the
+// events: every authorization or
 // revocation that succeeds used one change and emits
 // EventVotingAgentAuthorized or EventVotingAgentRevoked. A paid message
 // that fails in its handler reverts its count with the rest of its writes.
@@ -123,19 +123,6 @@ func (k Keeper) useAgentChange(ctx context.Context, operator string, params type
 		return types.ErrVotingAgentChangeLimit.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
 	}
 	return k.AgentChangeCounters.Set(ctx, operator, types.DailyCounter{Count: uint32(used) + 1, LastTime: now})
-}
-
-// agentChangesUsed returns the operator's changes counted on the UTC day of
-// the block.
-func (k Keeper) agentChangesUsed(ctx context.Context, operator string) (uint32, error) {
-	c, err := k.AgentChangeCounters.Get(ctx, operator)
-	if errors.Is(err, collections.ErrNotFound) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return uint32(counter.Current(uint64(c.Count), c.LastTime, sdk.UnwrapSDKContext(ctx).BlockTime())), nil
 }
 
 // AuthorizeVotingAgent authorizes one of the operator's active nodes to vote

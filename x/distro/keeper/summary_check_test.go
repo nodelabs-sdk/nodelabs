@@ -124,7 +124,7 @@ func TestVoteSummaryCheck(t *testing.T) {
 	}
 	m, err = lc.voteFor(t, lc.Ctx, lc.voters[2], "2026-11-14", "kept", totalsOf(7, 3)...)
 	require.NoError(t, err)
-	vr, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-14"), uint32(1), m.Root))
+	vr, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-14"), uint32(1), m.Root))
 	require.NoError(t, err)
 	require.Equal(t, m.Summary, vr.Summary)
 	require.Equal(t, totalsOf(7, 3), m.Summary.RewardTypeTotals, "the message's own summary too")
@@ -355,7 +355,7 @@ func TestNewKeeperRefusesMissingParts(t *testing.T) {
 		formats    types.TreeFormats
 	}
 	good := func() parts {
-		return parts{[]types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, types.OneTreeFormat(1)}
+		return parts{[]types.Algorithm{keepertest.NoTypesAlgorithm()}, keepertest.NewRules(), types.NoSummaryCheck{}, keepertest.DefaultTreeFormats()}
 	}
 	build := func(p parts) {
 		keeper.NewKeeper(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()),
@@ -380,7 +380,7 @@ func TestNewKeeperRefusesMissingParts(t *testing.T) {
 		"claim reason":         func(p *parts) { p.check = badReasons{"claim.example"} },
 		"reason listed twice":  func(p *parts) { p.check = badReasons{"example.a", "example.a"} },
 		"nil tree formats":     func(p *parts) { p.formats = nil },
-		"invalid tree formats": func(p *parts) { p.formats = types.OneTreeFormat(0) },
+		"invalid tree formats": func(p *parts) { p.formats = types.TreeFormats{{Number: 0, EffectiveDay: 0}} },
 	} {
 		p := good()
 		edit(&p)

@@ -85,12 +85,14 @@ func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	q := keeper.NewQuerier(f.Keeper)
 	a, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, a.Actions, len(types.ValidActions)+2)
-	require.Contains(t, a.Actions, "example.rewards.release")
-	require.Contains(t, a.Actions, "example.node_2.flag-1")
-	require.Equal(t, a.Actions, a.Unscoped, "no action is scoped")
-	require.Equal(t, append(append([]string(nil), types.ValidActions...), "example.rewards.release", "example.node_2.flag-1"),
-		f.Keeper.TypeDefinitions().ActionList())
+	want := append(append([]string(nil), types.ValidActions...), "example.rewards.release", "example.node_2.flag-1")
+	require.Equal(t, want, f.Keeper.TypeDefinitions().ActionList())
+	var ids []string
+	for _, act := range a.Actions {
+		ids = append(ids, act.Id)
+		require.Nil(t, act.ScopeType, "no action is scoped")
+	}
+	require.Equal(t, want, ids, "the module's own, then the network's in its order")
 
 	grantee := sample.AccAddress()
 	_, err = ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: owner, Grantee: grantee, Grants: []accesstypes.ActionScopes{
@@ -99,9 +101,9 @@ func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.rewards.release"))
 	require.ErrorIs(t, f.Keeper.RequireAction(f.Ctx, grantee, "example.node_2.flag-1"), types.ErrUnauthorized)
-	can, err := q.Can(f.Ctx, &types.QueryCanRequest{Grantee: grantee, Action: "example.rewards.release"})
+	held, err := q.GranteeGrants(f.Ctx, &types.QueryGranteeGrantsRequest{Grantee: grantee})
 	require.NoError(t, err)
-	require.True(t, can.Can)
+	require.Equal(t, []accesstypes.Grant{{Grantee: grantee, Action: "example.rewards.release"}}, held.Grants)
 
 	// A network action with a scope, a type's id or not, is refused; an
 	// undefined action is refused.

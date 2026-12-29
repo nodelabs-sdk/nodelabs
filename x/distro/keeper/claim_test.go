@@ -101,7 +101,7 @@ func claimedAt(t testing.TB, lc *liveChain, date string, idx ...uint64) []bool {
 // are being pruned, no bits, CLOSED, with every reward claimed.
 func claimedRewards(t testing.TB, f *keepertest.Fixture, typ, date string) *types.QueryClaimedRewardsResponse {
 	t.Helper()
-	res, err := queryServer(f).ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: typ, Day: date})
+	res, err := queryServer(f).ClaimedRewards(f.Ctx, &types.QueryClaimedRewardsRequest{DistributionType: typ, Date: date})
 	require.NoError(t, err)
 	if res.Bits == nil && res.RewardCount > 0 {
 		// Its claim chunks are being pruned: it is CLOSED, every reward
@@ -174,7 +174,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	require.Equal(t, alice, attr(t, ev[0], types.AttributeKeyClaimer))
 	require.Equal(t, "network.node.trust", attr(t, ev[0], types.AttributeKeyRewardType))
 	require.Equal(t, specs[0].amount.String(), attr(t, ev[0], types.AttributeKeyAmount))
-	require.Equal(t, "2026-11-14", attr(t, ev[0], types.AttributeKeyDay))
+	require.Equal(t, "2026-11-14", attr(t, ev[0], types.AttributeKeyDate))
 	lc.roundTrip(t)
 
 	// A claim service claims three leaves for others; each goes to its

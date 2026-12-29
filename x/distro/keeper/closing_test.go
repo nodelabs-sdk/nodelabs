@@ -121,8 +121,8 @@ func TestClosingSeveralInOneBlock(t *testing.T) {
 	require.NoError(t, lc.Keeper.EndBlock(ctx))
 	ev := eventsOf(ctx, types.EventTypeDistributionClosed)
 	require.Len(t, ev, 2)
-	require.Equal(t, "2026-11-15", attr(t, ev[0], types.AttributeKeyDay))
-	require.Equal(t, "2026-11-16", attr(t, ev[1], types.AttributeKeyDay))
+	require.Equal(t, "2026-11-15", attr(t, ev[0], types.AttributeKeyDate))
+	require.Equal(t, "2026-11-16", attr(t, ev[1], types.AttributeKeyDate))
 	for _, date := range []string{"2026-11-15", "2026-11-16"} {
 		require.Equal(t, types.StatusClosed, lc.dist(t, date).Status, date)
 		require.Equal(t, ctx.BlockHeight(), lc.dist(t, date).ClosedHeight, date)
@@ -360,7 +360,7 @@ func TestClosingChecksBlock(t *testing.T) {
 			want = append(want, b.reason)
 		}
 		ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", want)
-		require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDay))
+		require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDate))
 		if !slices.Contains(want, types.ClosingNotFinalized) {
 			require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 		}
@@ -417,7 +417,7 @@ func TestClosingRecordOfAnotherDate(t *testing.T) {
 
 	ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", []string{types.ClosingNotFinalized})
 	require.Equal(t, "network", attr(t, ev, types.AttributeKeyDistributionType))
-	require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDay), "the key being closed, not the stored record's date")
+	require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDate), "the key being closed, not the stored record's date")
 	got, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
 	require.NoError(t, err)
 	require.Equal(t, d15, got, "still Nov 15's record, FINALIZED")
