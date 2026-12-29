@@ -262,7 +262,6 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	for name, p := range map[string]*query.PageRequest{
 		"offset":    {Offset: 1},
 		"reverse":   {Reverse: true},
-		"limit":     {Limit: 1001},
 		"bad key":   {Key: []byte{0xff}},
 		"other key": {Key: one.Pagination.NextKey},
 	} {
@@ -278,4 +277,6 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 		_, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{Pagination: p})
 		require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, name)
 	}
+	_, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{Pagination: &query.PageRequest{Limit: 1001}})
+	require.ErrorIs(t, err, types.ErrPageTooLarge, "above the node's largest page")
 }

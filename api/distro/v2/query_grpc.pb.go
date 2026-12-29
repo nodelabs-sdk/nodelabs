@@ -44,13 +44,17 @@ const (
 	Query_VotingAgent_FullMethodName              = "/distro.v2.Query/VotingAgent"
 	Query_Votes_FullMethodName                    = "/distro.v2.Query/Votes"
 	Query_Vote_FullMethodName                     = "/distro.v2.Query/Vote"
+	Query_VoteSummary_FullMethodName              = "/distro.v2.Query/VoteSummary"
 	Query_VoteAllowance_FullMethodName            = "/distro.v2.Query/VoteAllowance"
 	Query_CandidateRoots_FullMethodName           = "/distro.v2.Query/CandidateRoots"
 	Query_Tally_FullMethodName                    = "/distro.v2.Query/Tally"
 	Query_RootTallies_FullMethodName              = "/distro.v2.Query/RootTallies"
+	Query_TallyPreview_FullMethodName             = "/distro.v2.Query/TallyPreview"
 	Query_Challenges_FullMethodName               = "/distro.v2.Query/Challenges"
 	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
 	Query_ChallengeSupporters_FullMethodName      = "/distro.v2.Query/ChallengeSupporters"
+	Query_ChallengeSupport_FullMethodName         = "/distro.v2.Query/ChallengeSupport"
+	Query_Audit_FullMethodName                    = "/distro.v2.Query/Audit"
 )
 
 // QueryClient is the client API for Query service.
@@ -136,6 +140,12 @@ type QueryClient interface {
 	// with ErrRecordsPruned once pruning of the distribution's votes has
 	// started.
 	Vote(ctx context.Context, in *QueryVoteRequest, opts ...grpc.CallOption) (*QueryVoteResponse, error)
+	// VoteSummary queries who voted for what in one round of a distribution:
+	// each root with a vote, how many operators' current votes are for it and
+	// which ones, by vote count, highest first, then by root. It reads the
+	// round's votes once and is not paged. It fails with ErrRecordsPruned once
+	// pruning of the distribution's votes has started.
+	VoteSummary(ctx context.Context, in *QueryVoteSummaryRequest, opts ...grpc.CallOption) (*QueryVoteSummaryResponse, error)
 	// VoteAllowance queries how many votes an agent has used on a distribution
 	// in its current round, and the most it can use (D-20, D-142). It answers
 	// only while the agent can vote on the distribution.
@@ -150,6 +160,12 @@ type QueryClient interface {
 	// RootTallies queries each root's vote count and weights at a round's
 	// latest tally, in root order.
 	RootTallies(ctx context.Context, in *QueryRootTalliesRequest, opts ...grpc.CallOption) (*QueryRootTalliesResponse, error)
+	// TallyPreview queries what a VOTING distribution's tally would find if it
+	// ran now, in its current round, by the tally's own calculation. Nothing is
+	// written or approved, and no event is emitted. It is off by default: a
+	// node answers it only with distro.queries.tally-preview on in its
+	// app.toml, and fails with ErrQueryDisabled otherwise.
+	TallyPreview(ctx context.Context, in *QueryTallyPreviewRequest, opts ...grpc.CallOption) (*QueryTallyPreviewResponse, error)
 	// Challenges queries every challenge filed against a distribution, in any
 	// round, in id order, optionally in some statuses.
 	Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error)
@@ -158,6 +174,18 @@ type QueryClient interface {
 	// ChallengeSupporters queries who supports a challenge and since when, in
 	// address order, with no weights (D-223).
 	ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error)
+	// ChallengeSupport queries how much weight supports an unresolved
+	// challenge now, in each voter group, read as a tally would read it
+	// (D-223). It is off by default: a node answers it only with
+	// distro.queries.challenge-support on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	ChallengeSupport(ctx context.Context, in *QueryChallengeSupportRequest, opts ...grpc.CallOption) (*QueryChallengeSupportResponse, error)
+	// Audit runs the module's audit, the one an upgrade runs last, on the
+	// node's state at the height asked for, and returns how many problems it
+	// found and the first 100. It is off by default: a node answers it only
+	// with distro.queries.audit on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	Audit(ctx context.Context, in *QueryAuditRequest, opts ...grpc.CallOption) (*QueryAuditResponse, error)
 }
 
 type queryClient struct {
@@ -393,6 +421,15 @@ func (c *queryClient) Vote(ctx context.Context, in *QueryVoteRequest, opts ...gr
 	return out, nil
 }
 
+func (c *queryClient) VoteSummary(ctx context.Context, in *QueryVoteSummaryRequest, opts ...grpc.CallOption) (*QueryVoteSummaryResponse, error) {
+	out := new(QueryVoteSummaryResponse)
+	err := c.cc.Invoke(ctx, Query_VoteSummary_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) VoteAllowance(ctx context.Context, in *QueryVoteAllowanceRequest, opts ...grpc.CallOption) (*QueryVoteAllowanceResponse, error) {
 	out := new(QueryVoteAllowanceResponse)
 	err := c.cc.Invoke(ctx, Query_VoteAllowance_FullMethodName, in, out, opts...)
@@ -429,6 +466,15 @@ func (c *queryClient) RootTallies(ctx context.Context, in *QueryRootTalliesReque
 	return out, nil
 }
 
+func (c *queryClient) TallyPreview(ctx context.Context, in *QueryTallyPreviewRequest, opts ...grpc.CallOption) (*QueryTallyPreviewResponse, error) {
+	out := new(QueryTallyPreviewResponse)
+	err := c.cc.Invoke(ctx, Query_TallyPreview_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) Challenges(ctx context.Context, in *QueryChallengesRequest, opts ...grpc.CallOption) (*QueryChallengesResponse, error) {
 	out := new(QueryChallengesResponse)
 	err := c.cc.Invoke(ctx, Query_Challenges_FullMethodName, in, out, opts...)
@@ -450,6 +496,24 @@ func (c *queryClient) Challenge(ctx context.Context, in *QueryChallengeRequest, 
 func (c *queryClient) ChallengeSupporters(ctx context.Context, in *QueryChallengeSupportersRequest, opts ...grpc.CallOption) (*QueryChallengeSupportersResponse, error) {
 	out := new(QueryChallengeSupportersResponse)
 	err := c.cc.Invoke(ctx, Query_ChallengeSupporters_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ChallengeSupport(ctx context.Context, in *QueryChallengeSupportRequest, opts ...grpc.CallOption) (*QueryChallengeSupportResponse, error) {
+	out := new(QueryChallengeSupportResponse)
+	err := c.cc.Invoke(ctx, Query_ChallengeSupport_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) Audit(ctx context.Context, in *QueryAuditRequest, opts ...grpc.CallOption) (*QueryAuditResponse, error) {
+	out := new(QueryAuditResponse)
+	err := c.cc.Invoke(ctx, Query_Audit_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -539,6 +603,12 @@ type QueryServer interface {
 	// with ErrRecordsPruned once pruning of the distribution's votes has
 	// started.
 	Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error)
+	// VoteSummary queries who voted for what in one round of a distribution:
+	// each root with a vote, how many operators' current votes are for it and
+	// which ones, by vote count, highest first, then by root. It reads the
+	// round's votes once and is not paged. It fails with ErrRecordsPruned once
+	// pruning of the distribution's votes has started.
+	VoteSummary(context.Context, *QueryVoteSummaryRequest) (*QueryVoteSummaryResponse, error)
 	// VoteAllowance queries how many votes an agent has used on a distribution
 	// in its current round, and the most it can use (D-20, D-142). It answers
 	// only while the agent can vote on the distribution.
@@ -553,6 +623,12 @@ type QueryServer interface {
 	// RootTallies queries each root's vote count and weights at a round's
 	// latest tally, in root order.
 	RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error)
+	// TallyPreview queries what a VOTING distribution's tally would find if it
+	// ran now, in its current round, by the tally's own calculation. Nothing is
+	// written or approved, and no event is emitted. It is off by default: a
+	// node answers it only with distro.queries.tally-preview on in its
+	// app.toml, and fails with ErrQueryDisabled otherwise.
+	TallyPreview(context.Context, *QueryTallyPreviewRequest) (*QueryTallyPreviewResponse, error)
 	// Challenges queries every challenge filed against a distribution, in any
 	// round, in id order, optionally in some statuses.
 	Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error)
@@ -561,6 +637,18 @@ type QueryServer interface {
 	// ChallengeSupporters queries who supports a challenge and since when, in
 	// address order, with no weights (D-223).
 	ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error)
+	// ChallengeSupport queries how much weight supports an unresolved
+	// challenge now, in each voter group, read as a tally would read it
+	// (D-223). It is off by default: a node answers it only with
+	// distro.queries.challenge-support on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	ChallengeSupport(context.Context, *QueryChallengeSupportRequest) (*QueryChallengeSupportResponse, error)
+	// Audit runs the module's audit, the one an upgrade runs last, on the
+	// node's state at the height asked for, and returns how many problems it
+	// found and the first 100. It is off by default: a node answers it only
+	// with distro.queries.audit on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	Audit(context.Context, *QueryAuditRequest) (*QueryAuditResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -643,6 +731,9 @@ func (UnimplementedQueryServer) Votes(context.Context, *QueryVotesRequest) (*Que
 func (UnimplementedQueryServer) Vote(context.Context, *QueryVoteRequest) (*QueryVoteResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Vote not implemented")
 }
+func (UnimplementedQueryServer) VoteSummary(context.Context, *QueryVoteSummaryRequest) (*QueryVoteSummaryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method VoteSummary not implemented")
+}
 func (UnimplementedQueryServer) VoteAllowance(context.Context, *QueryVoteAllowanceRequest) (*QueryVoteAllowanceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VoteAllowance not implemented")
 }
@@ -655,6 +746,9 @@ func (UnimplementedQueryServer) Tally(context.Context, *QueryTallyRequest) (*Que
 func (UnimplementedQueryServer) RootTallies(context.Context, *QueryRootTalliesRequest) (*QueryRootTalliesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RootTallies not implemented")
 }
+func (UnimplementedQueryServer) TallyPreview(context.Context, *QueryTallyPreviewRequest) (*QueryTallyPreviewResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TallyPreview not implemented")
+}
 func (UnimplementedQueryServer) Challenges(context.Context, *QueryChallengesRequest) (*QueryChallengesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Challenges not implemented")
 }
@@ -663,6 +757,12 @@ func (UnimplementedQueryServer) Challenge(context.Context, *QueryChallengeReques
 }
 func (UnimplementedQueryServer) ChallengeSupporters(context.Context, *QueryChallengeSupportersRequest) (*QueryChallengeSupportersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupporters not implemented")
+}
+func (UnimplementedQueryServer) ChallengeSupport(context.Context, *QueryChallengeSupportRequest) (*QueryChallengeSupportResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupport not implemented")
+}
+func (UnimplementedQueryServer) Audit(context.Context, *QueryAuditRequest) (*QueryAuditResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Audit not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1127,6 +1227,24 @@ func _Query_Vote_Handler(srv interface{}, ctx context.Context, dec func(interfac
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_VoteSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryVoteSummaryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).VoteSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_VoteSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).VoteSummary(ctx, req.(*QueryVoteSummaryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_VoteAllowance_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryVoteAllowanceRequest)
 	if err := dec(in); err != nil {
@@ -1199,6 +1317,24 @@ func _Query_RootTallies_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_TallyPreview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTallyPreviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).TallyPreview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_TallyPreview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).TallyPreview(ctx, req.(*QueryTallyPreviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_Challenges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryChallengesRequest)
 	if err := dec(in); err != nil {
@@ -1249,6 +1385,42 @@ func _Query_ChallengeSupporters_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(QueryServer).ChallengeSupporters(ctx, req.(*QueryChallengeSupportersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_ChallengeSupport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChallengeSupportRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ChallengeSupport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_ChallengeSupport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ChallengeSupport(ctx, req.(*QueryChallengeSupportRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_Audit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAuditRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).Audit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_Audit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).Audit(ctx, req.(*QueryAuditRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1361,6 +1533,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_Vote_Handler,
 		},
 		{
+			MethodName: "VoteSummary",
+			Handler:    _Query_VoteSummary_Handler,
+		},
+		{
 			MethodName: "VoteAllowance",
 			Handler:    _Query_VoteAllowance_Handler,
 		},
@@ -1377,6 +1553,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_RootTallies_Handler,
 		},
 		{
+			MethodName: "TallyPreview",
+			Handler:    _Query_TallyPreview_Handler,
+		},
+		{
 			MethodName: "Challenges",
 			Handler:    _Query_Challenges_Handler,
 		},
@@ -1387,6 +1567,14 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ChallengeSupporters",
 			Handler:    _Query_ChallengeSupporters_Handler,
+		},
+		{
+			MethodName: "ChallengeSupport",
+			Handler:    _Query_ChallengeSupport_Handler,
+		},
+		{
+			MethodName: "Audit",
+			Handler:    _Query_Audit_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

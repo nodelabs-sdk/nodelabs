@@ -5,6 +5,8 @@ import (
 
 	clienthelpers "cosmossdk.io/client/v2/helpers"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+
+	distrotypes "github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
 const (
@@ -48,8 +50,25 @@ func SetBech32Prefixes(config *sdk.Config) {
 // SetBip44CoinType wraps the cosmos evm config SetBip44CoinType.
 var SetBip44CoinType = evmconfig.SetBip44CoinType
 
-// InitAppConfig wraps the cosmos evm config InitAppConfig.
-var InitAppConfig = evmconfig.InitAppConfig
+// AppConfig is the node's app.toml: the Cosmos SDK's and Cosmos EVM's
+// sections, and the distro module's node options (distro.queries).
+type AppConfig struct {
+	evmconfig.EVMAppConfig `mapstructure:",squash"`
+
+	Distro distrotypes.AppConfig `mapstructure:"distro"`
+}
+
+// InitAppConfig is the cosmos evm config InitAppConfig with the distro
+// module's section added: the template the node's init command writes
+// app.toml with, and the defaults it fills in, so a new node's app.toml has
+// distro.queries with each option's default and what it does.
+func InitAppConfig(denom string, evmChainID uint64) (string, interface{}) {
+	template, evmCfg := evmconfig.InitAppConfig(denom, evmChainID)
+	return template + distrotypes.QueryOptionsTemplate, AppConfig{
+		EVMAppConfig: evmCfg.(evmconfig.EVMAppConfig),
+		Distro:       distrotypes.DefaultAppConfig(),
+	}
+}
 
 // GetChainIDFromHome wraps the cosmos evm config GetChainIDFromHome.
 var GetChainIDFromHome = evmconfig.GetChainIDFromHome

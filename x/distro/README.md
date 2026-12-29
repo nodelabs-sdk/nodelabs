@@ -285,6 +285,76 @@ does, stops the node at start-up, naming the value.
 A license type the weights name that `x/license` does not have counts 0; the
 node logs it at start (see [Start-up checks](#start-up-checks)).
 
+### Node options
+
+Each node's operator sets four options in that node's `app.toml`, in a
+`[distro.queries]` section. They decide only what that node's query service
+answers: they are never stored, never reach consensus, and two nodes with
+different options keep the same state and emit the same events.
+
+| Option | Default | What it does |
+|---|---|---|
+| `distro.queries.max-page-size` | 1000 | The largest page a paged query returns. At least 100: a smaller value stops the node at start, with the reason. A request above it fails with `ErrPageTooLarge` |
+| `distro.queries.tally-preview` | false | Whether the node answers `TallyPreview` |
+| `distro.queries.challenge-support` | false | Whether the node answers `ChallengeSupport` |
+| `distro.queries.audit` | false | Whether the node answers `Audit` |
+
+A query that is off fails with `ErrQueryDisabled`, which names its option,
+before it reads anything.
+
+- **`TallyPreview`: it's off by default.** It reads every vote in the round
+  and each voter's weights, and every license holder if the license group
+  is enabled. A node's operator turns it on in that node's `app.toml`, with
+  `distro.queries.tally-preview = true`. Leave it off on a public node,
+  where anyone could send it again and again. It never affects the chain or
+  other nodes.
+- **`ChallengeSupport`: it's off by default.** It reads the weights of
+  every supporter, and there's no limit on how many there can be. A node's
+  operator turns it on in that node's `app.toml`, with
+  `distro.queries.challenge-support = true`. Leave it off on a public node,
+  where anyone could send it again and again. It never affects the chain or
+  other nodes.
+- **`Audit`: it's off by default.** It reads everything, so it can take a
+  long time and slow the node that answers it. A node's operator turns it
+  on in that node's `app.toml`, with `distro.queries.audit = true`. Leave
+  it off on a public node, where anyone could send it again and again. It
+  never affects the chain or other nodes.
+
+These queries, and `VoteSummary`, also stop when the caller gives up or the
+node's own `query-gas-limit` (the SDK's, in `app.toml`) is reached: every
+store read they make, in this module or in a keeper they call, consumes
+query gas and first checks the caller's context.
+
+```toml
+[distro.queries]
+max-page-size = 1000
+tally-preview = false
+challenge-support = false
+audit = false
+```
+
+The app reads them when it builds the keeper, and gives them to it with
+`SetQueryOptions`, the keeper's one way to receive them:
+
+```go
+app.DistroKeeper = distrokeeper.NewKeeper(...)
+queries, err := distrotypes.ReadQueryOptions(appOpts) // the node's app.toml, flags and environment
+if err == nil {
+    err = app.DistroKeeper.SetQueryOptions(queries)
+}
+if err != nil {
+    panic(fmt.Sprintf("distro: the node cannot start: %s", err))
+}
+```
+
+`ReadQueryOptions` takes each key by its full name; a key not set keeps its
+default. A keeper that is never given options has the defaults. `init`
+writes the section into a new `app.toml` when the app's config template
+includes `distrotypes.QueryOptionsTemplate`, with `distrotypes.AppConfig`
+(`DefaultAppConfig()`) under the `mapstructure` key `distro` of the app's
+config struct; this app does so in `config.InitAppConfig`. A node whose
+`app.toml` predates the section has the defaults until the operator adds it.
+
 ### Algorithms, distribution types and reward types
 
 Algorithms are code, and only code (D-190): nothing about them is stored or
@@ -2359,6 +2429,25 @@ HTTP annotations in `tx.proto` are not registered.
   `pagination.limit` says otherwise; send the answer's `next_key` back as
   `pagination.key` for the next page. The CLI takes `--page-limit`,
   `--page-key`, `--page-offset`, `--page-count-total` and `--page-reverse`.
+  A list is counted (`pagination.total`) only when the request sets
+  `count_total`, which reads every entry; otherwise `total` is 0, with a
+  limit or without one.
+- **The largest page** is 1,000 entries, unless the node's operator has
+  changed it (`distro.queries.max-page-size`, see
+  [Node options](#node-options)). Asking for more fails with
+  `ErrPageTooLarge`, and the error gives that node's maximum; the answer is
+  never cut short instead. Every node allows at least 100, so to work with
+  any node, either ask for 100 or fewer, or ask again with the maximum the
+  error gives. Every paged query checks this first, before it reads
+  anything, the grant queries included.
+- **Queries a node may not answer.** `TallyPreview`, `ChallengeSupport` and
+  `Audit` are off by default (see [Node options](#node-options)): a node
+  that has not turned one on fails it with `ErrQueryDisabled`, which names
+  the option, before reading anything. Each of them, and `VoteSummary`,
+  stops when the caller gives up (the gRPC status `Canceled` or
+  `DeadlineExceeded`) or when the node's query gas limit is reached
+  (`ErrOutOfGas`, as the SDK gives it), and then gives no answer at all
+  rather than part of one.
 - **Every request is needed**: a nil request is refused.
 
 | Query | CLI | REST (GET) |
@@ -2388,13 +2477,17 @@ HTTP annotations in `tx.proto` are not registered.
 | `VotingAgent` | `voting-agent [agent]` | `/nodelabs/distro/voting_agents/{agent}` |
 | `Votes` | `votes [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/votes` |
 | `Vote` | `vote [distribution-type] [date] [round] [operator]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/votes/{operator}` |
+| `VoteSummary` | `vote-summary [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/vote_summary` |
 | `VoteAllowance` | `vote-allowance [distribution-type] [date] [agent]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/vote_allowance/{agent}` |
 | `CandidateRoots` | `candidate-roots [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/candidate_roots` |
 | `Tally` | `tally [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/tally` |
 | `RootTallies` | `root-tallies [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/root_tallies` |
+| `TallyPreview` | `tally-preview [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/tally_preview` |
 | `Challenges` | `challenges [distribution-type] [date] --status` | `/nodelabs/distro/distributions/{distribution_type}/{date}/challenges` |
 | `Challenge` | `challenge [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}` |
 | `ChallengeSupporters` | `challenge-supporters [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supporters` |
+| `ChallengeSupport` | `challenge-support [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/support` |
+| `Audit` | `audit` | `/nodelabs/distro/audit` |
 
 Each answer about a stored record is a view of it: every field of the
 record, in its order, with each day turned into a date
@@ -2458,9 +2551,8 @@ the answer is in (type, date) order. Its checks run in order: an unknown
 `--distribution-type` (`ErrUnknownDistributionType`), a bad status, then
 `from_date` after `to_date` (`ErrInvalidDate`). It pages over the
 distributions it selects: `--page-key` is the `next_key` of the last page (a
-key from one type continues into the next); `--page-limit` defaults to 100,
-and with no limit the total is counted; `--page-count-total` counts every
-distribution selected, with no key; `--page-offset` skips that many
+key from one type continues into the next); `--page-limit` defaults to 100;
+`--page-count-total` counts every distribution selected, with no key; `--page-offset` skips that many
 selected ones, and not with a key; `--page-reverse` walks in descending
 (type, date) order.
 
@@ -2471,7 +2563,8 @@ lists): its `distribution_type`, `date`, `status`, `snapshot_height`,
 `round`, when the round opened (`round_opened_height`, `round_opened_time`,
 from the round's record), `paused`, `next_tally_time`, `root` (only while
 `APPROVED`) and `challenge_period_end_time`. It pages by key and limit
-(default 100, at most 1,000); `offset` and `reverse` are refused.
+(default 100, at most the node's largest page); `offset` and `reverse` are
+refused.
 
 `distribution-rounds` lists a date's round records in round order;
 `distribution-round` returns one. A round of 0 is an invalid request, and a
@@ -2499,8 +2592,39 @@ whatever happened to its agent since (D-221), but only a `VOTING` date is
 tallied. A vote record does not carry an algorithm: a vote's algorithm is in
 its root's distribution summary, in the candidate root.
 
-Once pruning of a date's votes has started, `vote` and `votes`
-fail with `ErrRecordsPruned` (a gRPC `NotFound`): the
+`vote-summary` gives who voted for what in a round: each root with at
+least one vote, its `vote_count` and its `operators` in address order,
+roots by `vote_count`, highest first, then by root. It has every
+operator's current vote in the round, votes with no weight in any enabled
+group included, so the root with the most votes is not always the one with
+the most weight (`root-tallies` has the weights). It returns the whole
+round at once, with no pages: each operator has at most one vote in a
+round. It is not the distribution's summary, which `candidate-roots` gives.
+
+`tally-preview` gives what a `VOTING` distribution's tally would find if it
+ran now, in its current round: the same calculation as a real tally, with
+the round's current votes and everyone's current weights, on a copy of the
+state that is thrown away, so nothing is saved, approved or emitted, and
+no metric moves. It returns the `height` it read, the `round`, the
+`voter_groups` with their eligible totals now, `passing_root` (the root
+that meets every enabled group and passes every check; `null` if none),
+`blocked_root` and `blocked_reasons` (a tally's reasons), and
+`root_tallies`, by `vote_count`, highest first, then by root. A passing
+root is not approved yet: the real tally may still be waiting for the
+voting period to end, for an earlier date, for the time between approvals
+or for a pause to be lifted, and votes and weights can change before it
+runs. A distribution that is not `VOTING` fails with
+`ErrDistributionNotVoting`; read its real result with `tally`.
+
+**It's off by default.** It reads every vote in the round and each voter's
+weights, and every license holder if the license group is enabled. A
+node's operator turns it on in that node's `app.toml`, with
+`distro.queries.tally-preview = true`. Leave it off on a public node, where
+anyone could send it again and again. It never affects the chain or other
+nodes.
+
+Once pruning of a date's votes has started, `vote`, `votes` and
+`vote-summary` fail with `ErrRecordsPruned` (a gRPC `NotFound`): the
 votes of a finalized date are pruned a few at a block, so what is left says
 nothing about who voted. A finalized date that pruning has not reached
 answers from its votes. No query reads vote counters once they can be
@@ -2520,6 +2644,38 @@ date's challenges in id order, filtered by `--status` when given.
 with when each supported it; it gives the challenge's `distribution_type`,
 `date`, `round` and `challenge_id` once at the top, even when no one
 supports it.
+
+`challenge-support` gives how much weight supports an `OPEN` or
+`UNDER_REVIEW` challenge now, in each voter group (`license_weight`,
+`validator_weight`, `stakeholder_weight`, `trusted_operator_weight`), with
+`supporter_count`, the supporters with weight in an enabled group, and the
+`height` it was read at. Each weight is read from current state as a tally
+reads it, so stake or a license moved to another supporter is counted once;
+a disabled group's weight is 0. A resolved challenge fails with
+`ErrChallengeResolved`: for the last block before it was resolved, ask a
+node that has the query on and still has that block's state.
+
+**It's off by default.** It reads the weights of every supporter, and
+there's no limit on how many there can be. A node's operator turns it on in
+that node's `app.toml`, with `distro.queries.challenge-support = true`.
+Leave it off on a public node, where anyone could send it again and again.
+It never affects the chain or other nodes.
+
+**Audit.** `audit` runs the same audit an upgrade runs last (see
+[Upgrade helpers](#upgrade-helpers)) on the state at the query's height,
+changes nothing, and returns the `height`, `problem_count` and the first 100
+`problems`, each a `code` and a `detail`, sorted by code and then detail. A
+clean result means the records agree with each other: it cannot tell
+whether rewards were calculated correctly. Finding problems is not a
+failure. To check an earlier state, send the `x-cosmos-block-height` header
+to a node that still has that height. It fails, with no list, if it is
+stopped before it finishes, so an answer always covers everything.
+
+**It's off by default.** It reads everything, so it can take a long time
+and slow the node that answers it. A node's operator turns it on in that
+node's `app.toml`, with `distro.queries.audit = true`. Leave it off on a
+public node, where anyone could send it again and again. It never affects
+the chain or other nodes.
 
 ```bash
 nodelabsd query distro distributions --distribution-type network --status voting --status approved
@@ -2860,7 +3016,9 @@ statuses by their short names, such as `VOTING`.
 | 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
 | 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
 | 1210 | `ErrNotSupporter` | Withdrawing support from a challenge the account does not support. |
-| 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote` and `Votes` once its votes', `VoteAllowance` once its vote counters'. |
+| 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote`, `Votes` and `VoteSummary` once its votes', `VoteAllowance` once its vote counters'. |
+| 1212 | `ErrQueryDisabled` | `TallyPreview`, `ChallengeSupport` or `Audit` on a node whose operator has not turned it on; the text names the `app.toml` option (see [Node options](#node-options)). Nothing is read. |
+| 1213 | `ErrPageTooLarge` | A paged query's `pagination.limit` is above the node's largest page (`distro.queries.max-page-size`, 1,000 unless changed); the text gives the maximum. Nothing is read. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 

@@ -1,8 +1,11 @@
 package keeper
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 
 	"cosmossdk.io/collections"
 
@@ -153,6 +156,10 @@ func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*type
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	_, day, err := q.openedRound(ctx, req.DistributionType, req.Date, req.Round)
 	if err != nil {
 		return nil, err
@@ -160,7 +167,7 @@ func (q Querier) Votes(ctx context.Context, req *types.QueryVotesRequest) (*type
 	if err := q.votesPruned(ctx, req.DistributionType, req.Date, day); err != nil {
 		return nil, err
 	}
-	votes, page, err := query.CollectionPaginate(ctx, q.Keeper.Votes, req.Pagination,
+	votes, page, err := query.CollectionPaginate(ctx, q.Keeper.Votes, &pageReq,
 		func(_ collections.Quad[string, uint32, uint32, string], v types.Vote) (types.VoteItem, error) {
 			return types.NewVoteItem(v), nil
 		},
@@ -181,11 +188,15 @@ func (q Querier) CandidateRoots(ctx context.Context, req *types.QueryCandidateRo
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	_, day, err := q.openedRound(ctx, req.DistributionType, req.Date, req.Round)
 	if err != nil {
 		return nil, err
 	}
-	roots, page, err := query.CollectionPaginate(ctx, q.Keeper.CandidateRoots, req.Pagination,
+	roots, page, err := query.CollectionPaginate(ctx, q.Keeper.CandidateRoots, &pageReq,
 		func(_ collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (types.CandidateRootItem, error) {
 			return types.NewCandidateRootItem(r), nil
 		},
@@ -277,11 +288,15 @@ func (q Querier) RootTallies(ctx context.Context, req *types.QueryRootTalliesReq
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	_, day, err := q.openedRound(ctx, req.DistributionType, req.Date, req.Round)
 	if err != nil {
 		return nil, err
 	}
-	items, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, req.Pagination,
+	items, page, err := query.CollectionPaginate(ctx, q.Keeper.RootTallies, &pageReq,
 		func(_ collections.Quad[string, uint32, uint32, []byte], t types.RootTally) (types.RootTallyItem, error) {
 			return types.NewRootTallyItem(t), nil
 		},
@@ -375,4 +390,119 @@ func (q Querier) DistributionRound(ctx context.Context, req *types.QueryDistribu
 		return nil, err
 	}
 	return &types.QueryDistributionRoundResponse{DistributionRound: types.NewDistributionRoundView(r)}, nil
+}
+
+// VoteSummary returns who voted for what in a round of a distribution: each
+// root with at least one current vote, how many operators' votes are for it
+// and which ones, in address order. Roots come by vote_count, highest first,
+// then by root in byte order. It reads the round's votes once, every one
+// whether or not it has weight, and is not paged: each operator has at most
+// one vote in a round. An unknown distribution is ErrDistributionNotFound,
+// round 0 ErrInvalidRequest and a round not yet opened a gRPC NotFound; once
+// pruning of the distribution's votes has started it fails with
+// ErrRecordsPruned, as Votes does (votesPruned). It stops when the caller
+// gives up or the node's query gas limit is reached (boundedQuery).
+func (q Querier) VoteSummary(ctx context.Context, req *types.QueryVoteSummaryRequest) (*types.QueryVoteSummaryResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	return boundedQuery(ctx, func(ctx context.Context) (*types.QueryVoteSummaryResponse, error) {
+		_, day, err := q.openedRound(ctx, req.DistributionType, req.Date, req.Round)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.votesPruned(ctx, req.DistributionType, req.Date, day); err != nil {
+			return nil, err
+		}
+		byRoot := map[string]*types.RootVoteSummary{}
+		err = q.Keeper.Votes.Walk(ctx, collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, string](req.DistributionType, day, req.Round),
+			func(key collections.Quad[string, uint32, uint32, string], v types.Vote) (bool, error) {
+				r := byRoot[string(v.Root)]
+				if r == nil {
+					r = &types.RootVoteSummary{Root: v.Root, Operators: []string{}}
+					byRoot[string(v.Root)] = r
+				}
+				r.VoteCount++
+				r.Operators = append(r.Operators, key.K4())
+				return false, nil
+			})
+		if err != nil {
+			return nil, err
+		}
+		roots := make([]types.RootVoteSummary, 0, len(byRoot))
+		for _, r := range byRoot {
+			roots = append(roots, *r)
+		}
+		slices.SortFunc(roots, func(a, b types.RootVoteSummary) int {
+			if a.VoteCount != b.VoteCount {
+				return cmp.Compare(b.VoteCount, a.VoteCount)
+			}
+			return bytes.Compare(a.Root, b.Root)
+		})
+		return &types.QueryVoteSummaryResponse{
+			DistributionType: req.DistributionType, Date: types.DateFromDay(day), Round: req.Round, Roots: roots,
+		}, nil
+	})
+}
+
+// TallyPreview returns what a VOTING distribution's tally would find if it
+// ran now, in its current round: the tally's own calculation (computeTally,
+// through previewTally) with the round's current votes and everyone's
+// current weights, on a copy of state that is thrown away, so it writes
+// nothing, approves nothing and emits nothing. Only the checks of whether a
+// tally is due are skipped: the voting period, the time between approvals,
+// earlier dates and a pause. Root tallies come by vote_count, highest first,
+// then by root in byte order.
+//
+// It is off unless the node's operator turns it on
+// (distro.queries.tally-preview): while it is off it fails with
+// ErrQueryDisabled before reading anything. An unknown distribution is
+// ErrDistributionNotFound, and one not VOTING ErrDistributionNotVoting. It
+// stops when the caller gives up or the node's query gas limit is reached
+// (boundedQuery).
+func (q Querier) TallyPreview(ctx context.Context, req *types.QueryTallyPreviewRequest) (*types.QueryTallyPreviewResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	if err := requireOn(q.wiring.queries.TallyPreview, "TallyPreview", types.QueryOptionTallyPreview); err != nil {
+		return nil, err
+	}
+	return boundedQuery(ctx, func(ctx context.Context) (*types.QueryTallyPreviewResponse, error) {
+		d, day, err := q.queryDistribution(ctx, req.DistributionType, req.Date)
+		if err != nil {
+			return nil, err
+		}
+		if d.Status != types.StatusVoting {
+			return nil, types.ErrDistributionNotVoting.Wrapf("%s %s is %s: a preview is only for a distribution in VOTING; the Tally query has a round's real result",
+				req.DistributionType, req.Date, d.Status.ShortName())
+		}
+		res, err := q.Keeper.previewTally(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		items := make([]types.RootTallyItem, 0, len(res.tallies))
+		for _, rt := range res.tallies {
+			items = append(items, types.NewRootTallyItem(rt))
+		}
+		slices.SortFunc(items, func(a, b types.RootTallyItem) int {
+			if a.VoteCount != b.VoteCount {
+				return cmp.Compare(b.VoteCount, a.VoteCount)
+			}
+			return bytes.Compare(a.Root, b.Root)
+		})
+		resp := &types.QueryTallyPreviewResponse{
+			Height:           sdk.UnwrapSDKContext(ctx).BlockHeight(),
+			DistributionType: d.DistributionType,
+			Date:             types.DateFromDay(day),
+			Round:            d.Round,
+			VoterGroups:      res.tally.VoterGroups,
+			BlockedRoot:      res.tally.BlockedRoot,
+			BlockedReasons:   append([]string{}, res.tally.BlockedReasons...),
+			RootTallies:      items,
+		}
+		if res.tally.Approved {
+			resp.PassingRoot = res.tally.ApprovedRoot
+		}
+		return resp, nil
+	})
 }

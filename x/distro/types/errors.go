@@ -334,4 +334,14 @@ var (
 	// started. Older state, from before the distribution was finalized, is
 	// on a node that keeps it.
 	ErrRecordsPruned = errors.RegisterWithGRPCCode(ModuleName, 1211, grpccodes.NotFound, "records pruned")
+	// ErrQueryDisabled: the Audit, TallyPreview or ChallengeSupport query
+	// sent to a node that does not answer it (Technical reference 9). Each is
+	// off unless the node's operator turns it on in the node's own app.toml;
+	// the text names the option. Nothing is read first.
+	ErrQueryDisabled = errors.Register(ModuleName, 1212, "query disabled on this node")
+	// ErrPageTooLarge: a paged query asks for more entries a page than the
+	// node allows, distro.queries.max-page-size in its app.toml (Technical
+	// reference 9). The text gives the node's maximum. Nothing is read first,
+	// and the answer is never cut short instead.
+	ErrPageTooLarge = errors.Register(ModuleName, 1213, "page too large")
 )

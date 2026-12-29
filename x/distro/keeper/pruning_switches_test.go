@@ -365,7 +365,7 @@ func TestPruningInterval(t *testing.T) {
 // distribution in one block; one more leaves it started, not finished, and
 // the next block finishes it and starts the next. Before a distribution is
 // started its votes are returned; once started, partly or wholly, Votes
-// fails with ErrRecordsPruned. No query reads vote counters of a finalized
+// and VoteSummary fail with ErrRecordsPruned. No query reads vote counters of a finalized
 // date.
 func TestPruningLimitAndProgress(t *testing.T) {
 	for _, kind := range []string{"votes", "vote counters"} {
@@ -390,6 +390,17 @@ func TestPruningLimitAndProgress(t *testing.T) {
 			queryFails := func(date string) error {
 				if kind == "votes" {
 					_, err := q.Votes(lc.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: date, Round: 1})
+					// VoteSummary reads the same votes and fails the same way.
+					res, serr := q.VoteSummary(lc.Ctx, &types.QueryVoteSummaryRequest{DistributionType: "network", Date: date, Round: 1})
+					if err == nil {
+						require.NoError(t, serr)
+						require.Len(t, res.Roots, 1)
+						require.Equal(t, uint32(5), res.Roots[0].VoteCount, "five voters, one root")
+					} else {
+						require.Nil(t, res)
+						require.ErrorIs(t, serr, types.ErrRecordsPruned)
+						require.Equal(t, err.Error(), serr.Error())
+					}
 					return err
 				}
 				// No query reads a finalized date's counters; read whether

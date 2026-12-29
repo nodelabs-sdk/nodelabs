@@ -269,12 +269,15 @@ func TestDistributionsRangePaging(t *testing.T) {
 		require.Equal(t, w[5:8], keysOf(t, res.Distributions))
 		require.Equal(t, uint64(12), res.Pagination.Total)
 	}
-	// With no limit, the default page and count_total, as the SDK's.
+	// With no limit, the default page, uncounted unless count_total is set.
 	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16"})
 	require.NoError(t, err)
 	require.Equal(t, want, keysOf(t, res.Distributions))
-	require.Equal(t, uint64(12), res.Pagination.Total)
+	require.Zero(t, res.Pagination.Total, "not counted unless asked")
 	require.Empty(t, res.Pagination.NextKey)
+	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16", Pagination: &query.PageRequest{CountTotal: true}})
+	require.NoError(t, err)
+	require.Equal(t, uint64(12), res.Pagination.Total)
 	// One type: a key from it pages on within it.
 	res, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "staking", FromDate: "2026-11-19",
 		Pagination: &query.PageRequest{Limit: 2}})
@@ -325,7 +328,8 @@ func TestDistributionsRangePaging(t *testing.T) {
 func TestDistributionsStatusInRange(t *testing.T) {
 	f := distroDays(t)
 	q := queryServer(f)
-	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved}, FromDate: "2026-11-16"})
+	res, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusApproved}, FromDate: "2026-11-16",
+		Pagination: &query.PageRequest{CountTotal: true}})
 	require.NoError(t, err)
 	require.Equal(t, []typeDay{{"network", "2026-11-16"}, {"staking", "2026-11-18"}}, keysOf(t, res.Distributions))
 	require.Equal(t, uint64(2), res.Pagination.Total)

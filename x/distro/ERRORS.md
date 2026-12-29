@@ -99,3 +99,5 @@ after what the module adds. A code missing from the list is retired and is never
 | 1209 | `ErrInvalidResolution` | invalid resolution | Unknown |
 | 1210 | `ErrNotSupporter` | account does not support the challenge | Unknown |
 | 1211 | `ErrRecordsPruned` | records pruned | NotFound |
+| 1212 | `ErrQueryDisabled` | query disabled on this node | Unknown |
+| 1213 | `ErrPageTooLarge` | page too large | Unknown |

@@ -135,13 +135,26 @@ func TestAutoCLIQueryArguments(t *testing.T) {
 		distrov2.ChallengeStatus_CHALLENGE_STATUS_UNDER_REVIEW,
 	}, ch.Status)
 
-	for _, method := range []string{"Votes", "CandidateRoots", "Tally", "RootTallies", "DistributionRound"} {
+	for _, method := range []string{"Votes", "VoteSummary", "CandidateRoots", "Tally", "RootTallies", "DistributionRound"} {
 		m := parse(method, []string{"network", "2026-11-14", "3"})
 		fields := m.Descriptor().Fields()
 		require.Equal(t, "network", m.Get(fields.ByName("distribution_type")).String(), method)
 		require.Equal(t, "2026-11-14", m.Get(fields.ByName("date")).String(), method)
 		require.Equal(t, uint64(3), m.Get(fields.ByName("round")).Uint(), method)
 	}
+
+	p := parse("TallyPreview", []string{"network", "2026-11-14"})
+	var preview distrov2.QueryTallyPreviewRequest
+	proto.Merge(&preview, p.Interface())
+	require.Equal(t, "network", preview.DistributionType)
+	require.Equal(t, "2026-11-14", preview.Date)
+
+	s := parse("ChallengeSupport", []string{"7"})
+	var support distrov2.QueryChallengeSupportRequest
+	proto.Merge(&support, s.Interface())
+	require.Equal(t, uint64(7), support.ChallengeId)
+
+	parse("Audit", nil)
 }
 
 func autocliQueryFlagBuilder() *flag.Builder {

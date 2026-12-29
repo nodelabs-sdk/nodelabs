@@ -23,22 +23,18 @@ import (
 // date outside the range is never read, for any type. The status filter is
 // checked on the dates in the range; there is no status index (D-125).
 //
-// The page runs over the distributions the query selects, as the SDK's
-// collection pagination does: key is the store key (type, day) of the first
-// distribution to return, as next_key gives it, so a page continues across
-// the boundary between two types; limit defaults to 100, and with no limit
-// count_total is on; count_total counts every distribution selected, given
-// only with no key; offset skips that many selected distributions and may
-// not be given with a key; reverse walks the types and their dates in
-// descending order, from the key down when one is given. next_key is the
-// key of the next selected distribution, empty when there is none.
+// The page, already checked (page), runs over the distributions the query
+// selects, as the SDK's collection pagination does: key is the store key
+// (type, day) of the first distribution to return, as next_key gives it, so
+// a page continues across the boundary between two types; count_total
+// counts every distribution selected, given only with no key, and only then
+// is the read carried on past the page; offset skips that many selected
+// distributions; reverse walks the types and their dates in descending
+// order, from the key down when one is given. next_key is the key of the
+// next selected distribution, empty when there is none.
 func (q Querier) pagedDistributions(ctx context.Context, distributionType string, statuses map[types.DistributionStatus]bool, r dayRange,
-	pageReq *query.PageRequest,
+	page query.PageRequest,
 ) ([]types.DistributionView, *query.PageResponse, error) {
-	page, err := pageRequest(pageReq)
-	if err != nil {
-		return nil, nil, err
-	}
 	codec := q.Keeper.Distributions.KeyCodec()
 	var at *collections.Pair[string, uint32]
 	if page.Key != nil {

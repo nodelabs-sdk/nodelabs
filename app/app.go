@@ -525,6 +525,18 @@ func NewApp(
 		// date. NewKeeper validates the list.
 		DistroTreeFormats(),
 	)
+	// The node's own query options, the distro.queries section of its
+	// app.toml: the largest page of a paged query, and whether it answers
+	// Audit, TallyPreview and ChallengeSupport. Only the query service reads
+	// them, so nodes can differ. A value the module refuses, such as a
+	// max-page-size below 100, stops the node here, with the reason.
+	distroQueries, qerr := distrotypes.ReadQueryOptions(appOpts)
+	if qerr == nil {
+		qerr = app.DistroKeeper.SetQueryOptions(distroQueries)
+	}
+	if qerr != nil {
+		panic(fmt.Sprintf("distro: the node cannot start: %s", qerr))
+	}
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the

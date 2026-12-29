@@ -246,6 +246,47 @@ func (k Keeper) supporterWeights(ctx context.Context, b *blockWeights, supporter
 	return s, nil
 }
 
+// challengeSupportTotals is the weight a challenge's supporters have now in
+// each voter group, as ChallengeSupport gives it.
+type challengeSupportTotals struct {
+	// supporters counts the supporters with weight in an enabled group.
+	supporters uint32
+	license    sdkmath.LegacyDec
+	power      sdkmath.Int
+	stake      sdkmath.Int
+	trusted    sdkmath.Int
+}
+
+// supportTotals sums the weight each of a challenge's supporters has now in
+// each enabled voter group (supporterWeights, D-223), reading each
+// supporter's weight once. Weights are read from current state, so stake or
+// a license that moved from one supporter to another counts once, for the
+// account that holds it now. A supporter with no weight in any enabled group
+// adds nothing and is not counted. A disabled group's total is 0.
+func (k Keeper) supportTotals(ctx context.Context, challengeID uint64) (challengeSupportTotals, error) {
+	t := challengeSupportTotals{license: sdkmath.LegacyZeroDec(), power: sdkmath.ZeroInt(), stake: sdkmath.ZeroInt(), trusted: sdkmath.ZeroInt()}
+	b := k.newSupportWeights()
+	err := k.ChallengeSupporters.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](challengeID),
+		func(key collections.Pair[uint64, string], _ types.ChallengeSupporter) (bool, error) {
+			w, err := k.supporterWeights(ctx, b, key.K2())
+			if err != nil {
+				return true, err
+			}
+			if !w.license.IsPositive() && w.power <= 0 && !w.stake.IsPositive() && !w.trusted {
+				return false, nil
+			}
+			t.supporters++
+			t.license = t.license.Add(w.license)
+			t.power = t.power.Add(sdkmath.NewInt(w.power))
+			t.stake = t.stake.Add(w.stake)
+			if w.trusted {
+				t.trusted = t.trusted.AddRaw(1)
+			}
+			return false, nil
+		})
+	return t, err
+}
+
 // getChallenge reads a challenge, failing with ErrChallengeNotFound.
 func (k Keeper) getChallenge(ctx context.Context, id uint64) (types.Challenge, error) {
 	c, err := k.Challenges.Get(ctx, id)

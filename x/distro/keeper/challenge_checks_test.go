@@ -224,19 +224,18 @@ func TestSupportStakeReadsOnlyOwnValidators(t *testing.T) {
 	walks := cf.Staking.BondedWalks
 	_, err = cf.ms.SupportChallenge(ctx, &types.MsgSupportChallenge{Supporter: supporter.String(), ChallengeId: id})
 	require.NoError(t, err)
-	got, err := keeper.SupportTotalsForTest(ctx, cf.Keeper, id)
-	require.NoError(t, err)
+	got := supportOf(t, cf.Fixture, ctx, id)
 	require.Equal(t, walks, cf.Staking.BondedWalks, "the totals walk no bonded validators")
 
 	license, power, tallyStake, err := keeper.TallyWeightsForTest(ctx, cf.Keeper, supporter.String())
 	require.NoError(t, err)
 	require.True(t, tallyStake.IsPositive())
-	require.Equal(t, tallyStake, got.Stake, "the stake a tally counts")
+	require.Equal(t, tallyStake, got.StakeholderWeight, "the stake a tally counts")
 	require.Equal(t, license, got.LicenseWeight)
-	require.Equal(t, math.NewInt(power), got.ValidatorPower)
+	require.Equal(t, math.NewInt(power), got.ValidatorWeight)
 	want := math.LegacyMustNewDecFromStr("333.3").MulInt(math.NewInt(1000)).QuoTruncate(math.LegacyNewDec(997)).TruncateInt().
 		Add(math.LegacyMustNewDecFromStr("77.77").MulInt(math.NewInt(1028)).QuoTruncate(math.LegacyNewDec(1009)).TruncateInt())
-	require.Equal(t, want, got.Stake)
+	require.Equal(t, want, got.StakeholderWeight)
 }
 
 // When several dates have a wrong open_challenge_count, genesis validation

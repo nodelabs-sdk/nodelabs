@@ -515,6 +515,26 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	return res, nil
 }
 
+// previewTally is the tally of d's current round as TallyPreview gives it:
+// computeTally itself, with a new block's reads, on a cached copy of ctx's
+// state that is thrown away, with its own event manager, which is thrown
+// away too, in simulation mode, so no metric is recorded (metricsOn). The
+// distribution must be VOTING; whether its tally is due is not checked.
+// Nothing is written, approved or emitted, and the block's own reads are
+// not shared with it.
+func (k Keeper) previewTally(ctx context.Context, d types.Distribution) (tallyResult, error) {
+	cache, _ := sdk.UnwrapSDKContext(ctx).CacheContext()
+	cache = cache.WithEventManager(sdk.NewEventManager()).WithExecMode(sdk.ExecModeSimulate)
+	snap, err := k.Snapshots.Get(cache, d.Day)
+	if errors.Is(err, collections.ErrNotFound) {
+		return tallyResult{}, types.ErrRecordMismatch.Wrapf("%s %s is VOTING but has no snapshot", d.DistributionType, types.DateFromDay(d.Day))
+	}
+	if err != nil {
+		return tallyResult{}, err
+	}
+	return k.computeTally(cache, newBlockWeights(k), d, snap.Height)
+}
+
 // decideRoot makes every check on the root that met every enabled group,
 // and records the result on res: approved, with the root's tally and voted
 // root, or the blocked root with every reason that applies (Technical

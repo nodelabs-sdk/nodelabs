@@ -215,8 +215,11 @@ func TestSnapshotsRangePaging(t *testing.T) {
 	res, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-03", ToDate: "2026-11-06"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"}, dates(res.Snapshots))
-	require.Equal(t, uint64(4), res.Pagination.Total, "counted with no limit")
+	require.Zero(t, res.Pagination.Total, "not counted unless asked")
 	require.Empty(t, res.Pagination.NextKey)
+	res, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-03", ToDate: "2026-11-06", Pagination: &query.PageRequest{CountTotal: true}})
+	require.NoError(t, err)
+	require.Equal(t, uint64(4), res.Pagination.Total, "counted when asked")
 
 	// In reverse the first page is the range's newest dates, newest first,
 	// and the page from its key continues downwards.

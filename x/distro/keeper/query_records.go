@@ -160,21 +160,21 @@ func (q Querier) Snapshot(ctx context.Context, req *types.QuerySnapshotRequest) 
 // to_date, so a date outside the range is never read. A to_date before
 // from_date fails with ErrInvalidDate.
 //
-// The page works as the SDK's collection pagination does: key is the store
-// key of the first snapshot to return, as next_key gives it; limit defaults
-// to 100, and with no limit count_total is on; count_total counts every
-// snapshot in the range, given only with no key; offset skips that many and
-// may not be given with a key; reverse walks the range from its end, from
-// the key down when one is given.
+// The page (page) works as the SDK's collection pagination does: key is the
+// store key of the first snapshot to return, as next_key gives it;
+// count_total counts every snapshot in the range, given only with no key,
+// and only then is the read carried on past the page; offset skips that
+// many; reverse walks the range from its end, from the key down when one is
+// given.
 func (q Querier) Snapshots(ctx context.Context, req *types.QuerySnapshotsRequest) (*types.QuerySnapshotsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	r, err := parseDayRange(req.FromDate, req.ToDate)
+	page, err := q.page(req.Pagination)
 	if err != nil {
 		return nil, err
 	}
-	page, err := pageRequest(req.Pagination)
+	r, err := parseDayRange(req.FromDate, req.ToDate)
 	if err != nil {
 		return nil, err
 	}
@@ -228,28 +228,6 @@ func (q Querier) Snapshots(ctx context.Context, req *types.QuerySnapshotsRequest
 	return &types.QuerySnapshotsResponse{Snapshots: out, Pagination: resp}, nil
 }
 
-// pageRequest is a request's page with the SDK's defaults: limit 100 when
-// none is given, which also turns count_total on, as the SDK's collection
-// pagination does. An empty key is no key. offset with a key is
-// ErrInvalidRequest.
-func pageRequest(req *query.PageRequest) (query.PageRequest, error) {
-	page := query.PageRequest{}
-	if req != nil {
-		page = *req
-	}
-	if len(page.Key) == 0 {
-		page.Key = nil
-	}
-	if page.Limit == 0 {
-		page.Limit = query.DefaultLimit
-		page.CountTotal = true
-	}
-	if page.Offset > 0 && page.Key != nil {
-		return page, sdkerrors.ErrInvalidRequest.Wrap("either offset or key is expected, got both")
-	}
-	return page, nil
-}
-
 // Distribution returns one distribution, the same entry as Distributions
 // gives for it (distributionView): every field of its record with its date
 // as text, whether it is paused, and its claimed count and total. A
@@ -298,6 +276,10 @@ func (q Querier) Distributions(ctx context.Context, req *types.QueryDistribution
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	page, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
 	}
@@ -309,11 +291,11 @@ func (q Querier) Distributions(ctx context.Context, req *types.QueryDistribution
 	if err != nil {
 		return nil, err
 	}
-	ds, page, err := q.pagedDistributions(ctx, req.DistributionType, statuses, r, req.Pagination)
+	ds, pageResp, err := q.pagedDistributions(ctx, req.DistributionType, statuses, r, page)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryDistributionsResponse{Distributions: ds, Pagination: page}, nil
+	return &types.QueryDistributionsResponse{Distributions: ds, Pagination: pageResp}, nil
 }
 
 // distributionStatuses checks the statuses a request asks for and returns
@@ -334,10 +316,6 @@ func distributionStatuses(in []types.DistributionStatus) (map[types.Distribution
 	return set, nil
 }
 
-// maxUnfinalizedLimit is the most distributions one page of
-// Query/UnfinalizedDistributions returns.
-const maxUnfinalizedLimit = 1000
-
 // UnfinalizedDistributions returns every distribution after its type's last
 // finalized date, of every type or the one named, in one flat list by type
 // then date, each with what an app needs to calculate and vote
@@ -348,33 +326,27 @@ const maxUnfinalizedLimit = 1000
 // ErrUnknownDistributionType before anything is read; a known one the
 // module has not started gives an empty list.
 //
-// The page runs over the distributions in (type, date) order. Its key is a
-// distribution's store key, as next_key gives it; limit defaults to 100
-// and may not pass 1,000; count_total counts every distribution the query
-// selects. offset and reverse are refused.
+// The page (page) runs over the distributions in (type, date) order. Its
+// key is a distribution's store key, as next_key gives it; count_total
+// counts every distribution the query selects, and only then is the read
+// carried on past the page. offset and reverse are refused.
 func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryUnfinalizedDistributionsRequest) (*types.QueryUnfinalizedDistributionsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	page, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
-	}
-	page := query.PageRequest{}
-	if req.Pagination != nil {
-		page = *req.Pagination
 	}
 	if page.Offset != 0 || page.Reverse {
 		return nil, sdkerrors.ErrInvalidRequest.Wrap("offset and reverse are not supported")
 	}
-	if page.Limit == 0 {
-		page.Limit = query.DefaultLimit
-	}
-	if page.Limit > maxUnfinalizedLimit {
-		return nil, sdkerrors.ErrInvalidRequest.Wrapf("limit %d is above %d", page.Limit, maxUnfinalizedLimit)
-	}
 	codec := q.Keeper.Distributions.KeyCodec()
 	var from *collections.Pair[string, uint32]
-	if len(page.Key) != 0 {
+	if page.Key != nil {
 		n, k, err := codec.Decode(page.Key)
 		if err != nil || n != len(page.Key) {
 			return nil, sdkerrors.ErrInvalidRequest.Wrap("invalid pagination key")

@@ -122,9 +122,20 @@ type distroChain struct {
 
 func newDistroChain(t *testing.T, genesisTime time.Time) *distroChain {
 	t.Helper()
+	return newDistroChainWith(t, genesisTime, nil)
+}
+
+// newDistroChainWith is newDistroChain with the node's app options opts
+// added to its home, and baseapp options more.
+func newDistroChainWith(t *testing.T, genesisTime time.Time, opts simtestutil.AppOptionsMap, more ...func(*baseapp.BaseApp)) *distroChain {
+	t.Helper()
 	useDistroStartDate(t, genesisTime.UTC().Format(time.DateOnly))
+	appOpts := simtestutil.AppOptionsMap{"home": t.TempDir()}
+	for k, v := range opts {
+		appOpts[k] = v
+	}
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
-		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
+		appOpts, append([]func(*baseapp.BaseApp){baseapp.SetChainID(testChainID)}, more...)...)
 
 	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{cmttypes.NewValidator(cmted25519.GenPrivKey().PubKey(), 1)})
 	valAcc := newTestAccount()

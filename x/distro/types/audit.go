@@ -5,15 +5,10 @@ import (
 	"strings"
 )
 
-// AuditProblem is one problem the audit found in the module's state
-// (Technical reference 13): its code, one of the Audit* codes, and the record
-// and what does not agree. Where a tally, finalization or closing gives a
-// reason for the same fault, the code is that reason.
-type AuditProblem struct {
-	Code   string
-	Detail string
-}
-
+// AuditProblem (query.proto) is one problem the audit found in the module's
+// state (Technical reference 13): its code, one of the Audit* codes, and the
+// record and what does not agree. String gives both, as an upgrade's audit
+// error lists them.
 func (p AuditProblem) String() string { return p.Code + ": " + p.Detail }
 
 // The audit's codes (Technical reference 13). Those a tally, finalization or

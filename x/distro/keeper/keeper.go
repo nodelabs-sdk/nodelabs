@@ -187,8 +187,13 @@ type startupState struct{ checked bool }
 
 // wiring is shared by every copy of the keeper: what the app sets after
 // building it. The app builds its fee-exemption gate from the keeper's
-// admission check, so the gate exists only after the keeper.
-type wiring struct{ feeExempt types.FeeExemptChecker }
+// admission check, so the gate exists only after the keeper. queries are the
+// node's query options (SetQueryOptions), which only the query service
+// reads.
+type wiring struct {
+	feeExempt types.FeeExemptChecker
+	queries   types.QueryOptions
+}
 
 // SetFeeExemptChecker gives the keeper the app's fee-exemption gate, which
 // the start-up checks read: the node refuses to start unless the checker
@@ -197,6 +202,29 @@ type wiring struct{ feeExempt types.FeeExemptChecker }
 // gate routes to; types.FeeExemptMessages lists what the app must do
 // besides. Call it once, when the app is built, before the first block.
 func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExempt = c }
+
+// SetQueryOptions gives the keeper the node's query options, the
+// distro.queries section of its app.toml (types.ReadQueryOptions reads them
+// from the app options the node's app constructor is given): the largest
+// page of a paged query, and whether the node answers Audit, TallyPreview
+// and ChallengeSupport. Without a call the keeper uses
+// types.DefaultQueryOptions. Options that fail Validate are refused, and the
+// node must not start with them. Call it once, when the app is built, before
+// the node serves queries.
+//
+// They are each node's own choice: only the query service reads them. No
+// message, block step, genesis, upgrade or audit reads them, so they never
+// change what a block computes.
+func (k Keeper) SetQueryOptions(o types.QueryOptions) error {
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	k.wiring.queries = o
+	return nil
+}
+
+// QueryOptions returns the node's query options (SetQueryOptions).
+func (k Keeper) QueryOptions() types.QueryOptions { return k.wiring.queries }
 
 // NewKeeper builds the keeper. storeService is the module's store and
 // transientStoreService its transient store (types.TransientStoreKey), which
@@ -389,7 +417,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		config:         config,
 		defs:           defs,
 		startup:        &startupState{},
-		wiring:         &wiring{},
+		wiring:         &wiring{queries: types.DefaultQueryOptions()},
 		limitRules:     limitRules,
 		treeFormats:    treeFormats.Clone(),
 		summaryCheck:   summaryCheck,

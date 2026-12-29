@@ -74,6 +74,9 @@ type Fixture struct {
 	// SetNetworkActions); both are none by default.
 	ClaimCheck     types.ClaimCheck
 	NetworkActions []types.NetworkAction
+	// QueryOptions, when set, are the node's query options the keeper is
+	// given (SetQueryOptions); otherwise it has the defaults.
+	QueryOptions *types.QueryOptions
 
 	key          *storetypes.KVStoreKey
 	tkey         *storetypes.TransientStoreKey
@@ -344,7 +347,37 @@ func (f *Fixture) build() keeper.Keeper {
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
+	if f.QueryOptions != nil {
+		if err := k.SetQueryOptions(*f.QueryOptions); err != nil {
+			panic(err)
+		}
+	}
 	return k
+}
+
+// SetQueryOptions rebuilds the keeper over the same store with the node's
+// query options o, as a node restarted with another app.toml would be.
+func (f *Fixture) SetQueryOptions(o types.QueryOptions) {
+	f.QueryOptions = &o
+	f.Keeper = f.build()
+}
+
+// KeeperWith builds a second keeper over the same stores and the same
+// network, license, staking and bank keepers, with the node's query options
+// o, and leaves f's keeper as it is: two nodes with different app.toml
+// files over one state.
+func (f *Fixture) KeeperWith(o types.QueryOptions) keeper.Keeper {
+	saved := f.QueryOptions
+	f.QueryOptions = &o
+	k := f.build()
+	f.QueryOptions = saved
+	return k
+}
+
+// AllQueriesOn are query options with every query on and a largest page of
+// max.
+func AllQueriesOn(max uint64) types.QueryOptions {
+	return types.QueryOptions{MaxPageSize: max, Audit: true, TallyPreview: true, ChallengeSupport: true}
 }
 
 // SetTreeFormats rebuilds the keeper over the same store with other tree

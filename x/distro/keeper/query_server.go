@@ -77,28 +77,38 @@ func (q Querier) Actions(_ context.Context, req *types.QueryActionsRequest) (*ty
 	return &types.QueryActionsResponse{Actions: actions}, nil
 }
 
-// Grants returns every grant.
+// Grants returns every grant, in order of grantee and then action, a page
+// at a time (page).
 func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*types.QueryGrantsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	g, page, err := accesskeeper.PaginateAll(ctx, q.Keeper.Grants, req.Pagination)
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
+	g, page, err := accesskeeper.PaginateAll(ctx, q.Keeper.Grants, &pageReq)
 	if err != nil {
 		return nil, err
 	}
 	return &types.QueryGrantsResponse{Grants: g, Pagination: page}, nil
 }
 
-// GranteeGrants returns one address's grants. A malformed address fails
-// with ErrInvalidAddress; a valid one with no grants has an empty list.
+// GranteeGrants returns one address's grants, a page at a time (page). A
+// malformed address fails with ErrInvalidAddress; a valid one with no grants
+// has an empty list.
 func (q Querier) GranteeGrants(ctx context.Context, req *types.QueryGranteeGrantsRequest) (*types.QueryGranteeGrantsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	if err := types.ValidateAddress("grantee", req.Grantee); err != nil {
 		return nil, err
 	}
-	g, page, err := accesskeeper.PaginateByGrantee(ctx, q.Keeper.Grants, req.Grantee, req.Pagination)
+	g, page, err := accesskeeper.PaginateByGrantee(ctx, q.Keeper.Grants, req.Grantee, &pageReq)
 	if err != nil {
 		return nil, err
 	}

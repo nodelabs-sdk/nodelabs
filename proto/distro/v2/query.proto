@@ -24,7 +24,13 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // algorithms and SDK Tree Format versions in the network's code; voting
 // agents, votes, candidate roots and tallies; challenges and their
 // supporters; params, the coded config and the trusted operators; the
-// allocations and totals of emission and supply; and access.
+// allocations and totals of emission and supply; access; and the audit.
+//
+// A paged query returns at most the node's largest page,
+// distro.queries.max-page-size in its app.toml (1,000 unless the node's
+// operator changes it): a larger pagination.limit fails with
+// ErrPageTooLarge before anything is read. A request with no limit gets 100
+// entries, and the list is counted only when pagination.count_total is set.
 //
 // Every date in a request or a response is YYYY-MM-DD text, in a field named
 // date or ending in _date; a malformed one in a request fails with
@@ -186,6 +192,15 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/votes/{operator}";
   }
 
+  // VoteSummary queries who voted for what in one round of a distribution:
+  // each root with a vote, how many operators' current votes are for it and
+  // which ones, by vote count, highest first, then by root. It reads the
+  // round's votes once and is not paged. It fails with ErrRecordsPruned once
+  // pruning of the distribution's votes has started.
+  rpc VoteSummary(QueryVoteSummaryRequest) returns (QueryVoteSummaryResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/vote_summary";
+  }
+
   // VoteAllowance queries how many votes an agent has used on a distribution
   // in its current round, and the most it can use (D-20, D-142). It answers
   // only while the agent can vote on the distribution.
@@ -212,6 +227,15 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}/root_tallies";
   }
 
+  // TallyPreview queries what a VOTING distribution's tally would find if it
+  // ran now, in its current round, by the tally's own calculation. Nothing is
+  // written or approved, and no event is emitted. It is off by default: a
+  // node answers it only with distro.queries.tally-preview on in its
+  // app.toml, and fails with ErrQueryDisabled otherwise.
+  rpc TallyPreview(QueryTallyPreviewRequest) returns (QueryTallyPreviewResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/tally_preview";
+  }
+
   // Challenges queries every challenge filed against a distribution, in any
   // round, in id order, optionally in some statuses.
   rpc Challenges(QueryChallengesRequest) returns (QueryChallengesResponse) {
@@ -227,6 +251,24 @@ service Query {
   // address order, with no weights (D-223).
   rpc ChallengeSupporters(QueryChallengeSupportersRequest) returns (QueryChallengeSupportersResponse) {
     option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/supporters";
+  }
+
+  // ChallengeSupport queries how much weight supports an unresolved
+  // challenge now, in each voter group, read as a tally would read it
+  // (D-223). It is off by default: a node answers it only with
+  // distro.queries.challenge-support on in its app.toml, and fails with
+  // ErrQueryDisabled otherwise.
+  rpc ChallengeSupport(QueryChallengeSupportRequest) returns (QueryChallengeSupportResponse) {
+    option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/support";
+  }
+
+  // Audit runs the module's audit, the one an upgrade runs last, on the
+  // node's state at the height asked for, and returns how many problems it
+  // found and the first 100. It is off by default: a node answers it only
+  // with distro.queries.audit on in its app.toml, and fails with
+  // ErrQueryDisabled otherwise.
+  rpc Audit(QueryAuditRequest) returns (QueryAuditResponse) {
+    option (google.api.http).get = "/nodelabs/distro/audit";
   }
 
   // WalletHold and WalletHolds, with their request and response types, are
@@ -994,6 +1036,41 @@ message QueryVoteResponse {
   VoteView vote = 7 [(gogoproto.nullable) = false];
 }
 
+// QueryVoteSummaryRequest is the request type for Query/VoteSummary.
+message QueryVoteSummaryRequest {
+  // distribution_type is the type.
+  string distribution_type = 1;
+  // date is the date, YYYY-MM-DD.
+  string date = 2;
+  // round is the round, from 1. 0 fails with ErrInvalidRequest, and a round
+  // that has not opened with NotFound.
+  uint32 round = 3;
+}
+
+// QueryVoteSummaryResponse is the response type for Query/VoteSummary.
+message QueryVoteSummaryResponse {
+  // distribution_type is the distribution's type.
+  string distribution_type = 1;
+  // date is its date, YYYY-MM-DD.
+  string date = 2;
+  // round is the round read.
+  uint32 round = 3;
+  // roots are each root with at least one vote, by vote_count, highest
+  // first, then by root in byte order; empty if nobody has voted yet.
+  repeated RootVoteSummary roots = 4 [(gogoproto.nullable) = false];
+}
+
+// RootVoteSummary is one root's vote count in a round, and the operators
+// whose current vote is for it. It is never stored.
+message RootVoteSummary {
+  // root is the root.
+  bytes root = 1;
+  // vote_count is how many operators' current votes are for it.
+  uint32 vote_count = 2;
+  // operators are those operators, in address order.
+  repeated string operators = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
 // QueryVoteAllowanceRequest is the request type for Query/VoteAllowance.
 message QueryVoteAllowanceRequest {
   // distribution_type is the type.
@@ -1194,6 +1271,43 @@ message QueryRootTalliesResponse {
   reserved "tally_record";
 }
 
+// QueryTallyPreviewRequest is the request type for Query/TallyPreview.
+message QueryTallyPreviewRequest {
+  // distribution_type is the distribution type.
+  string distribution_type = 1;
+  // date is the date, YYYY-MM-DD.
+  string date = 2;
+}
+
+// QueryTallyPreviewResponse is the response type for Query/TallyPreview:
+// what the current round's tally would find if it ran at height. Nothing is
+// stored.
+message QueryTallyPreviewResponse {
+  // height is the height of the votes and weights it used.
+  int64 height = 1;
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
+  // round is its current round.
+  uint32 round = 4;
+  // voter_groups are the voter groups, each with its threshold and total
+  // eligible weight now; a disabled group is null.
+  TallyVoterGroups voter_groups = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // passing_root is the root that meets every enabled group's threshold and
+  // passes every check; null if none does. It is not approved.
+  bytes passing_root = 6;
+  // blocked_root is the root that meets every threshold but fails another
+  // check; null if there is none.
+  bytes blocked_root = 7;
+  // blocked_reasons are why blocked_root fails, or voter_groups_invalid.
+  repeated string blocked_reasons = 8;
+  // root_tallies are each root's vote count and weights now, by vote_count,
+  // highest first, then by root in byte order. A root whose votes have no
+  // weight in any enabled group is not listed.
+  repeated RootTallyItem root_tallies = 9 [(gogoproto.nullable) = false];
+}
+
 // ChallengeView is a stored Challenge with its date as text. It is never
 // stored.
 message ChallengeView {
@@ -1314,4 +1428,67 @@ message QueryChallengeSupportersResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
   // 1 held the stored records.
   reserved 1;
+}
+
+// QueryChallengeSupportRequest is the request type for
+// Query/ChallengeSupport.
+message QueryChallengeSupportRequest {
+  // challenge_id is the challenge.
+  uint64 challenge_id = 1;
+}
+
+// QueryChallengeSupportResponse is the response type for
+// Query/ChallengeSupport: the challenge's supporters' weight in each voter
+// group at height, read as a tally would read it. A disabled group's weight
+// is 0.
+message QueryChallengeSupportResponse {
+  // height is the block the answer is for.
+  int64 height = 1;
+  // distribution_type is the challenged distribution's type.
+  string distribution_type = 2;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
+  // round is the round the challenge was filed in.
+  uint32 round = 4;
+  // challenge_id is the challenge.
+  uint64 challenge_id = 5;
+  // supporter_count is how many supporters have weight in an enabled voter
+  // group.
+  uint32 supporter_count = 6;
+  // license_weight is their weight in the license group.
+  string license_weight = 7 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // validator_weight is their weight in the validator group: voting power.
+  string validator_weight = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // stakeholder_weight is their weight in the stakeholder group: stake, in
+  // base units.
+  string stakeholder_weight = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trusted_operator_weight is their weight in the trusted operator group:
+  // how many are trusted operators.
+  string trusted_operator_weight = 10 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// QueryAuditRequest is the request type for Query/Audit.
+message QueryAuditRequest {}
+
+// QueryAuditResponse is the response type for Query/Audit.
+message QueryAuditResponse {
+  // height is the height of the state it checked.
+  int64 height = 1;
+  // problem_count is how many problems it found; 0 if everything agrees.
+  uint64 problem_count = 2;
+  // problems are the first 100 problems, sorted by code and then detail;
+  // empty if there are none.
+  repeated AuditProblem problems = 3 [(gogoproto.nullable) = false];
+}
+
+// AuditProblem is one problem the audit found in the module's state
+// (Technical reference 13). Where a tally, finalization or closing gives a
+// reason for the same fault, the code is that reason. It is never stored.
+message AuditProblem {
+  option (gogoproto.goproto_stringer) = false;
+  // code is what kind of problem it is, one of the audit's codes.
+  string code = 1;
+  // detail is the record, and what does not agree, in words. The wording can
+  // change: code tells problems apart.
+  string detail = 2;
 }

@@ -5,6 +5,7 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
@@ -31,6 +32,10 @@ func (q Querier) Challenges(ctx context.Context, req *types.QueryChallengesReque
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	statuses, err := challengeStatuses(req.Status)
 	if err != nil {
 		return nil, err
@@ -54,7 +59,7 @@ func (q Querier) Challenges(ctx context.Context, req *types.QueryChallengesReque
 			return statuses[c.Status], nil
 		}
 	}
-	out, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.ChallengesByDistribution, req.Pagination, filter,
+	out, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.ChallengesByDistribution, &pageReq, filter,
 		func(key collections.Triple[string, uint32, uint64], _ collections.NoValue) (types.ChallengeView, error) {
 			if kept != nil && kept.Id == key.K3() {
 				return types.NewChallengeView(*kept), nil
@@ -97,11 +102,15 @@ func (q Querier) ChallengeSupporters(ctx context.Context, req *types.QueryChalle
 	if req == nil {
 		return nil, errEmptyRequest
 	}
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
 	c, err := q.getChallenge(ctx, req.ChallengeId)
 	if err != nil {
 		return nil, err
 	}
-	supporters, page, err := query.CollectionPaginate(ctx, q.Keeper.ChallengeSupporters, req.Pagination,
+	supporters, page, err := query.CollectionPaginate(ctx, q.Keeper.ChallengeSupporters, &pageReq,
 		func(_ collections.Pair[uint64, string], s types.ChallengeSupporter) (types.ChallengeSupporterItem, error) {
 			return types.NewChallengeSupporterItem(s), nil
 		},
@@ -117,4 +126,53 @@ func (q Querier) ChallengeSupporters(ctx context.Context, req *types.QueryChalle
 		Supporters:       supporters,
 		Pagination:       page,
 	}, nil
+}
+
+// ChallengeSupport returns how much weight supports an unresolved challenge
+// now, in each voter group (supportTotals, D-223), with the height it was
+// read at and the challenge's distribution type, date, round and id. Each
+// weight is read as a tally would read it, from current state; a disabled
+// group's is 0. supporter_count counts only supporters with weight in an
+// enabled group.
+//
+// It is off unless the node's operator turns it on
+// (distro.queries.challenge-support): while it is off it fails with
+// ErrQueryDisabled before reading anything. An unknown id is
+// ErrChallengeNotFound, and a resolved challenge ErrChallengeResolved, since
+// later weights say nothing about it; at an earlier height, while the
+// challenge was open or under review, it answers. It stops when the caller
+// gives up or the node's query gas limit is reached (boundedQuery).
+func (q Querier) ChallengeSupport(ctx context.Context, req *types.QueryChallengeSupportRequest) (*types.QueryChallengeSupportResponse, error) {
+	if req == nil {
+		return nil, errEmptyRequest
+	}
+	if err := requireOn(q.wiring.queries.ChallengeSupport, "ChallengeSupport", types.QueryOptionChallengeSupport); err != nil {
+		return nil, err
+	}
+	return boundedQuery(ctx, func(ctx context.Context) (*types.QueryChallengeSupportResponse, error) {
+		c, err := q.getChallenge(ctx, req.ChallengeId)
+		if err != nil {
+			return nil, err
+		}
+		if !types.IsUnresolved(c.Status) {
+			return nil, types.ErrChallengeResolved.Wrapf("challenge %d is %s: its support is weighed only while it is OPEN or UNDER_REVIEW; ask a node that keeps older state for a height before it was resolved",
+				c.Id, c.Status.ShortName())
+		}
+		t, err := q.Keeper.supportTotals(ctx, c.Id)
+		if err != nil {
+			return nil, err
+		}
+		return &types.QueryChallengeSupportResponse{
+			Height:                sdk.UnwrapSDKContext(ctx).BlockHeight(),
+			DistributionType:      c.DistributionType,
+			Date:                  types.DateFromDay(c.Day),
+			Round:                 c.Round,
+			ChallengeId:           c.Id,
+			SupporterCount:        t.supporters,
+			LicenseWeight:         t.license,
+			ValidatorWeight:       t.power,
+			StakeholderWeight:     t.stake,
+			TrustedOperatorWeight: t.trusted,
+		}, nil
+	})
 }

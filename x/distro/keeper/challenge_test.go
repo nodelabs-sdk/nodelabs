@@ -17,7 +17,6 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
-	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -215,9 +214,8 @@ func scenarioUntilReview(t *testing.T) (*tallyFixture, string, string) {
 	require.NoError(t, err)
 	require.Equal(t, types.ChallengeUnderReview, got.Challenge.Status)
 	require.Len(t, got.Challenge.Evidence, 2)
-	support, err := keeper.SupportTotalsForTest(tf.Ctx, tf.Keeper, 1)
-	require.NoError(t, err)
-	require.Equal(t, uint64(3), support.Supporters, "the challenger and two others")
+	support := supportOf(t, tf.Fixture, tf.Ctx, 1)
+	require.Equal(t, uint32(2), support.SupporterCount, "two supporters with weight; the challenger has none")
 	require.Equal(t, math.LegacyNewDec(650), support.LicenseWeight)
 	// Nov 15 is approved by hand, without an approving tally, so only the
 	// challenge invariant is run on this chain.
@@ -622,18 +620,17 @@ func TestSupportChallenge(t *testing.T) {
 	require.Len(t, page.Supporters, 3)
 	require.Equal(t, uint64(6), page.Pagination.Total)
 
-	totals := func() keeper.SupportTotals {
-		got, err := keeper.SupportTotalsForTest(cf.Ctx, cf.Keeper, id)
-		require.NoError(t, err)
-		return got
+	totals := func() *types.QueryChallengeSupportResponse {
+		return supportOf(t, cf.Fixture, cf.Ctx, id)
 	}
-	// Stake and trusted count only while their groups are enabled.
+	// Stake and trusted count only while their groups are enabled; only the
+	// holder and the validator have weight in an enabled group.
 	tot := totals()
-	require.Equal(t, uint64(6), tot.Supporters)
+	require.Equal(t, uint32(2), tot.SupporterCount)
 	require.Equal(t, math.LegacyNewDec(40), tot.LicenseWeight)
-	require.Equal(t, math.NewInt(7), tot.ValidatorPower)
-	require.True(t, tot.Stake.IsZero())
-	require.Zero(t, tot.TrustedOperatorWeight)
+	require.Equal(t, math.NewInt(7), tot.ValidatorWeight)
+	require.True(t, tot.StakeholderWeight.IsZero())
+	require.True(t, tot.TrustedOperatorWeight.IsZero())
 
 	// The weights are read now: a license weight that changed after the
 	// support counts as it is now.
@@ -645,8 +642,9 @@ func TestSupportChallenge(t *testing.T) {
 	cf.ms = newMsgServer(cf.Fixture)
 	tot = totals()
 	require.Equal(t, math.LegacyNewDec(99), tot.LicenseWeight)
-	require.Equal(t, math.NewInt(300), tot.Stake)
-	require.Equal(t, uint64(1), tot.TrustedOperatorWeight)
+	require.Equal(t, math.NewInt(300), tot.StakeholderWeight)
+	require.Equal(t, math.OneInt(), tot.TrustedOperatorWeight)
+	require.Equal(t, uint32(4), tot.SupporterCount, "the holder, the validator, the delegator and the trusted operator")
 
 	// Licenses moved to another supporter are counted once, where they are.
 	other := sample.AccAddress()
@@ -654,7 +652,7 @@ func TestSupportChallenge(t *testing.T) {
 	cf.License.Set(holder, 0)
 	cf.License.Set(other, 99)
 	tot = totals()
-	require.Equal(t, uint64(7), tot.Supporters)
+	require.Equal(t, uint32(4), tot.SupporterCount, "the holder has no weight left; the other supporter has it")
 	require.Equal(t, math.LegacyNewDec(99), tot.LicenseWeight)
 	require.NoError(t, cf.Keeper.CheckChallenges(cf.Ctx))
 }
