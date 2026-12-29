@@ -60,7 +60,7 @@ func approveByHand(t *testing.T, f *keepertest.Fixture, typ, date string, approv
 		Algorithm: 1, TreeFormat: 1, SummaryLeafCount: 1}
 	d.Summary = &summary
 	d.ChallengePeriodEndTime = types.TimeRef(end)
-	d.NextTallyTime, d.MinChallengePeriodEndTime = nil, nil
+	d.NextTallyTime = nil
 	setDistribution(t, f, d)
 	r := roundOf(t, f, typ, date, 1)
 	r.ApprovedRoot = root

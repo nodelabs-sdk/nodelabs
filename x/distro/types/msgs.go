@@ -4,7 +4,6 @@ import (
 	"time"
 
 	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
@@ -450,25 +449,30 @@ func (m *MsgReviewChallenge) ValidateBasic() error {
 // ValidateBasic checks the signer, the challenge and its distribution, and
 // the optional resolution summary and URI (D-126).
 func (m *MsgUpholdChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, math.LegacyDec{}, nil)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, nil)
 }
 
 // ValidateBasic checks the signer, the challenge and its distribution, the
-// slash fraction, that min_remaining, when given, is not negative, and the
-// optional resolution summary and URI (D-126).
+// optional resolution summary and URI (D-126), the slash fraction, which
+// is required (RequireSlashFraction), and that
+// min_challenge_period_remaining, when given, is not negative.
 func (m *MsgRejectChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
+	if err := validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining); err != nil {
+		return err
+	}
+	return RequireSlashFraction(m.SlashFraction)
 }
 
 // ValidateBasic checks the signer, the challenge and its distribution, the
-// slash fraction, that min_remaining, when given, is not negative, and the
-// optional resolution summary and URI (D-126).
+// optional resolution summary and URI (D-126), and that
+// min_challenge_period_remaining, when given, is not negative. A close
+// has no slash fraction: it always returns the whole bond.
 func (m *MsgCloseChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining)
 }
 
-// ValidateBasic checks the signer, the date, that min_remaining is above 0
-// (a negative one included), and the optional reason.
+// ValidateBasic checks the signer, the date, and that
+// min_challenge_period_remaining is above 0 (a negative one included).
 func (m *MsgExtendChallengePeriod) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
@@ -476,10 +480,10 @@ func (m *MsgExtendChallengePeriod) ValidateBasic() error {
 	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
-	if m.MinRemaining <= 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", m.MinRemaining)
+	if m.MinChallengePeriodRemaining <= 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must be above 0", m.MinChallengePeriodRemaining)
 	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	return nil
 }
 
 func validateChallengeID(id uint64) error {
@@ -506,11 +510,12 @@ func validateChallengeTarget(id uint64, distributionType, date string) error {
 }
 
 // validateRuling checks a ruling's signer, challenge and its distribution
-// (validateChallengeTarget), resolution, slash fraction and least time
-// left. A negative min_remaining is refused here, so the CLI refuses it
-// before sending; the handler checks the rest of its range against
-// extensions.challenge, and the resolution's lengths against limits. The URI's form is checked here with the ceiling on its length.
-func validateRuling(signer string, id uint64, distributionType, date, summary, uri string, fraction math.LegacyDec, minRemaining *time.Duration) error {
+// (validateChallengeTarget), resolution and least time left. A negative
+// min_challenge_period_remaining is refused here, so the CLI refuses it
+// before sending; the handler checks the rest of its range, which depends
+// on the distribution's status, and the resolution's lengths against
+// limits. The URI's form is checked here with the ceiling on its length.
+func validateRuling(signer string, id uint64, distributionType, date, summary, uri string, remaining *time.Duration) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
@@ -520,10 +525,10 @@ func validateRuling(signer string, id uint64, distributionType, date, summary, u
 	if err := ValidateResolution(summary, uri, MaxReasonBytesCeiling, MaxURIBytesCeiling); err != nil {
 		return err
 	}
-	if minRemaining != nil && *minRemaining < 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must not be negative", *minRemaining)
+	if remaining != nil && *remaining < 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must not be negative", *remaining)
 	}
-	return ValidateSlashFraction(fraction)
+	return nil
 }
 
 // The pause, resume and reset messages' ValidateBasic checks what needs no

@@ -187,9 +187,6 @@ func TestChallengeHandlersTextRule(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidResolution)
 	_, err = cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "ok\u202e"})
 	require.ErrorIs(t, err, types.ErrInvalidText)
-	_, err = cf.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: cf.reviewer, DistributionType: "network", Date: "2026-11-02",
-		MinRemaining: time.Hour, Reason: "\x00"})
-	require.ErrorIs(t, err, types.ErrInvalidText)
 	require.Equal(t, types.ChallengeUnderReview, challengeOf(t, cf.Fixture, id).Status)
 }
 

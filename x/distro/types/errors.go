@@ -145,13 +145,16 @@ var (
 	ErrAlreadySupported       = errors.Register(ModuleName, 1154, "challenge already supported")
 	// 1155 was ErrNoVotingWeight. Any account can support a challenge
 	// (D-29, D-223). Never reuse the code.
+	// ErrInvalidSlashFraction: a rejection with no slash_fraction, which is
+	// required (0 slashes nothing), or one outside 0 to 1.
 	ErrInvalidSlashFraction = errors.Register(ModuleName, 1156, "invalid slash fraction")
-	// 1157 was ErrBelowMinExtend. A ruling's minimum remaining time below
-	// extensions.challenge.min fails with ErrInvalidDuration, as one above
-	// the most does (Technical reference 7.4). Never reuse the code.
-	// ErrInvalidDuration: a minimum remaining time or a resume extension is
-	// outside its limits, which the text gives (Technical reference 7.4,
-	// 7.5).
+	// 1157 was ErrBelowMinExtend. A ruling's min_challenge_period_remaining
+	// below extensions.challenge.min fails with ErrInvalidDuration, as one
+	// above the most does (Technical reference 7.4). Never reuse the code.
+	// ErrInvalidDuration: a min_challenge_period_remaining or a resume
+	// extension outside its limits, which the text gives, or an extension
+	// that would not move the challenge period end later (Technical
+	// reference 7.4, 7.5).
 	ErrInvalidDuration = errors.Register(ModuleName, 1158, "invalid duration")
 
 	// Pausing, resuming and reset (D-30 to D-38, D-127, D-140).
@@ -308,7 +311,8 @@ var (
 	// Challenges (Technical reference 7.3, 7.4, 11). ErrChallengeBondNotSet:
 	// challenges.bond is not set, so no challenge can be filed.
 	// ErrChallengePeriodNotExtendable: an extension of the challenge period
-	// of a distribution that is not VOTING or APPROVED (D-50).
+	// of a distribution that is not APPROVED, the only status with a
+	// challenge period end.
 	ErrChallengeBondNotSet          = errors.Register(ModuleName, 1205, "challenge bond not set")
 	ErrChallengePeriodNotExtendable = errors.Register(ModuleName, 1206, "challenge period cannot be extended")
 

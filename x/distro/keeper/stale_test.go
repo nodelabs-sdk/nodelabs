@@ -3,11 +3,11 @@ package keeper_test
 import (
 	"encoding/hex"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"cosmossdk.io/collections"
+	sdkmath "cosmossdk.io/math"
 	"github.com/stretchr/testify/require"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -89,10 +89,12 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	}
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-10-31").Status, "untouched")
 	require.Equal(t, before.Add(stake(1000)), lc.Bank.Balance(lc.challenger, "stake"), "bond returned")
-	ms := eventsOf(ctx, types.EventTypeDistributionsMarkedStale)
-	require.Len(t, ms, 1)
-	require.Equal(t, strings.Join(want, ","), attr(t, ms[0], types.AttributeKeyStaleDistributions))
-	require.Equal(t, strconv.FormatUint(hana, 10), attr(t, ms[0], types.AttributeKeyChallengeID))
+	ms := eventsOf(ctx, types.EventTypeDistributionMarkedStale)
+	require.Len(t, ms, len(want))
+	for i, e := range ms {
+		require.Equal(t, want[i], attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate)+"/"+attr(t, e, types.AttributeKeyRound))
+		require.Equal(t, strconv.FormatUint(hana, 10), attr(t, e, types.AttributeKeyChallengeID))
+	}
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionReset), "nothing is reset")
 	lc.roundTrip(t)
 
@@ -209,4 +211,191 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 
 	require.Equal(t, 1, lc.votesOn(t, "2026-11-20"))
 	lc.roundTrip(t)
+}
+
+// allDistributions is every stored distribution, in key order.
+func allDistributions(t *testing.T, cf *challengeFixture) []types.Distribution {
+	t.Helper()
+	var all []types.Distribution
+	require.NoError(t, cf.Keeper.Distributions.Walk(cf.Ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+		all = append(all, d)
+		return false, nil
+	}))
+	return all
+}
+
+// setStatus sets a challengeFixture date's status by hand, with the fields
+// that status carries: a WAITING or STALE date has no next_tally_time.
+func setStatus(t *testing.T, cf *challengeFixture, date string, s types.DistributionStatus) {
+	t.Helper()
+	d := distributionOf(t, cf.Fixture, "network", date)
+	d.Status = s
+	if s != types.StatusVoting {
+		d.NextTallyTime = nil
+	}
+	setDistribution(t, cf.Fixture, d)
+}
+
+// An uphold makes four checks on the challenged date and on every later
+// date of its type, before anything changes: its status is WAITING, VOTING,
+// APPROVED or STALE; its finalized_height is 0; its date is after the
+// type's last_finalized_day; and it has no DistributionClaims record. Each
+// fails the uphold with ErrRecordMismatch naming the date and what does not
+// agree, on a later date that is VOTING, WAITING or already STALE, and when
+// the challenged date is itself STALE; a status never set, or one this code
+// does not know, fails the same way. A failed uphold moves no coin, writes
+// nothing and emits nothing.
+func TestUpholdChecksEveryLaterDate(t *testing.T) {
+	faults := map[string]func(t *testing.T, cf *challengeFixture, date string) (key, what string){
+		"finalized_height": func(t *testing.T, cf *challengeFixture, date string) (string, string) {
+			d := distributionOf(t, cf.Fixture, "network", date)
+			d.FinalizedHeight = 7
+			setDistribution(t, cf.Fixture, d)
+			return "network/" + date, "finalized_height"
+		},
+		"last_finalized_day": func(t *testing.T, cf *challengeFixture, date string) (string, string) {
+			s, err := cf.Keeper.DistributionTypes.Get(cf.Ctx, "network")
+			require.NoError(t, err)
+			s.LastFinalizedDay = day(t, date)
+			require.NoError(t, cf.Keeper.DistributionTypes.Set(cf.Ctx, "network", s))
+			// The challenged date, earlier, is not after it either, and is
+			// read first.
+			return "network", "last_finalized_day"
+		},
+		"claims record": func(t *testing.T, cf *challengeFixture, date string) (string, string) {
+			require.NoError(t, cf.Keeper.DistributionClaims.Set(cf.Ctx, collections.Join("network", day(t, date)),
+				types.DistributionClaims{DistributionType: "network", Day: day(t, date), ClaimedRewardTotal: sdkmath.ZeroInt()}))
+			return "network/" + date, "distribution_claims"
+		},
+	}
+	statuses := map[string]types.DistributionStatus{
+		"FINALIZED": types.StatusFinalized, "CLOSED": types.StatusClosed,
+		"never set": types.DistributionStatus_DISTRIBUTION_STATUS_UNSPECIFIED, "unknown": types.DistributionStatus(99),
+	}
+	for name, s := range statuses {
+		faults["status "+name] = func(t *testing.T, cf *challengeFixture, date string) (string, string) {
+			setStatus(t, cf, date, s)
+			return "network/" + date, "status"
+		}
+	}
+	// where the fault goes: a later VOTING, WAITING or STALE date, or a
+	// later date when the challenged one is already STALE.
+	wheres := map[string]func(t *testing.T, cf *challengeFixture) (challenge uint64, date string){
+		"later VOTING": func(t *testing.T, cf *challengeFixture) (uint64, string) {
+			return 0, "2026-11-05"
+		},
+		"later WAITING": func(t *testing.T, cf *challengeFixture) (uint64, string) {
+			setStatus(t, cf, "2026-11-06", types.StatusWaiting)
+			return 0, "2026-11-06"
+		},
+		"later STALE": func(t *testing.T, cf *challengeFixture) (uint64, string) {
+			setStatus(t, cf, "2026-11-07", types.StatusStale)
+			return 0, "2026-11-07"
+		},
+		"challenged STALE": func(t *testing.T, cf *challengeFixture) (uint64, string) {
+			ctx := cf.tx(t, "2026-11-10T00:20:00Z")
+			first, second := cf.file(t, ctx, "2026-11-02"), cf.file(t, ctx, "2026-11-02")
+			cf.review(t, ctx, first)
+			cf.review(t, ctx, second)
+			_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: first})
+			require.NoError(t, err)
+			require.Equal(t, types.StatusStale, statusOf(t, cf.Fixture, "network", "2026-11-02"))
+			return second, "2026-11-05"
+		},
+	}
+	for wname, where := range wheres {
+		for fname, fault := range faults {
+			t.Run(wname+", "+fname, func(t *testing.T) {
+				cf := newChallengeFixture(t)
+				id, date := where(t, cf)
+				if id == 0 {
+					ctx := cf.tx(t, "2026-11-10T00:20:00Z")
+					id = cf.file(t, ctx, "2026-11-02")
+					cf.review(t, ctx, id)
+				}
+				key, what := fault(t, cf, date)
+				before, burned := balances(cf.Fixture)
+				dists, c := allDistributions(t, cf), challengeOf(t, cf.Fixture, id)
+				ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+				_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id})
+				require.ErrorIs(t, err, types.ErrRecordMismatch)
+				require.ErrorContains(t, err, key)
+				require.ErrorContains(t, err, what)
+				require.Equal(t, before, cf.Bank.Balances, "no coin moves")
+				require.Equal(t, burned, cf.Bank.Burned)
+				require.Equal(t, dists, allDistributions(t, cf), "nothing written")
+				require.Equal(t, c, challengeOf(t, cf.Fixture, id))
+				require.Empty(t, ctx.EventManager().Events())
+			})
+		}
+	}
+}
+
+// An uphold makes every later VOTING or APPROVED date stale, one after a
+// STALE date included, and leaves WAITING and STALE dates as they are, so
+// that afterwards every later date is WAITING or STALE. It emits
+// challenge_upheld, then distribution_marked_stale only for the dates it
+// changed, in date order.
+func TestUpholdMakesVotingAfterStaleStale(t *testing.T) {
+	cf := newChallengeFixture(t)
+	setStatus(t, cf, "2026-11-05", types.StatusStale)
+	setStatus(t, cf, "2026-11-08", types.StatusWaiting)
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+	cf.review(t, ctx, id)
+	ctx = cf.tx(t, "2026-11-10T00:31:00Z")
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id})
+	require.NoError(t, err)
+	var marked []string
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionMarkedStale) {
+		marked = append(marked, attr(t, e, types.AttributeKeyDate))
+	}
+	require.Equal(t, []string{"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-06", "2026-11-07", "2026-11-09"}, marked,
+		"Nov 6 and 7, VOTING after the STALE Nov 5, become stale; Nov 5 and the WAITING Nov 8 emit nothing")
+	require.Len(t, eventsOf(ctx, types.EventTypeChallengeUpheld), 1)
+	for _, date := range dates(t, "2026-11-02", "2026-11-09") {
+		s := statusOf(t, cf.Fixture, "network", date)
+		if date == "2026-11-08" {
+			require.Equal(t, types.StatusWaiting, s, date)
+			continue
+		}
+		require.Equal(t, types.StatusStale, s, date)
+	}
+	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-01"), "the date before is untouched")
+}
+
+// An uphold on a date with two later VOTING dates emits three
+// distribution_marked_stale, in date order, after challenge_upheld; with
+// the date between them WAITING it emits two.
+func TestUpholdEmitsOneStaleEventPerDate(t *testing.T) {
+	for _, waiting := range []bool{false, true} {
+		cf := newChallengeFixture(t)
+		if waiting {
+			setStatus(t, cf, "2026-11-08", types.StatusWaiting)
+		}
+		ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+		id := cf.file(t, ctx, "2026-11-07")
+		cf.review(t, ctx, id)
+		ctx = cf.tx(t, "2026-11-10T00:31:00Z")
+		_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id})
+		require.NoError(t, err)
+		want := []string{"2026-11-07", "2026-11-08", "2026-11-09"}
+		if waiting {
+			want = []string{"2026-11-07", "2026-11-09"}
+		}
+		ms := eventsOf(ctx, types.EventTypeDistributionMarkedStale)
+		require.Len(t, ms, len(want))
+		for i, e := range ms {
+			requireAttrs(t, e, [][2]string{
+				{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, want[i]}, {types.AttributeKeyRound, "1"},
+				{types.AttributeKeyChallengeID, strconv.FormatUint(id, 10)},
+			})
+		}
+		order := []string{types.EventTypeChallengeUpheld}
+		for range want {
+			order = append(order, types.EventTypeDistributionMarkedStale)
+		}
+		requireEventOrder(t, ctx, order...)
+		requireNoRetiredEvents(t, ctx)
+	}
 }

@@ -13,6 +13,7 @@ import (
 
 	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/log"
+	"cosmossdk.io/math"
 	storetypes "cosmossdk.io/store/types"
 
 	"github.com/cosmos/cosmos-sdk/codec"
@@ -76,9 +77,11 @@ func setTrusted(t testing.TB, f *keepertest.Fixture, members ...string) {
 // message must state when the test leaves it out: a filing's bond, as
 // challenges.bond now, and the challenged distribution's type and date in
 // the other challenge messages, both read from the stored challenge, when
-// both are empty. It fills in nothing a test gives. The tests of those
-// checks (TestFileChallengeBondMismatch, TestChallengeDistributionNamed)
-// send through keeper.NewMsgServerImpl, which fills in nothing.
+// both are empty, and a rejection's slash fraction, as 0, when it is
+// missing. It fills in nothing a test gives. The tests of those checks
+// (TestFileChallengeBondMismatch, TestChallengeDistributionNamed,
+// TestRejectionSlashFractionRequired) send through keeper.NewMsgServerImpl,
+// which fills in nothing.
 func newMsgServer(f *keepertest.Fixture) types.MsgServer {
 	return endingMsgServer{MsgServer: keeper.NewMsgServerImpl(f.Keeper), f: f}
 }
@@ -149,6 +152,9 @@ func (s endingMsgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpho
 func (s endingMsgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (*types.MsgRejectChallengeResponse, error) {
 	m := *msg
 	s.target(ctx, m.ChallengeId, &m.DistributionType, &m.Date)
+	if m.SlashFraction.IsNil() {
+		m.SlashFraction = math.LegacyZeroDec()
+	}
 	return s.MsgServer.RejectChallenge(ctx, &m)
 }
 

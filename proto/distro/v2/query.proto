@@ -676,9 +676,9 @@ message DistributionView {
   // challenge_period_end_time is when its challenge period ends; null
   // before approval.
   google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
-  // min_challenge_period_end_time is a minimum challenge-period end set
-  // before approval, applied at approval; null when none is set.
-  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true];
+  // 10 held min_challenge_period_end_time, which is no longer kept.
+  reserved 10;
+  reserved "min_challenge_period_end_time";
   // finalized_height is the block that finalized it.
   int64 finalized_height = 11;
   // finalized_time is when it was finalized; null before.

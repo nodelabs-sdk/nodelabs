@@ -106,7 +106,7 @@ var viewCases = []viewCase{
 		added:    []string{"paused", "claimed_reward_count", "claimed_reward_total"},
 		anyOrder: true},
 	{view: "UnfinalizedDistribution", record: "Distribution",
-		left: []string{"summary_root", "rewards_root", "summary", "min_challenge_period_end_time",
+		left: []string{"summary_root", "rewards_root", "summary",
 			"finalized_height", "finalized_time", "closed_height", "closed_time",
 			"finalization_blocked", "open_challenge_count"},
 		added: []string{"snapshot_height", "round_opened_height", "round_opened_time", "paused"}},

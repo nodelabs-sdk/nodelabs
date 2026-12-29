@@ -487,9 +487,8 @@ func (gs GenesisState) validateDateRuns(typesByID map[string]TypeDates, states m
 // 0) or was reset and has not reopened (round above 0, its current round's
 // record reset; validateRoundRecords). Any other date has opened (round at
 // least 1) and its current round's record is not reset. next_tally_time is
-// set exactly while VOTING, after the date's day; min_challenge_period_end_
-// time only while VOTING or STALE (both are cleared at approval, and a reset
-// clears them). root, summary_root, rewards_root and summary are all set on
+// set exactly while VOTING, after the date's day (cleared at approval, and
+// by an uphold and a reset). root, summary_root, rewards_root and summary are all set on
 // an APPROVED, FINALIZED or CLOSED date, with its approval in its round
 // record (validateApproval), and none of them on any other; a STALE date's
 // round record keeps the approval it had before the uphold. A FINALIZED or
@@ -529,9 +528,6 @@ func validateDistribution(d Distribution, snapshots map[uint32]Snapshot, rounds 
 	}
 	if d.NextTallyTime != nil && d.NextTallyTime.Before(StartOfDay(d.Day+1)) {
 		return fmt.Errorf("next_tally_time is before its day ended")
-	}
-	if d.MinChallengePeriodEndTime != nil && d.Status != StatusVoting && d.Status != StatusStale {
-		return fmt.Errorf("min_challenge_period_end_time is set only while VOTING or STALE, but it is %s", d.Status.ShortName())
 	}
 	switch {
 	case d.Status.ApprovedOrLater():

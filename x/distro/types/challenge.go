@@ -27,8 +27,8 @@ const (
 
 // IsChallengeable reports whether a distribution in status s can be
 // challenged: VOTING, APPROVED or STALE, from when voting opens until
-// finalization (D-45, D-47). A challenge period can be extended only on a
-// VOTING or APPROVED date (MsgExtendChallengePeriod).
+// finalization (D-45, D-47). A challenge period can be extended only on an
+// APPROVED date (MsgExtendChallengePeriod).
 func IsChallengeable(s DistributionStatus) bool {
 	return s == StatusVoting || s == StatusApproved || s == StatusStale
 }
@@ -278,11 +278,13 @@ func SlashAmount(bond math.Int, fraction math.LegacyDec) math.Int {
 	return fraction.MulInt(bond).TruncateInt()
 }
 
-// ValidateSlashFraction checks a ruling's slash fraction: unset (0) or 0
-// to 1.
-func ValidateSlashFraction(f math.LegacyDec) error {
+// RequireSlashFraction checks a rejection's slash fraction: required, so
+// that one left out never returns the whole bond by mistake (a ruling
+// can't be changed, D-56), and from 0 to 1 (D-54); else
+// ErrInvalidSlashFraction.
+func RequireSlashFraction(f math.LegacyDec) error {
 	if f.IsNil() {
-		return nil
+		return ErrInvalidSlashFraction.Wrap("slash_fraction is required: give the share of the bond to slash, from 0 to 1; 0 slashes nothing")
 	}
 	if f.IsNegative() || f.GT(math.LegacyOneDec()) {
 		return ErrInvalidSlashFraction.Wrapf("slash_fraction %s is outside 0 to 1", f)
@@ -290,19 +292,43 @@ func ValidateSlashFraction(f math.LegacyDec) error {
 	return nil
 }
 
-// ValidateMinRemaining checks a ruling's or an extension's least time left
-// against extensions.challenge (Technical reference 7.4): a ruling's from
-// its min to its max, an extension's above 0 and at most its max; else
+// ValidateRulingRemaining checks a rejection's or a close's
+// min_challenge_period_remaining, when given (D-51, D-52): at least
+// extensions.challenge.min, and at most extensions.challenge.max on an
+// APPROVED date, or finalization.challenge_period, as set now, on a VOTING
+// or STALE one, since approval starts a full challenge period; else
+// ErrInvalidDuration, whose text gives the limit that applied. A ruling
+// that gives no time passes in every status.
+func ValidateRulingRemaining(remaining *time.Duration, status DistributionStatus, r ExtensionRange, challengePeriod time.Duration) error {
+	if remaining == nil {
+		return nil
+	}
+	d := *remaining
+	if d < r.Min {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is less than extensions.challenge.min %s", d, r.Min)
+	}
+	if status == StatusApproved {
+		if d > r.Max {
+			return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than extensions.challenge.max %s, the most on an APPROVED distribution", d, r.Max)
+		}
+		return nil
+	}
+	if d > challengePeriod {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than finalization.challenge_period %s, the most on a %s distribution, since approval starts a full challenge period",
+			d, challengePeriod, status.ShortName())
+	}
+	return nil
+}
+
+// ValidateExtension checks an extension's min_challenge_period_remaining
+// against extensions.challenge (D-50): above 0 and at most its max; else
 // ErrInvalidDuration, whose text gives the limit.
-func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error {
+func ValidateExtension(d time.Duration, r ExtensionRange) error {
+	if d <= 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must be above 0", d)
+	}
 	if d > r.Max {
-		return ErrInvalidDuration.Wrapf("min_remaining %s is more than extensions.challenge.max %s", d, r.Max)
-	}
-	if ruling && d < r.Min {
-		return ErrInvalidDuration.Wrapf("min_remaining %s is less than extensions.challenge.min %s", d, r.Min)
-	}
-	if !ruling && d <= 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", d)
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than extensions.challenge.max %s", d, r.Max)
 	}
 	return nil
 }
@@ -331,15 +357,14 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 //   - an OPEN or UNDER_REVIEW challenge whose challenger the bank module
 //     blocks (a module account). Filing refuses such a challenger, since the
 //     bond could not be returned to it; but a ruling can still settle the
-//     challenge: a reject or close with slash_fraction 1 sends the
-//     challenger nothing. Any other ruling, an uphold included, fails on the
+//     challenge: a rejection with slash_fraction 1 sends the challenger
+//     nothing. Any other ruling, an uphold or close included, fails on the
 //     bank module's refusal and leaves the challenge as it was. Its date is
 //     held back meanwhile, as by any open challenge.
 //   - gaps in the challenge ids, and a challenge_seq above the highest id.
 //     Ids are only looked up, never counted or walked as a run; the next
 //     filing takes challenge_seq + 1, which no challenge has.
-//   - a min_challenge_period_end_time or challenge_period_end_time far in
-//     the future. It only holds back its date's finalization, and the dates
+//   - a challenge_period_end_time far in the future. It only holds back its date's finalization, and the dates
 //     after it, as a long extension would; nothing reads it as a duration or
 //     adds to it beyond extensions.challenge.max from the block's time.
 func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]DistributionRound) error {
@@ -519,7 +544,8 @@ func validateChallenge(c Challenge, d Distribution) error {
 }
 
 // validateSlashedAmount checks a resolved challenge's slashed_amount: in
-// the bond's coin, from 0 to the bond, and 0 if it was upheld.
+// the bond's coin, from 0 to the bond, and 0 if it was upheld or closed:
+// only a rejection slashes (D-53, D-54).
 func validateSlashedAmount(c Challenge) error {
 	s := c.SlashedAmount
 	if s == nil {
@@ -531,8 +557,8 @@ func validateSlashedAmount(c Challenge) error {
 	if s.Amount.IsNegative() || s.Amount.GT(c.Bond.Amount) {
 		return fmt.Errorf("slashed_amount %s is not from 0 to the bond %s", s, c.Bond)
 	}
-	if c.Status == ChallengeUpheld && !s.Amount.IsZero() {
-		return fmt.Errorf("an UPHELD challenge slashed nothing: its slashed_amount is 0, not %s", s)
+	if c.Status != ChallengeRejected && !s.Amount.IsZero() {
+		return fmt.Errorf("a %s challenge slashed nothing, since only a rejection slashes: its slashed_amount is 0, not %s", c.Status.ShortName(), s)
 	}
 	return nil
 }

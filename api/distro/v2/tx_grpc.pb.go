@@ -141,21 +141,21 @@ type MsgClient interface {
 	UpholdChallenge(ctx context.Context, in *MsgUpholdChallenge, opts ...grpc.CallOption) (*MsgUpholdChallengeResponse, error)
 	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
 	// of its bond to challenges.slashing.destination and returns the rest
-	// (D-54, D-139), and leaves at least min_remaining, or
-	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
-	// Signer holds challenge.reject; a resolution summary and URI are optional
-	// (D-126).
+	// (D-54, D-139), and on an APPROVED date leaves at least
+	// min_challenge_period_remaining, or extensions.challenge.min, of its
+	// challenge period (D-51, D-52). Signer holds challenge.reject; a
+	// resolution summary and URI are optional (D-126).
 	RejectChallenge(ctx context.Context, in *MsgRejectChallenge, opts ...grpc.CallOption) (*MsgRejectChallengeResponse, error)
 	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
 	// rejecting it, for example as a duplicate: it never makes anything stale,
-	// returns the bond less slash_fraction of it (default 0), and leaves the
-	// same least time as a rejection (D-51, D-52, D-53). Signer holds
+	// returns the whole bond, since slashing takes a rejection (D-53, D-54),
+	// and leaves the same least time as a rejection (D-51, D-52). Signer holds
 	// challenge.close; a resolution summary and URI are optional (D-126).
 	CloseChallenge(ctx context.Context, in *MsgCloseChallenge, opts ...grpc.CallOption) (*MsgCloseChallengeResponse, error)
-	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
-	// APPROVED or STALE date's challenge period, counted from now (D-50). It
-	// never shortens the period, and extensions do not add up. Signer holds
-	// challenge.extend.
+	// ExtendChallengePeriod moves an APPROVED date's challenge period end to
+	// now + min_challenge_period_remaining (D-50). It must move the end later:
+	// one that would not fails, so it never shortens the period, and
+	// extensions do not add up. Signer holds challenge.extend.
 	ExtendChallengePeriod(ctx context.Context, in *MsgExtendChallengePeriod, opts ...grpc.CallOption) (*MsgExtendChallengePeriodResponse, error)
 	// PauseDistributions pauses a distribution type from an effective date
 	// onward, dates not yet created included, or moves the effective date of
@@ -518,21 +518,21 @@ type MsgServer interface {
 	UpholdChallenge(context.Context, *MsgUpholdChallenge) (*MsgUpholdChallengeResponse, error)
 	// RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
 	// of its bond to challenges.slashing.destination and returns the rest
-	// (D-54, D-139), and leaves at least min_remaining, or
-	// extensions.challenge.min, of the date's challenge period (D-51, D-52).
-	// Signer holds challenge.reject; a resolution summary and URI are optional
-	// (D-126).
+	// (D-54, D-139), and on an APPROVED date leaves at least
+	// min_challenge_period_remaining, or extensions.challenge.min, of its
+	// challenge period (D-51, D-52). Signer holds challenge.reject; a
+	// resolution summary and URI are optional (D-126).
 	RejectChallenge(context.Context, *MsgRejectChallenge) (*MsgRejectChallengeResponse, error)
 	// CloseChallenge closes a challenge UNDER_REVIEW without upholding or
 	// rejecting it, for example as a duplicate: it never makes anything stale,
-	// returns the bond less slash_fraction of it (default 0), and leaves the
-	// same least time as a rejection (D-51, D-52, D-53). Signer holds
+	// returns the whole bond, since slashing takes a rejection (D-53, D-54),
+	// and leaves the same least time as a rejection (D-51, D-52). Signer holds
 	// challenge.close; a resolution summary and URI are optional (D-126).
 	CloseChallenge(context.Context, *MsgCloseChallenge) (*MsgCloseChallengeResponse, error)
-	// ExtendChallengePeriod leaves at least min_remaining of a VOTING,
-	// APPROVED or STALE date's challenge period, counted from now (D-50). It
-	// never shortens the period, and extensions do not add up. Signer holds
-	// challenge.extend.
+	// ExtendChallengePeriod moves an APPROVED date's challenge period end to
+	// now + min_challenge_period_remaining (D-50). It must move the end later:
+	// one that would not fails, so it never shortens the period, and
+	// extensions do not add up. Signer holds challenge.extend.
 	ExtendChallengePeriod(context.Context, *MsgExtendChallengePeriod) (*MsgExtendChallengePeriodResponse, error)
 	// PauseDistributions pauses a distribution type from an effective date
 	// onward, dates not yet created included, or moves the effective date of

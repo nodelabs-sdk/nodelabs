@@ -7,9 +7,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"cosmossdk.io/collections"
 	"google.golang.org/protobuf/encoding/protowire"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -44,22 +44,16 @@ func TestChallengeWindowEnd(t *testing.T) {
 	require.True(t, want.After(now))
 }
 
-// At approval challenge_period_end_time is the latest of now +
-// finalization.challenge_period, midnight(d+1) + min_challenge_window and
-// min_challenge_period_end_time (D-201, D-50). Network 2026-11-14 is
-// approved at its first tally, 2026-11-18 00:00:02, by one voter with
-// every license and all the power.
+// At approval challenge_period_end_time is the later of now +
+// finalization.challenge_period and midnight(d+1) + min_challenge_window
+// (D-201, D-50). Network 2026-11-14 is approved at its first tally,
+// 2026-11-18 00:00:02, by one voter with every license and all the power.
 func TestApprovalChallengeWindow(t *testing.T) {
-	approve := func(t *testing.T, window time.Duration, minEnd time.Time) types.Distribution {
+	approve := func(t *testing.T, window time.Duration) types.Distribution {
 		tf := newTallyFixture(t)
 		tf.edit(t, func(p *types.Params) { p.Finalization.MinChallengeWindow = window })
 		v := tf.voterWith(t, 100, 100)
 		tf.cast(t, v, "R")
-		if !minEnd.IsZero() {
-			d := distributionOf(t, tf.Fixture, "network", voteDate)
-			d.MinChallengePeriodEndTime = types.TimeRef(minEnd)
-			require.NoError(t, tf.Keeper.Distributions.Set(tf.Ctx, collections.Join("network", day(t, voteDate)), d))
-		}
 		ctx := tf.blockAt(t, firstTally)
 		require.Len(t, eventsOf(ctx, types.EventTypeDistributionApproved), 1)
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
@@ -67,24 +61,56 @@ func TestApprovalChallengeWindow(t *testing.T) {
 		return d
 	}
 	t.Run("off", func(t *testing.T) {
-		requireTime(t, at(t, "2026-11-21T00:00:02Z"), approve(t, 0, time.Time{}).ChallengePeriodEndTime)
+		requireTime(t, at(t, "2026-11-21T00:00:02Z"), approve(t, 0).ChallengePeriodEndTime)
 	})
 	t.Run("the window is latest", func(t *testing.T) {
-		d := approve(t, 10*types.Day, time.Time{})
+		d := approve(t, 10*types.Day)
 		requireTime(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
 	})
 	t.Run("the challenge period is latest", func(t *testing.T) {
-		d := approve(t, 6*types.Day, time.Time{})
+		d := approve(t, 6*types.Day)
 		requireTime(t, at(t, "2026-11-21T00:00:02Z"), d.ChallengePeriodEndTime)
 	})
-	t.Run("the minimum set before approval is latest", func(t *testing.T) {
-		d := approve(t, 10*types.Day, at(t, "2026-11-30T12:00:00Z"))
-		requireTime(t, at(t, "2026-11-30T12:00:00Z"), d.ChallengePeriodEndTime)
-	})
-	t.Run("the window beats the minimum", func(t *testing.T) {
-		d := approve(t, 10*types.Day, at(t, "2026-11-22T12:00:00Z"))
-		requireTime(t, at(t, "2026-11-25T00:00:00Z"), d.ChallengePeriodEndTime)
-	})
+}
+
+// A ruling before approval moves no time and stores nothing: approval
+// afterwards still starts a full challenge period, from the approval. Nov
+// 14 is VOTING when a challenge on it is rejected leaving the whole
+// challenge period, 72 hours, and closed leaving the minimum; it is
+// approved at its first tally, and its period ends 72 hours after that.
+func TestApprovalAfterRulingStartsFullPeriod(t *testing.T) {
+	tf := newTallyFixture(t)
+	v := tf.voterWith(t, 100, 100)
+	reviewer := sample.AccAddress()
+	grantChallengeActions(t, tf.Fixture, reviewer)
+	challenger := sample.AccAddress()
+	tf.Bank.Fund(challenger, stake(5_000))
+	p, err := tf.Keeper.GetParams(tf.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, 72*time.Hour, p.Finalization.ChallengePeriod)
+	ctx := tf.blockAt(t, "2026-11-17T12:00:00Z")
+	require.Equal(t, types.StatusVoting, statusOf(t, tf.Fixture, "network", voteDate))
+	before := distributionOf(t, tf.Fixture, "network", voteDate)
+	for _, close := range []bool{false, true} {
+		res, err := tf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: challenger, DistributionType: "network", Date: voteDate, Summary: "wrong"})
+		require.NoError(t, err)
+		_, err = tf.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: reviewer, ChallengeId: res.ChallengeId})
+		require.NoError(t, err)
+		if close {
+			_, err = tf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: reviewer, ChallengeId: res.ChallengeId})
+		} else {
+			_, err = tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: res.ChallengeId,
+				SlashFraction: dec("0"), MinChallengePeriodRemaining: dur(72 * time.Hour)})
+		}
+		require.NoError(t, err)
+	}
+	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended), "nothing moves before approval")
+	after := distributionOf(t, tf.Fixture, "network", voteDate)
+	require.Equal(t, before, after, "a ruling before approval stores nothing on the distribution")
+	tf.cast(t, v, "R")
+	ctx = tf.blockAt(t, firstTally)
+	require.Len(t, eventsOf(ctx, types.EventTypeDistributionApproved), 1)
+	requireTime(t, at(t, firstTally).Add(72*time.Hour), distributionOf(t, tf.Fixture, "network", voteDate).ChallengePeriodEndTime)
 }
 
 // MsgUpdateParams refuses a window that is not 0 and shorter than the

@@ -54,9 +54,8 @@ func requireApprovedRoot(t *testing.T, lc *liveChain, date string, want bool) {
 // voting and stale dates carry none of them; approved and finalized dates
 // all four. An uphold clears them on every date it makes stale, the round
 // keeping its approved root; after a reset the new round's approval writes
-// them again. next_tally_time is set only while VOTING, and
-// min_challenge_period_end_time only while VOTING or STALE. Each state
-// exports and imports with the same fields set.
+// them again. next_tally_time is set only while VOTING. Each state exports
+// and imports with the same fields set.
 func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	lc := recordsChain(t)
 	requireApprovedRoot(t, lc, "2026-12-01", true)
@@ -64,7 +63,6 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 		requireApprovedRoot(t, lc, date, true)
 		d := lc.dist(t, date)
 		require.Nil(t, d.NextTallyTime, date)
-		require.Nil(t, d.MinChallengePeriodEndTime, date)
 		require.NotNil(t, d.ChallengePeriodEndTime, date)
 	}
 	for _, date := range dates(t, "2026-12-05", "2026-12-07") {
@@ -74,17 +72,8 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	require.Nil(t, lc.dist(t, "2026-12-01").NextTallyTime)
 	lc.roundTrip(t)
 
-	// A least end on a VOTING date is kept until its approval.
-	ctx := lc.tx(t, "2026-12-08T10:00:00Z")
-	_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Date: "2026-12-06", MinRemaining: 30 * types.Day})
-	require.NoError(t, err)
-	require.NotNil(t, lc.dist(t, "2026-12-06").MinChallengePeriodEndTime)
-	minEnd := *lc.dist(t, "2026-12-06").MinChallengePeriodEndTime
-	lc.roundTrip(t)
-
 	// Uphold on Dec 3: Dec 3 and 4 from APPROVED, Dec 5 to 7 from VOTING.
-	ctx = lc.tx(t, "2026-12-08T10:00:05Z")
+	ctx := lc.tx(t, "2026-12-08T10:00:05Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-12-03"))
 	requireApprovedRoot(t, lc, "2026-12-02", true)
 	for _, date := range dates(t, "2026-12-03", "2026-12-07") {
@@ -95,13 +84,10 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	}
 	require.NotEmpty(t, lc.round(t, "2026-12-03", 1).ApprovedRoot, "the round keeps its approved root")
 	require.NotNil(t, lc.dist(t, "2026-12-03").ChallengePeriodEndTime, "kept until a reset")
-	requireTime(t, minEnd, lc.dist(t, "2026-12-06").MinChallengePeriodEndTime, "a STALE date keeps its least end")
 	lc.roundTrip(t)
 
-	// The reset clears the least end; the next round's approval writes the
-	// root and summary again.
+	// The next round's approval writes the root and summary again.
 	resetAndReopen(t, lc, at(t, "2026-12-08T11:00:00Z"))
-	require.Nil(t, lc.dist(t, "2026-12-06").MinChallengePeriodEndTime)
 	requireApprovedRoot(t, lc, "2026-12-03", false)
 	lc.run(t, at(t, "2026-12-08T12:00:02Z"), at(t, "2026-12-15T00:00:00Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-12-03")
@@ -111,29 +97,40 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	lc.roundTrip(t)
 }
 
-// At approval a least end is applied, then cleared with next_tally_time:
-// the challenge period ends no earlier than it.
-func TestApprovalAppliesAndClearsLeastEnd(t *testing.T) {
+// Before approval there is no challenge period to extend: an extension on
+// a VOTING date fails and stores nothing, and approval then starts a full
+// challenge period, finalization.challenge_period from the approval, and
+// clears next_tally_time.
+func TestApprovalStartsFullChallengePeriod(t *testing.T) {
 	lc := newLiveChain(t, "2026-12-01", 1)
 	lc.noVotes = true
 	lc.blockAt(t, at(t, "2026-12-02T00:00:02Z"))
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-12-01").Status)
+	before := lc.dist(t, "2026-12-01")
 	ctx := lc.tx(t, "2026-12-02T00:00:03Z")
 	_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Date: "2026-12-01", MinRemaining: 25 * types.Day})
-	require.NoError(t, err)
-	minEnd := *lc.dist(t, "2026-12-01").MinChallengePeriodEndTime
+		Date: "2026-12-01", MinChallengePeriodRemaining: 25 * types.Day})
+	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
+	require.Equal(t, before, lc.dist(t, "2026-12-01"))
 	lc.noVotes = false
-	lc.run(t, at(t, "2026-12-02T01:00:02Z"), at(t, "2026-12-08T00:00:00Z"), time.Hour, nil)
+	var approvedAt time.Time
+	lc.run(t, at(t, "2026-12-02T01:00:02Z"), at(t, "2026-12-08T00:00:00Z"), time.Hour, func(ctx sdk.Context) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
+			if attr(t, e, types.AttributeKeyDate) == "2026-12-01" {
+				approvedAt = ctx.BlockTime()
+			}
+		}
+	})
 	d := lc.dist(t, "2026-12-01")
 	require.Equal(t, types.StatusApproved, d.Status)
-	require.Nil(t, d.MinChallengePeriodEndTime, "applied, then cleared")
 	require.Nil(t, d.NextTallyTime)
-	requireTime(t, minEnd, d.ChallengePeriodEndTime, "the challenge period ends no earlier than the least end")
+	p, err := lc.Keeper.GetParams(lc.Ctx)
+	require.NoError(t, err)
+	require.False(t, approvedAt.IsZero())
+	requireTime(t, approvedAt.Add(p.Finalization.ChallengePeriod), d.ChallengePeriodEndTime)
 	res, err := queryServer(lc.Fixture).Distribution(lc.Ctx, &types.QueryDistributionRequest{DistributionType: "network", Date: "2026-12-01"})
 	require.NoError(t, err)
 	require.Nil(t, res.Distribution.NextTallyTime)
-	require.Nil(t, res.Distribution.MinChallengePeriodEndTime)
 	lc.roundTrip(t)
 }
 

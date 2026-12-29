@@ -129,7 +129,6 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "network.node.lite", Amount: math.NewInt(1000)}},
 		Algorithm:        1, SnapshotHeight: 12, SummaryLeafCount: 1}
 	full.ChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T00:00:00Z"))
-	full.MinChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T01:00:00Z"))
 	full.FinalizedHeight = 30
 	full.FinalizedTime = types.TimeRef(at(t, "2026-11-21T00:00:00Z"))
 	full.ClosedHeight = 31
@@ -165,7 +164,7 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 		record := distributionOf(t, f, "network", date)
 		require.Equal(t, types.NewDistributionView(record, e.Paused, e.ClaimedRewardCount, e.ClaimedRewardTotal), e, date)
 		if date == "2026-11-17" {
-			require.Equal(t, full.MinChallengePeriodEndTime, e.MinChallengePeriodEndTime)
+			require.Equal(t, full.ChallengePeriodEndTime, e.ChallengePeriodEndTime)
 			require.Equal(t, full.Root, e.Root)
 			require.Equal(t, full.OpenChallengeCount, e.OpenChallengeCount)
 		}

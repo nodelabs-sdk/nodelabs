@@ -149,7 +149,7 @@ func TestResetRefusals(t *testing.T) {
 	// Once the open challenge on Dec 5 is ruled on, every date resets.
 	_, err = lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: later})
 	require.NoError(t, err)
-	_, err = lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: later, SlashFraction: dec("0"), ResolutionSummary: "moot"})
+	_, err = lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: later, ResolutionSummary: "moot"})
 	require.NoError(t, err)
 	for _, date := range dates(t, "2026-12-03", "2026-12-07") {
 		require.NoError(t, lc.reset(ctx, date), date)
@@ -244,9 +244,7 @@ func TestUpholdAtScale(t *testing.T) {
 		})
 		require.NoError(t, err)
 		res.gas = gctx.GasMeter().GasConsumed()
-		ms := eventsOf(gctx, types.EventTypeDistributionsMarkedStale)
-		require.Len(t, ms, 1)
-		res.entries = len(strings.Split(attr(t, ms[0], types.AttributeKeyStaleDistributions), ","))
+		res.entries = len(eventsOf(gctx, types.EventTypeDistributionMarkedStale))
 		require.Equal(t, n, res.entries)
 		for d := start; d < start+uint32(n); d++ {
 			dist := lc.dist(t, types.DateFromDay(d))

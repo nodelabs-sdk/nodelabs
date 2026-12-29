@@ -373,7 +373,7 @@ func TestMetricsChallenges(t *testing.T) {
 
 	id = cf.file(t, ctx, "2026-11-01")
 	cf.review(t, ctx, id)
-	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0"), ResolutionSummary: "withdrawn"})
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
 	require.NoError(t, err)
 	requireCounter(t, sink, 1, keeper.MetricChallengeResolved, outcome(types.OutcomeClosed)...)
 	requireCounter(t, sink, 3, keeper.MetricChallengeFiled, net...)

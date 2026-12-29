@@ -239,7 +239,7 @@ with `nodelabsd query distro config`. Durations must be whole minutes.
 | `reward_denom` | none: the app must set it | 1 to 32 bytes, a valid denom |
 | `approval.voting_period_tolerance` | 10m | 0 to 60m |
 | `approval.lockstep` | false | must be false |
-| `extensions.challenge.min` / `.max` | 6h / 30d | each 0 to 90d, min at most max |
+| `extensions.challenge.min` / `.max` | 6h / 30d | min 0 to 24h, so never more than the shortest challenge period a network sets; max 0 to 90d; min at most max |
 | `extensions.resume.min` / `.max` | 6h / 30d | each 0 to 90d, min at most max |
 | `limits.max_challenge_summary_bytes` | 512 | 32 to 4096 |
 | `limits.max_evidence_summary_bytes` | 1024 | 64 to 4096 |
@@ -1272,8 +1272,8 @@ opening, and `approval.min_interval` since the type's previous approval) have
 passed; otherwise `next_tally_time` moves to when they will. A tally that
 approves nothing sets the next one `approval.tally_interval` later. An
 approval clears `next_tally_time`, which is set only while a date is
-`VOTING`, and applies then clears `min_challenge_period_end_time`, which is
-kept only on a `VOTING` or `STALE` date. After an
+`VOTING`, and starts a full challenge period: a ruling before approval
+moves no time. After an
 approval, the next `VOTING` date's tally is no earlier than
 `approval.min_interval` later. So dates of a type are approved in date order,
 at most one per block.
@@ -1417,17 +1417,29 @@ OPEN ──review──▶ UNDER_REVIEW ──uphold──▶ UPHELD    (bond re
 - Reviewing (`challenge.review`) ends evidence, support and withdrawals.
 - Each ruling needs its own action. Its explanation is optional: a short
   `resolution_summary` and a `resolution_uri` to a longer document on IPFS
-  (D-126). The challenge records `slashed_amount`, the part of the bond
-  actually slashed (0 for an uphold), not who ruled, which is in the event.
+  (D-126). The challenge records them and `slashed_amount`, the part of the
+  bond actually slashed (0 for an uphold or a close), not who ruled, which
+  is in the event. The events carry neither part of the explanation: the
+  `Challenge` query returns them.
 - An open or under-review challenge holds back its date's finalization, and
   so every later date of its type, and a reset.
-- A reject or close leaves at least `min_remaining` of the date's challenge
-  period (default `extensions.challenge.min`).
-- `MsgExtendChallengePeriod` (`challenge.extend`) leaves at least a given
-  time of a date's challenge period.
+- Only a rejection slashes. A close always returns the whole bond and never
+  reads the slash destination, so `challenge.close` can be granted more
+  widely than `challenge.reject` (D-53, D-54).
+- A reject or close on an `APPROVED` date leaves at least
+  `min_challenge_period_remaining` of its challenge period, and never less
+  than `extensions.challenge.min`. The time given is at least
+  `extensions.challenge.min` and at most `extensions.challenge.max` on an
+  `APPROVED` date, or `finalization.challenge_period` on a `VOTING` or
+  `STALE` one, where nothing moves, since approval starts a full challenge
+  period (D-51). A ruling that gives no time works in every status.
+- `MsgExtendChallengePeriod` (`challenge.extend`) moves an `APPROVED`
+  date's challenge period end to now plus a given time, which must be later
+  than its current end.
 
-**Slashing.** The slashed part, `truncate(bond × slash_fraction)` (recorded
-as `slashed_amount`), goes to
+**Slashing.** A rejection's `slash_fraction` is required: `0` slashes
+nothing. The slashed part, `truncate(bond × slash_fraction)` (recorded as
+`slashed_amount`), goes to
 `challenges.slashing.destination`: `SLASH_DESTINATION_COMMUNITY_POOL` (the
 default), `SLASH_DESTINATION_BURN` or `SLASH_DESTINATION_RECIPIENT` (with
 `challenges.slashing.recipient`). Parameters naming a destination the app
@@ -1437,14 +1449,22 @@ ruling checks it again.
 ### Staleness and reset
 
 An uphold makes the challenged date, if `VOTING` or `APPROVED`, and every
-later `VOTING` or `APPROVED` date of the type `STALE`
-(`distributions_marked_stale`). `WAITING` dates stay waiting. On each date
-made stale it clears `root`, `summary_root`, `rewards_root` and `summary`
-together (D-116), and `next_tally_time`; the round's record keeps its
-approved root, and the challenge period stays until a reset. It first
-checks that every such date's records agree with its status, and fails
-with `ErrRecordMismatch` before the bond is settled if one does not. A `STALE` date refuses votes, and holds back the opening, approval
-and finalization of every later date of its type.
+later `VOTING` or `APPROVED` date of the type `STALE`, one after a `STALE`
+date included, with one `distribution_marked_stale` for each, in date
+order. `WAITING` and `STALE` dates stay as they are and emit nothing. On
+each date made stale it clears `root`, `summary_root`, `rewards_root` and
+`summary` together (D-116), and `next_tally_time`; the round's record keeps
+its approved root, and the challenge period stays until a reset. Before
+anything changes, the bond included, it reads the challenged date and every
+later date of its type, whatever its status, and checks that none shows it
+was ever finalized: its status is `WAITING`, `VOTING`, `APPROVED` or
+`STALE`, its `finalized_height` is 0, its date is after the type's
+`last_finalized_day`, and it has no claims record. One that fails fails the
+uphold with `ErrRecordMismatch`, naming the date and what does not agree.
+The read is bounded by the type's unfinalized dates, at most one per day
+since its last finalized date, and costs two reads for each. A `STALE` date
+refuses votes, and holds back the opening, approval and finalization of
+every later date of its type.
 
 `MsgResetDistribution` (`distribution.reset`) returns a `STALE` date to
 `WAITING`. It needs records that agree with its status, no claim paid and
@@ -1477,8 +1497,7 @@ when all of these hold:
    (set at approval to the later of the approval time plus
    `finalization.challenge_period` and, when
    `finalization.min_challenge_window` is above 0, the end of the date plus
-   the window; then never earlier than `min_challenge_period_end_time`; or
-   later if a ruling, an extension or a resume moved it);
+   the window; or later if a ruling, an extension or a resume moved it);
 2. it is not paused;
 3. no challenge on it is `OPEN` or `UNDER_REVIEW`;
 4. the type's previous date was finalized at least
@@ -1840,9 +1859,9 @@ There are no messages for algorithms: they are code (see
 
 `finalization.min_challenge_window` (D-201) is the least time from the end
 of a date to the end of its challenge period. At approval the challenge
-period ends at the latest of the approval time plus
-`finalization.challenge_period`, the end of the date (midnight UTC after it)
-plus the window when it is above 0, and `min_challenge_period_end_time`. A
+period ends at the later of the approval time plus
+`finalization.challenge_period` and the end of the date (midnight UTC after
+it) plus the window when it is above 0. A
 second approval after a reset ends no earlier than the first did by the
 window. The parameters are checked together: a window above 0 below
 `approval.voting_period` + `finalization.challenge_period`, or above 60
@@ -2206,14 +2225,16 @@ challenge exists; it names the distribution
 (`ErrChallengeDistributionMismatch`); the grant;
 `UNDER_REVIEW` (`ErrChallengeNotUnderReview`, `ErrChallengeResolved`); its
 date counts it open and is `VOTING`, `APPROVED` or `STALE`
-(`ErrRecordMismatch`); every date it would make stale has records that
-agree with its status, a `finalized_height` of 0 and a date after its
-type's `last_finalized_day` (`ErrRecordMismatch`, before the bond is
-settled). Effects: the whole bond is returned from `distro_bonds` and
-`slashed_amount` is 0 of the bond's coin; the date and later
-`VOTING` or `APPROVED` dates of its type become `STALE`, each with `root`,
-`summary_root`, `rewards_root`, `summary` and `next_tally_time` cleared. Events:
-`distributions_marked_stale` (if any date changed), `challenge_resolved`.
+(`ErrRecordMismatch`); the challenged date and every later date of its
+type, whatever its status, is `WAITING`, `VOTING`, `APPROVED` or `STALE`,
+has a `finalized_height` of 0 and a date after its type's
+`last_finalized_day`, and has no claims record (`ErrRecordMismatch`, naming
+the date, before the bond is settled). Effects: the whole bond is returned
+from `distro_bonds` and `slashed_amount` is 0 of the bond's coin; the date
+and every later `VOTING` or `APPROVED` date of its type become `STALE`,
+each with `root`, `summary_root`, `rewards_root`, `summary` and
+`next_tally_time` cleared. Events: `challenge_upheld`, then one
+`distribution_marked_stale` for each date made stale, in date order.
 
 ```bash
 nodelabsd tx distro uphold-challenge 1 network $DATE --resolution-summary "Node X was counted twice" \
@@ -2226,46 +2247,56 @@ date); `--gas auto` covers it.
 ### MsgRejectChallenge and MsgCloseChallenge
 
 Signer: a holder of `challenge.reject` or `challenge.close`. Fields:
-`signer`, `challenge_id`, `distribution_type`, `date`, `slash_fraction`
-(0 to 1, default 0),
-`min_remaining` (optional), `resolution_summary` and `resolution_uri` (both
-optional, as for an uphold).
+`signer`, `challenge_id`, `distribution_type`, `date`, for a rejection
+`slash_fraction` (required, 0 to 1: `0` slashes nothing),
+`min_challenge_period_remaining` (optional), `resolution_summary` and
+`resolution_uri` (both optional, as for an uphold). A close has no
+`slash_fraction`: closing always returns the whole bond, and slashing takes
+a rejection (D-53, D-54).
 
-Checks, in order: the summary and URI (`ErrInvalidResolution`,
-`ErrInvalidText`); the fraction (`ErrInvalidSlashFraction`);
-`min_remaining`, default `extensions.challenge.min`, from that min to
-`extensions.challenge.max` (`ErrInvalidDuration`); the challenge; its
-distribution (`ErrChallengeDistributionMismatch`); the grant; `UNDER_REVIEW`; the date's
-record (`ErrRecordMismatch`); for a slash above zero, the destination
-(`ErrSlashDestinationUnavailable`). Effects: slash `truncate(bond ×
-slash_fraction)` from `distro_bonds` to the destination and return the rest
-to the challenger, recording the slashed part as
-`slashed_amount` in the bond's coin (0 when nothing is slashed); leave at
-least `min_remaining` of the date's challenge period. Events:
-`challenge_period_extended` (cause `rejection` or `close`, if a time moved),
-`challenge_resolved`.
+Checks, in order: a rejection's fraction, given and from 0 to 1
+(`ErrInvalidSlashFraction`); the summary and URI (`ErrInvalidResolution`,
+`ErrInvalidText`); the challenge; its distribution
+(`ErrChallengeDistributionMismatch`); the grant; `UNDER_REVIEW`; the date's
+record (`ErrRecordMismatch`), and on an `APPROVED` date its
+`challenge_period_end_time`; `min_challenge_period_remaining`, if given, at
+least `extensions.challenge.min` and at most `extensions.challenge.max` on
+an `APPROVED` date or `finalization.challenge_period` on a `VOTING` or
+`STALE` one (`ErrInvalidDuration`, giving the limit); for a rejection that
+slashes above zero, the destination (`ErrSlashDestinationUnavailable`). A
+close never reads the destination. Effects: a rejection slashes
+`truncate(bond × slash_fraction)` from `distro_bonds` to the destination
+and returns the rest to the challenger; a close returns all of it; the
+challenge records the slashed part as `slashed_amount` in the bond's coin
+(0 when nothing is slashed, and always for a close). On an `APPROVED` date
+`challenge_period_end_time` becomes the latest of its current value, now +
+`extensions.challenge.min` and now + `min_challenge_period_remaining`; on
+any other date no time moves. Events: `challenge_rejected` or
+`challenge_closed`, then `challenge_period_extended` (cause `rejection` or
+`close`) if the end moved.
 
 ```bash
-nodelabsd tx distro reject-challenge 1 network $DATE --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from validator $FLAGS
+nodelabsd tx distro reject-challenge 1 network $DATE --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-challenge-period-remaining 24h --from validator $FLAGS
 nodelabsd tx distro close-challenge 1 network $DATE --resolution-summary "A duplicate of challenge 2" --from validator $FLAGS
 ```
 
 ### MsgExtendChallengePeriod
 
 Signer: a holder of `challenge.extend`. Fields: `signer`,
-`distribution_type`, `day`, `min_remaining` (above 0, at most
-`extensions.challenge.max`), `reason` (optional). Checks: the reason; the
-duration (`ErrInvalidDuration`); the type (`ErrUnknownDistributionType`); the
-grant; the date exists and is `VOTING` or `APPROVED`
-(`ErrChallengePeriodNotExtendable`; a `STALE` date's reset would clear the
-extension, so it is extended once voting reopens, D-50; a ruling on a `STALE`
-date's challenge still goes through). On an `APPROVED` date the end moves to
-`now + min_remaining` if later; on a `VOTING` date the minimum end, applied
-at approval, does. A period already long enough changes nothing and
-emits nothing. Event: `challenge_period_extended` (cause `extension`).
+`distribution_type`, `date`, `min_challenge_period_remaining` (above 0, at
+most `extensions.challenge.max`). Checks: the duration
+(`ErrInvalidDuration`); the type (`ErrUnknownDistributionType`); the grant;
+the date exists and is `APPROVED` (`ErrChallengePeriodNotExtendable`:
+before approval there is no period to extend, and approval starts a full
+one; a `STALE` date's reset would clear it); its `challenge_period_end_time`
+is set (`ErrRecordMismatch`); now + `min_challenge_period_remaining` is
+later than that end (`ErrInvalidDuration`, giving the current end): an
+extension must move the end later, so one that would change nothing fails.
+Effects: the end moves to now + `min_challenge_period_remaining`. Event:
+`challenge_period_extended` (cause `extension`).
 
 ```bash
-nodelabsd tx distro extend-challenge-period network $DATE 48h --reason "More time to check" --from validator $FLAGS
+nodelabsd tx distro extend-challenge-period network $DATE 48h --from validator $FLAGS
 ```
 
 ### MsgPauseDistributions
@@ -2813,20 +2844,22 @@ root in the same form.
 | `challenge_supported` | challenge, `supporter` | file (for the challenger), support |
 | `challenge_support_withdrawn` | challenge, `supporter` | withdraw support |
 | `challenge_under_review` | challenge, `signer` | review |
-| `challenge_resolved` | challenge, `outcome` (`upheld`, `rejected`, `closed`), `signer`, `resolution_summary`, `resolution_uri`, `slash_fraction`, `slashed_amount` (the coin moved, `0` and the bond's denomination when nothing was), `slash_destination`, `amount_returned`, `min_remaining`, `stale_distributions` | uphold, reject, close |
-| `distributions_marked_stale` | challenge, `stale_distributions` (`type/date/round`, comma-joined) | uphold, when a date changed |
-| `challenge_period_extended` | distribution, `cause` (`extension`, `rejection`, `close`, `resume`), `challenge_id`, `signer`, `min_remaining`, `challenge_period_end_time`, `min_challenge_period_end_time` | extend, reject, close, resume; only when a time moved |
+| `challenge_upheld` | challenge, `signer`, `returned_amount` (the whole bond) | uphold |
+| `challenge_rejected` | challenge, `signer`, `slashed_amount` (the coin moved, `0` and the bond's denomination when nothing was), `slash_destination`, `slash_recipient`, `returned_amount` | reject |
+| `challenge_closed` | challenge, `signer`, `returned_amount` (the whole bond) | close |
+| `distribution_marked_stale` | distribution, `challenge_id` | uphold, one per date made `STALE`, in date order, after `challenge_upheld` |
+| `challenge_period_extended` | distribution, `cause` (`extension`, `rejection`, `close`, `resume`), `challenge_id`, `signer`, `challenge_period_end_time` | extend, reject, close, resume; only when the end moved |
 | `distributions_paused` | `distribution_type`, `effective_day`, `previous_effective_day`, `signer`, `reason` | pause |
 | `distributions_resumed` | `distribution_type`, `effective_day`, `lifted`, `released_from`, `released_to`, `extend`, `held_until`, `times_moved`, `signer`, `reason` | resume |
 | `distribution_reset` | distribution, `root` (the ended round's approved root), `signer`, `reason` | reset |
 | `reward_claimed` | distribution, `index`, `recipient`, `reward_type`, `amount`, `denom`, `claimer` | `MsgClaim`, one per paid item; a skipped item emits none |
 
 
-`slash_destination` is empty when nothing is slashed, and for a recipient it
-is `SLASH_DESTINATION_RECIPIENT:<address>`. On an `APPROVED` date
-`challenge_period_extended` sets `challenge_period_end_time`; on a `VOTING` or
-`STALE` date (a ruling; an extension refuses a `STALE` date) only
-`min_challenge_period_end_time` moves.
+`slash_destination` is the destination's name, empty when nothing is
+slashed; `slash_recipient` is the receiving address for
+`SLASH_DESTINATION_RECIPIENT`, else empty. `challenge_period_extended` is
+emitted only for an `APPROVED` date, the only status with a challenge period
+end that moves; a ruling on a `VOTING` or `STALE` date moves no time.
 
 **From genesis and upgrade handlers:** `snapshot_seeded` (`date`,
 `snapshot_height`) for each snapshot imported or seeded, and
@@ -3025,9 +3058,9 @@ statuses by their short names, such as `VOTING`.
 | 1153 | `ErrChallengeResolved` | Acting on a ruled challenge. |
 | 1154 | `ErrAlreadySupported` | The account already supports the challenge. |
 | 1155 | (retired) | Was `ErrNoVotingWeight`: support needs no weight (D-223); the code is never reused. |
-| 1156 | `ErrInvalidSlashFraction` | A slash fraction outside 0 to 1. |
-| 1157 | (retired) | Was `ErrBelowMinExtend`. A ruling's `min_remaining` outside `extensions.challenge.min` to `.max` fails with `ErrInvalidDuration`; the code is never reused. |
-| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum. |
+| 1156 | `ErrInvalidSlashFraction` | A rejection with no `slash_fraction` (required; 0 slashes nothing), or one outside 0 to 1. |
+| 1157 | (retired) | Was `ErrBelowMinExtend`. A ruling's `min_challenge_period_remaining` outside its limits fails with `ErrInvalidDuration`; the code is never reused. |
+| 1158 | `ErrInvalidDuration` | A duration negative, zero where it must be above 0, below its minimum or above its maximum, or an extension that would not move the challenge period end later. |
 | 1159 | `ErrAlreadyPaused` | Pausing from a later date than the current pause. |
 | 1160 | `ErrNotPaused` | Resuming a type not paused. |
 | 1161 | `ErrInvalidResumeDate` | Resuming to a date not after the pause's. |
@@ -3075,7 +3108,7 @@ statuses by their short names, such as `VOTING`.
 | 1203 | (retired) | Was `ErrNoWallets`. The module holds no wallets (D-204); the code is never reused. |
 | 1204 | (retired) | Was `ErrDuplicateWallet`, likewise; the code is never reused. |
 | 1205 | `ErrChallengeBondNotSet` | Filing a challenge while `challenges.bond` is unset. |
-| 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `VOTING` or `APPROVED`. |
+| 1206 | `ErrChallengePeriodNotExtendable` | Extending the challenge period of a date not `APPROVED`. |
 | 1207 | `ErrInvalidAmount` | A claim item's amount below 1 or not fitting in 256 bits. |
 | 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
 | 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
@@ -3450,13 +3483,14 @@ date or a failed total check fails the message.
 
 - Lifecycle: `distribution_created`, `distribution_opened`, `tally_run`,
   `distribution_approved`, `distribution_finalized`, `distribution_closed`,
-  `finalization_blocked`, `distributions_marked_stale`, `distribution_reset`,
+  `finalization_blocked`, `distribution_marked_stale`, `distribution_reset`,
   `distributions_paused`, `distributions_resumed`,
   `challenge_period_extended`.
 - Votes: `vote`, `snapshot_height_mismatch`, `voting_agent_authorized`,
   `voting_agent_revoked`.
 - Challenges: `challenge_filed`, `challenge_evidence_added`,
-  `challenge_supported`, `challenge_under_review`, `challenge_resolved`.
+  `challenge_supported`, `challenge_under_review`, `challenge_upheld`,
+  `challenge_rejected`, `challenge_closed`.
 - Payments: `reward_claimed`.
 - Configuration: `params_updated`, `trusted_operators_changed`,
   `snapshot_*`, `distribution_type_*`,

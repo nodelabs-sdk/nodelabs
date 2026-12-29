@@ -135,48 +135,18 @@ func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, retu
 	return nil
 }
 
-// applyMinRemaining makes sure at least minRemaining is left of a date's
-// challenge period from now (D-50 to D-52). On an APPROVED date the end
-// moves to now + minRemaining if that is later. On a VOTING or STALE date,
-// whose end is set at approval, the minimum moves to now + minRemaining if
-// that is later, and approval applies it. On a STALE date that was approved
-// only the minimum moves too, as the Technical reference words it: the
-// stored end is left as it was until a reset clears both, so the minimum
-// may then be after the end (genesis compares them only on a date APPROVED
-// or later). A time left already at least
-// minRemaining changes nothing, so repeated rulings do not add up. It writes
-// the date and emits EventChallengePeriodExtended only when something
-// moved.
-func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, minRemaining time.Duration,
-	cause, challengeID, signer string,
-) error {
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	least := sdkCtx.BlockTime().UTC().Add(minRemaining)
-	endAttr := ""
-	switch {
-	case d.Status == types.StatusApproved:
-		// Also guards the dereference below.
-		if err := requireChallengePeriodEnd(*d); err != nil {
-			return err
-		}
-		if !d.ChallengePeriodEndTime.Before(least) {
-			return nil
-		}
-		d.ChallengePeriodEndTime = types.TimeRef(least)
-		endAttr = formatTime(least)
-	case types.IsChallengeable(d.Status):
-		if d.MinChallengePeriodEndTime != nil && !d.MinChallengePeriodEndTime.Before(least) {
-			return nil
-		}
-		d.MinChallengePeriodEndTime = types.TimeRef(least)
-	default:
-		return nil
+// extendChallengePeriod moves an APPROVED date's challenge_period_end_time
+// to least if that is later (D-50 to D-52), writes the date and reports
+// whether it moved. It never moves the end earlier, so rulings and
+// extensions do not add up. The caller has checked that the date is
+// APPROVED with an end (requireChallengePeriodEnd); any other date is left
+// as it is, since approval starts a full challenge period.
+func (k Keeper) extendChallengePeriod(ctx context.Context, d *types.Distribution, least time.Time) (bool, error) {
+	if d.Status != types.StatusApproved || d.ChallengePeriodEndTime == nil || !d.ChallengePeriodEndTime.Before(least) {
+		return false, nil
 	}
-	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
-		return err
-	}
-	sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(*d, cause, challengeID, signer, minRemaining, endAttr))
-	return nil
+	d.ChallengePeriodEndTime = types.TimeRef(least)
+	return true, k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d)
 }
 
 // requireChallengePeriodEnd fails with ErrRecordMismatch for an APPROVED
@@ -190,20 +160,17 @@ func requireChallengePeriodEnd(d types.Distribution) error {
 	return nil
 }
 
-// challengePeriodExtendedEvent is EventChallengePeriodExtended for d after
-// its times moved: the cause, the challenge (empty for none), the signer,
-// the hold applied, challenge_period_end as given (empty when it did not
-// move) and d's min_challenge_period_end_time (empty when unset). A ruling,
-// a close and a resume all emit it through this one builder.
-func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string, minRemaining time.Duration, endAttr string) sdk.Event {
-	minAttr := formatOptionalTime(d.MinChallengePeriodEndTime)
+// challengePeriodExtendedEvent is EventChallengePeriodExtended for an
+// APPROVED date whose challenge period end moved later: the cause, the
+// challenge (empty for none), the signer and the new
+// challenge_period_end_time. An extension, a rejection, a close and a
+// resume all emit it through this one builder.
+func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string) sdk.Event {
 	return sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyCause, cause),
 		sdk.NewAttribute(types.AttributeKeyChallengeID, challengeID),
 		sdk.NewAttribute(types.AttributeKeySigner, signer),
-		sdk.NewAttribute(types.AttributeKeyMinRemaining, minRemaining.String()),
-		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, endAttr),
-		sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...)
+		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatOptionalTime(d.ChallengePeriodEndTime)))...)
 }
 
 // supportWeights is one supporter's weight in each enabled voter group now.

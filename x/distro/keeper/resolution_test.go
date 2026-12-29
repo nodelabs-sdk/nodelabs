@@ -18,7 +18,7 @@ import (
 )
 
 // rulingKinds are the three rulings, each sent with a summary, a URI and a
-// slash fraction (ignored by an uphold).
+// slash fraction, which only a rejection has.
 var rulingKinds = map[string]func(cf *challengeFixture, ctx sdk.Context, id uint64, summary, uri, fraction string) error{
 	"uphold": func(cf *challengeFixture, ctx sdk.Context, id uint64, summary, uri, _ string) error {
 		_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id,
@@ -30,16 +30,24 @@ var rulingKinds = map[string]func(cf *challengeFixture, ctx sdk.Context, id uint
 			SlashFraction: dec(fraction), ResolutionSummary: summary, ResolutionUri: uri})
 		return err
 	},
-	"close": func(cf *challengeFixture, ctx sdk.Context, id uint64, summary, uri, fraction string) error {
+	"close": func(cf *challengeFixture, ctx sdk.Context, id uint64, summary, uri, _ string) error {
 		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id,
-			SlashFraction: dec(fraction), ResolutionSummary: summary, ResolutionUri: uri})
+			ResolutionSummary: summary, ResolutionUri: uri})
 		return err
 	},
 }
 
+// rulingEvents are the event each ruling emits.
+var rulingEvents = map[string]string{
+	"uphold": types.EventTypeChallengeUpheld,
+	"reject": types.EventTypeChallengeRejected,
+	"close":  types.EventTypeChallengeClosed,
+}
+
 // Each ruling takes an optional resolution summary and URI, each without the
-// other, both or neither (D-126). The record keeps them, the event carries
-// them with the signer, and who ruled is not on the record. A summary or
+// other, both or neither (D-126). The record keeps them and the Challenge
+// query returns them; the ruling's event names the signer but carries
+// neither; and who ruled is not on the record. A summary or
 // URI too long for the configured limits, a URI that isn't IPFS and one
 // with an invalid CID fail with ErrInvalidResolution and change nothing.
 func TestRulingResolutionIsOptional(t *testing.T) {
@@ -63,11 +71,17 @@ func TestRulingResolutionIsOptional(t *testing.T) {
 				require.True(t, types.IsResolved(c.Status))
 				require.Equal(t, e.summary, c.ResolutionSummary)
 				require.Equal(t, e.uri, c.ResolutionUri)
-				ev := eventsOf(ctx, types.EventTypeChallengeResolved)
+				got, err := queryServer(cf.Fixture).Challenge(ctx, &types.QueryChallengeRequest{ChallengeId: id})
+				require.NoError(t, err)
+				require.Equal(t, e.summary, got.Challenge.ResolutionSummary)
+				require.Equal(t, e.uri, got.Challenge.ResolutionUri)
+				ev := eventsOf(ctx, rulingEvents[kind])
 				require.Len(t, ev, 1)
 				require.Equal(t, cf.reviewer, attr(t, ev[0], types.AttributeKeySigner), "the event names who ruled")
-				require.Equal(t, e.summary, attr(t, ev[0], types.AttributeKeyResolutionSummary))
-				require.Equal(t, e.uri, attr(t, ev[0], types.AttributeKeyResolutionURI))
+				for _, a := range ev[0].Attributes {
+					require.NotContains(t, []string{"resolution_summary", "resolution_uri"}, a.Key, "the explanation is not in the event")
+				}
+				requireNoRetiredEvents(t, ctx)
 				js, err := codec.ProtoMarshalJSON(&c, nil)
 				require.NoError(t, err)
 				require.NotContains(t, string(js), "resolved_by")
@@ -110,7 +124,7 @@ func TestRulingResolutionValidateBasic(t *testing.T) {
 			return &types.MsgUpholdChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
 		},
 		"reject": func(s, u string) sdk.Msg {
-			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
+			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", SlashFraction: math.LegacyZeroDec(), ResolutionSummary: s, ResolutionUri: u}
 		},
 		"close": func(s, u string) sdk.Msg {
 			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: s, ResolutionUri: u}
@@ -131,9 +145,10 @@ func TestRulingResolutionValidateBasic(t *testing.T) {
 }
 
 // slashed_amount is unset until a challenge is resolved, then the amount the
-// ruling moved, in the bond's coin: 0 for an uphold and for a ruling with no
-// slash, truncate(bond × fraction) otherwise, the whole bond for a fraction
-// of 1. The record, the event and the coins moved agree.
+// ruling moved, in the bond's coin: 0 for an uphold and a close, which never
+// slash, and for a rejection of 0; truncate(bond × fraction) otherwise, the
+// whole bond for a fraction of 1. The record, the events' returned_amount
+// (and a rejection's slashed_amount) and the coins moved agree.
 func TestSlashedAmount(t *testing.T) {
 	cases := []struct {
 		name, kind, fraction string
@@ -141,13 +156,12 @@ func TestSlashedAmount(t *testing.T) {
 	}{
 		{"upheld", "uphold", "0.5", 0},
 		{"rejected with no slash", "reject", "0", 0},
-		{"closed with no slash", "close", "0", 0},
+		{"closed", "close", "", 0},
 		// 1,000 × 0.0015 = 1.5: truncated to 1.
 		{"rejected with a fraction that truncates", "reject", "0.0015", 1},
 		// 1,000 × 0.3337 = 333.7: truncated to 333.
-		{"closed with a fraction that truncates", "close", "0.3337", 333},
+		{"rejected with another fraction that truncates", "reject", "0.3337", 333},
 		{"rejected with the whole bond", "reject", "1", 1_000},
-		{"closed with the whole bond", "close", "1", 1_000},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -167,10 +181,12 @@ func TestSlashedAmount(t *testing.T) {
 			got := challengeOf(t, cf.Fixture, id).SlashedAmount
 			require.NotNil(t, got)
 			require.Equal(t, stake(c.want), *got)
-			ev := eventsOf(ctx, types.EventTypeChallengeResolved)
+			ev := eventsOf(ctx, rulingEvents[c.kind])
 			require.Len(t, ev, 1)
-			require.Equal(t, got.String(), attr(t, ev[0], types.AttributeKeySlashedAmount))
-			require.Equal(t, stake(1_000-c.want).String(), attr(t, ev[0], types.AttributeKeyAmountReturned))
+			if c.kind == "reject" {
+				require.Equal(t, got.String(), attr(t, ev[0], types.AttributeKeySlashedAmount))
+			}
+			require.Equal(t, stake(1_000-c.want).String(), attr(t, ev[0], types.AttributeKeyReturnedAmount))
 			require.Equal(t, math.NewInt(c.want), cf.Pool.Balance().AmountOf("stake").Sub(pool.AmountOf("stake")), "the amount moved")
 			require.Equal(t, stake(10_000-c.want), cf.Bank.Balance(cf.challenger, "stake"))
 		})
@@ -179,8 +195,8 @@ func TestSlashedAmount(t *testing.T) {
 
 // Challenges resolved with and without an explanation, and with and
 // without a slash, are exported and imported unchanged. Genesis refuses a
-// slashed_amount above the bond, in another coin, or on an unresolved
-// challenge.
+// slashed_amount above the bond, in another coin, on an unresolved
+// challenge, or above 0 on an upheld or closed one.
 func TestResolvedChallengesRoundTrip(t *testing.T) {
 	cf := tallyChallengeFixture(t)
 	ctx := cf.tx(t, "2026-11-18T00:30:00Z")
@@ -225,6 +241,8 @@ func TestResolvedChallengesRoundTrip(t *testing.T) {
 		"unresolved":      func(gs *types.GenesisState) { at(gs, open).SlashedAmount = ptrCoin(stake(0)) },
 		"resolved, unset": func(gs *types.GenesisState) { at(gs, ids[1]).SlashedAmount = nil },
 		"upheld, slashed": func(gs *types.GenesisState) { at(gs, ids[3]).SlashedAmount = ptrCoin(stake(1)) },
+		// Only a rejection slashes: a closed challenge's slashed_amount is 0.
+		"closed, slashed": func(gs *types.GenesisState) { at(gs, ids[1]).SlashedAmount = ptrCoin(stake(1)) },
 	}
 	for name, edit := range edits {
 		gs, err := cf.Keeper.ExportGenesis(cf.Ctx)

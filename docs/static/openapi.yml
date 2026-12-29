@@ -6815,15 +6815,6 @@ paths:
                         ends; null
 
                         before approval.
-                    min_challenge_period_end_time:
-                      type: string
-                      format: date-time
-                      description: >-
-                        min_challenge_period_end_time is a minimum
-                        challenge-period end set
-
-                        before approval, applied at approval; null when none is
-                        set.
                     finalized_height:
                       type: string
                       format: int64
@@ -7216,15 +7207,6 @@ paths:
                       ends; null
 
                       before approval.
-                  min_challenge_period_end_time:
-                    type: string
-                    format: date-time
-                    description: >-
-                      min_challenge_period_end_time is a minimum
-                      challenge-period end set
-
-                      before approval, applied at approval; null when none is
-                      set.
                   finalized_height:
                     type: string
                     format: int64
@@ -11242,8 +11224,8 @@ paths:
       summary: |-
         CloseChallenge closes a challenge UNDER_REVIEW without upholding or
         rejecting it, for example as a duplicate: it never makes anything stale,
-        returns the bond less slash_fraction of it (default 0), and leaves the
-        same least time as a rejection (D-51, D-52, D-53). Signer holds
+        returns the whole bond, since slashing takes a rejection (D-53, D-54),
+        and leaves the same least time as a rejection (D-51, D-52). Signer holds
         challenge.close; a resolution summary and URI are optional (D-126).
       operationId: Msg_CloseChallenge
       responses:
@@ -11302,14 +11284,9 @@ paths:
                   required, and
 
                   the challenge's own.
-              slash_fraction:
+              min_challenge_period_remaining:
                 type: string
-                description: >-
-                  slash_fraction is the share of the bond slashed, 0 to 1; empty
-                  means 0.
-              min_remaining:
-                type: string
-                description: min_remaining is as for a rejection.
+                description: min_challenge_period_remaining is as for a rejection.
               resolution_summary:
                 type: string
                 description: 'resolution_summary is as for an uphold: optional.'
@@ -11322,10 +11299,10 @@ paths:
   /nodelabs/distro/tx/extend_challenge_period:
     post:
       summary: |-
-        ExtendChallengePeriod leaves at least min_remaining of a VOTING,
-        APPROVED or STALE date's challenge period, counted from now (D-50). It
-        never shortens the period, and extensions do not add up. Signer holds
-        challenge.extend.
+        ExtendChallengePeriod moves an APPROVED date's challenge period end to
+        now + min_challenge_period_remaining (D-50). It must move the end later:
+        one that would not fails, so it never shortens the period, and
+        extensions do not add up. Signer holds challenge.extend.
       operationId: Msg_ExtendChallengePeriod
       responses:
         '200':
@@ -11373,16 +11350,19 @@ paths:
               date:
                 type: string
                 description: date is its date, YYYY-MM-DD.
-              min_remaining:
+              min_challenge_period_remaining:
                 type: string
                 description: >-
-                  min_remaining is the least challenge time left, counted from
-                  now:
+                  min_challenge_period_remaining is the least challenge time
+                  left,
 
-                  required, above 0 and at most extensions.challenge.max.
-              reason:
-                type: string
-                description: reason is why, at most limits.max_reason_bytes. Optional.
+                  counted from now: required, above 0 and at most
+
+                  extensions.challenge.max. Now plus it must be later than the
+                  date's
+
+                  challenge_period_end_time: an extension must move the end
+                  later.
             description: >-
               MsgExtendChallengePeriod is the Msg/ExtendChallengePeriod request
               type.
@@ -11644,10 +11624,10 @@ paths:
       summary: |-
         RejectChallenge rejects a challenge UNDER_REVIEW, slashes slash_fraction
         of its bond to challenges.slashing.destination and returns the rest
-        (D-54, D-139), and leaves at least min_remaining, or
-        extensions.challenge.min, of the date's challenge period (D-51, D-52).
-        Signer holds challenge.reject; a resolution summary and URI are optional
-        (D-126).
+        (D-54, D-139), and on an APPROVED date leaves at least
+        min_challenge_period_remaining, or extensions.challenge.min, of its
+        challenge period (D-51, D-52). Signer holds challenge.reject; a
+        resolution summary and URI are optional (D-126).
       operationId: Msg_RejectChallenge
       responses:
         '200':
@@ -11710,20 +11690,28 @@ paths:
               slash_fraction:
                 type: string
                 description: >-
-                  slash_fraction is the share of the bond slashed, 0 to 1; empty
-                  means 0
+                  slash_fraction is the share of the bond slashed, 0 to 1
+                  (D-54):
 
-                  (D-54).
-              min_remaining:
+                  required, else ErrInvalidSlashFraction. 0 slashes nothing.
+              min_challenge_period_remaining:
                 type: string
                 description: >-
-                  min_remaining is the least challenge time left, counted from
-                  now:
+                  min_challenge_period_remaining is the least challenge time
+                  left after
 
-                  optional, at least extensions.challenge.min and at most
+                  the ruling, counted from now: optional, at least
 
-                  extensions.challenge.max. Absent means
-                  extensions.challenge.min.
+                  extensions.challenge.min, and at most extensions.challenge.max
+                  on an
+
+                  APPROVED date or finalization.challenge_period on a VOTING or
+                  STALE
+
+                  one. Only an APPROVED date's end moves: to the latest of its
+                  current
+
+                  value, now + extensions.challenge.min and now + this.
               resolution_summary:
                 type: string
                 description: 'resolution_summary is as for an uphold: optional.'
@@ -17225,12 +17213,6 @@ definitions:
         description: |-
           challenge_period_end_time is when its challenge period ends; null
           before approval.
-      min_challenge_period_end_time:
-        type: string
-        format: date-time
-        description: |-
-          min_challenge_period_end_time is a minimum challenge-period end set
-          before approval, applied at approval; null when none is set.
       finalized_height:
         type: string
         format: int64
@@ -19238,14 +19220,6 @@ definitions:
             description: |-
               challenge_period_end_time is when its challenge period ends; null
               before approval.
-          min_challenge_period_end_time:
-            type: string
-            format: date-time
-            description: >-
-              min_challenge_period_end_time is a minimum challenge-period end
-              set
-
-              before approval, applied at approval; null when none is set.
           finalized_height:
             type: string
             format: int64
@@ -19697,14 +19671,6 @@ definitions:
                 null
 
                 before approval.
-            min_challenge_period_end_time:
-              type: string
-              format: date-time
-              description: >-
-                min_challenge_period_end_time is a minimum challenge-period end
-                set
-
-                before approval, applied at approval; null when none is set.
             finalized_height:
               type: string
               format: int64
@@ -22484,14 +22450,9 @@ definitions:
         description: |-
           date is the challenged distribution's date, YYYY-MM-DD: required, and
           the challenge's own.
-      slash_fraction:
+      min_challenge_period_remaining:
         type: string
-        description: >-
-          slash_fraction is the share of the bond slashed, 0 to 1; empty means
-          0.
-      min_remaining:
-        type: string
-        description: min_remaining is as for a rejection.
+        description: min_challenge_period_remaining is as for a rejection.
       resolution_summary:
         type: string
         description: 'resolution_summary is as for an uphold: optional.'
@@ -22514,14 +22475,13 @@ definitions:
       date:
         type: string
         description: date is its date, YYYY-MM-DD.
-      min_remaining:
+      min_challenge_period_remaining:
         type: string
         description: |-
-          min_remaining is the least challenge time left, counted from now:
-          required, above 0 and at most extensions.challenge.max.
-      reason:
-        type: string
-        description: reason is why, at most limits.max_reason_bytes. Optional.
+          min_challenge_period_remaining is the least challenge time left,
+          counted from now: required, above 0 and at most
+          extensions.challenge.max. Now plus it must be later than the date's
+          challenge_period_end_time: an extension must move the end later.
     description: MsgExtendChallengePeriod is the Msg/ExtendChallengePeriod request type.
   distro.v2.MsgExtendChallengePeriodResponse:
     type: object
@@ -22663,14 +22623,17 @@ definitions:
       slash_fraction:
         type: string
         description: |-
-          slash_fraction is the share of the bond slashed, 0 to 1; empty means 0
-          (D-54).
-      min_remaining:
+          slash_fraction is the share of the bond slashed, 0 to 1 (D-54):
+          required, else ErrInvalidSlashFraction. 0 slashes nothing.
+      min_challenge_period_remaining:
         type: string
         description: |-
-          min_remaining is the least challenge time left, counted from now:
-          optional, at least extensions.challenge.min and at most
-          extensions.challenge.max. Absent means extensions.challenge.min.
+          min_challenge_period_remaining is the least challenge time left after
+          the ruling, counted from now: optional, at least
+          extensions.challenge.min, and at most extensions.challenge.max on an
+          APPROVED date or finalization.challenge_period on a VOTING or STALE
+          one. Only an APPROVED date's end moves: to the latest of its current
+          value, now + extensions.challenge.min and now + this.
       resolution_summary:
         type: string
         description: 'resolution_summary is as for an uphold: optional.'

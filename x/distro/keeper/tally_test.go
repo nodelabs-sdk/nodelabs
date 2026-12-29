@@ -280,7 +280,6 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.Equal(t, summary.RewardsRoot, d.RewardsRoot)
 		require.Equal(t, root, d.Root, "the root is stored on the distribution")
 		require.Nil(t, d.NextTallyTime, "approval clears next_tally_time")
-		require.Nil(t, d.MinChallengePeriodEndTime, "approval clears min_challenge_period_end_time")
 		approvedTally := tf.record(t, "network", voteDate, 1)
 		require.True(t, approvedTally.Approved)
 		require.Equal(t, root, approvedTally.ApprovedRoot, "the same root in the tally and the round")

@@ -18,12 +18,12 @@ import (
 )
 
 const (
-	flagSlashFraction     = "slash-fraction"
-	flagMinRemaining      = "min-remaining"
-	flagResolutionSummary = "resolution-summary"
-	flagResolutionURI     = "resolution-uri"
-	flagEvidenceSummary   = "evidence-summary"
-	flagEvidenceURI       = "evidence-uri"
+	flagSlashFraction               = "slash-fraction"
+	flagMinChallengePeriodRemaining = "min-challenge-period-remaining"
+	flagResolutionSummary           = "resolution-summary"
+	flagResolutionURI               = "resolution-uri"
+	flagEvidenceSummary             = "evidence-summary"
+	flagEvidenceURI                 = "evidence-uri"
 )
 
 // The filing and evidence commands are custom because the bond is a coin
@@ -130,49 +130,31 @@ func parseChallengeID(s string) (uint64, error) {
 
 // The reject and close commands are custom because the slash fraction is a
 // LegacyDec, which autocli in this SDK version sends as the decimal text,
-// not the integer form the message's encoding needs.
-
-// rulingFields are a reject or close command's values.
-type rulingFields struct {
-	signer                 string
-	id                     uint64
-	distributionType, date string
-	fraction               math.LegacyDec
-	minRemaining           *time.Duration
-	summary, uri           string
-}
+// not the integer form the message's encoding needs. Close has no slash
+// fraction, and shares the reject command's shape so the two take the same
+// arguments and flags otherwise.
 
 // CmdRejectChallenge is reject-challenge [challenge-id] [distribution-type]
-// [date].
+// [date] --slash-fraction, which is required: 0 slashes nothing.
 func CmdRejectChallenge() *cobra.Command {
 	return rulingCmd("reject-challenge",
-		"Reject a challenge under review, slashing --slash-fraction of its bond and leaving at least --min-remaining of the challenge period (needs challenge.reject)",
-		`nodelabsd tx distro reject-challenge 1 network 2026-11-14 --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-remaining 24h --from reviewer`,
-		func(f rulingFields) sdk.Msg {
-			return &types.MsgRejectChallenge{
-				Signer: f.signer, ChallengeId: f.id, DistributionType: f.distributionType, Date: f.date,
-				SlashFraction: f.fraction, MinRemaining: f.minRemaining,
-				ResolutionSummary: f.summary, ResolutionUri: f.uri,
-			}
-		})
+		"Reject a challenge under review, slashing --slash-fraction of its bond, which is required (0 slashes nothing); "+
+			"on an APPROVED distribution, leave at least --min-challenge-period-remaining of the challenge period (needs challenge.reject)",
+		`nodelabsd tx distro reject-challenge 1 network 2026-11-14 --resolution-summary "The tree is correct" --slash-fraction 0.2 --min-challenge-period-remaining 24h --from reviewer`,
+		true, RejectChallengeMsg)
 }
 
 // CmdCloseChallenge is close-challenge [challenge-id] [distribution-type]
 // [date].
 func CmdCloseChallenge() *cobra.Command {
 	return rulingCmd("close-challenge",
-		"Close a challenge under review without a finding, slashing --slash-fraction of its bond and leaving at least --min-remaining of the challenge period (needs challenge.close)",
+		"Close a challenge under review without a finding, returning its whole bond (to slash it, reject it instead); "+
+			"on an APPROVED distribution, leave at least --min-challenge-period-remaining of the challenge period (needs challenge.close)",
 		`nodelabsd tx distro close-challenge 1 network 2026-11-14 --resolution-summary "A duplicate of challenge 2" --from reviewer`,
-		func(f rulingFields) sdk.Msg {
-			return &types.MsgCloseChallenge{
-				Signer: f.signer, ChallengeId: f.id, DistributionType: f.distributionType, Date: f.date,
-				SlashFraction: f.fraction, MinRemaining: f.minRemaining,
-				ResolutionSummary: f.summary, ResolutionUri: f.uri,
-			}
-		})
+		false, CloseChallengeMsg)
 }
 
-func rulingCmd(use, short, example string, build func(rulingFields) sdk.Msg) *cobra.Command {
+func rulingCmd(use, short, example string, slashes bool, build func(cmd *cobra.Command, signer string, args []string) (sdk.Msg, error)) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     use + " [challenge-id] [distribution-type] [date]",
 		Short:   short,
@@ -183,37 +165,78 @@ func rulingCmd(use, short, example string, build func(rulingFields) sdk.Msg) *co
 			if err != nil {
 				return err
 			}
-			id, err := parseChallengeID(args[0])
+			msg, err := build(cmd, clientCtx.GetFromAddress().String(), args)
 			if err != nil {
 				return err
 			}
-			fraction := math.LegacyZeroDec()
-			if s, _ := cmd.Flags().GetString(flagSlashFraction); s != "" {
-				if fraction, err = math.LegacyNewDecFromStr(s); err != nil {
-					return fmt.Errorf("invalid --%s %q: %w", flagSlashFraction, s, err)
-				}
-			}
-			var min *time.Duration
-			if cmd.Flags().Changed(flagMinRemaining) {
-				d, err := cmd.Flags().GetDuration(flagMinRemaining)
-				if err != nil {
-					return err
-				}
-				min = &d
-			}
-			summary, _ := cmd.Flags().GetString(flagResolutionSummary)
-			uri, _ := cmd.Flags().GetString(flagResolutionURI)
-			msg := build(rulingFields{
-				signer: clientCtx.GetFromAddress().String(), id: id, distributionType: args[1], date: args[2],
-				fraction: fraction, minRemaining: min, summary: summary, uri: uri,
-			})
 			return tx.GenerateOrBroadcastTxCLI(clientCtx, cmd.Flags(), msg)
 		},
 	}
-	cmd.Flags().String(flagSlashFraction, "", "part of the bond slashed, 0 to 1 (default 0)")
-	cmd.Flags().Duration(flagMinRemaining, 0, "least time left of the challenge period, at least extensions.challenge.min (the default)")
+	if slashes {
+		cmd.Flags().String(flagSlashFraction, "", "part of the bond slashed, from 0 to 1: required, 0 slashes nothing")
+		_ = cmd.MarkFlagRequired(flagSlashFraction)
+	}
+	cmd.Flags().Duration(flagMinChallengePeriodRemaining, 0, "least time left of an APPROVED distribution's challenge period (optional; extensions.challenge.min always applies)")
 	cmd.Flags().String(flagResolutionSummary, "", "a short explanation of the ruling (optional)")
 	cmd.Flags().String(flagResolutionURI, "", "a longer explanation of the ruling: ipfs:// and a CID (optional)")
 	flags.AddTxFlagsToCmd(cmd)
 	return cmd
+}
+
+// RejectChallengeMsg builds the MsgRejectChallenge that reject-challenge
+// sends from its arguments and flags. --slash-fraction is required and has
+// no default; min_challenge_period_remaining is set only when its flag is
+// given.
+func RejectChallengeMsg(cmd *cobra.Command, signer string, args []string) (sdk.Msg, error) {
+	id, remaining, summary, uri, err := rulingFlags(cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	s, _ := cmd.Flags().GetString(flagSlashFraction)
+	if s == "" {
+		return nil, fmt.Errorf("--%s is required: give the share of the bond to slash, from 0 to 1; 0 slashes nothing", flagSlashFraction)
+	}
+	fraction, err := math.LegacyNewDecFromStr(s)
+	if err != nil {
+		return nil, fmt.Errorf("invalid --%s %q: %w", flagSlashFraction, s, err)
+	}
+	return &types.MsgRejectChallenge{
+		Signer: signer, ChallengeId: id, DistributionType: args[1], Date: args[2],
+		SlashFraction: fraction, MinChallengePeriodRemaining: remaining,
+		ResolutionSummary: summary, ResolutionUri: uri,
+	}, nil
+}
+
+// CloseChallengeMsg builds the MsgCloseChallenge that close-challenge sends
+// from its arguments and flags. A close has no slash fraction.
+func CloseChallengeMsg(cmd *cobra.Command, signer string, args []string) (sdk.Msg, error) {
+	id, remaining, summary, uri, err := rulingFlags(cmd, args)
+	if err != nil {
+		return nil, err
+	}
+	return &types.MsgCloseChallenge{
+		Signer: signer, ChallengeId: id, DistributionType: args[1], Date: args[2],
+		MinChallengePeriodRemaining: remaining, ResolutionSummary: summary, ResolutionUri: uri,
+	}, nil
+}
+
+// rulingFlags reads what a reject or close command shares: the challenge
+// id, --min-challenge-period-remaining (nil unless given) and the
+// resolution summary and URI.
+func rulingFlags(cmd *cobra.Command, args []string) (uint64, *time.Duration, string, string, error) {
+	id, err := parseChallengeID(args[0])
+	if err != nil {
+		return 0, nil, "", "", err
+	}
+	var remaining *time.Duration
+	if cmd.Flags().Changed(flagMinChallengePeriodRemaining) {
+		d, err := cmd.Flags().GetDuration(flagMinChallengePeriodRemaining)
+		if err != nil {
+			return 0, nil, "", "", err
+		}
+		remaining = &d
+	}
+	summary, _ := cmd.Flags().GetString(flagResolutionSummary)
+	uri, _ := cmd.Flags().GetString(flagResolutionURI)
+	return id, remaining, summary, uri, nil
 }

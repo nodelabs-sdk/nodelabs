@@ -254,9 +254,6 @@ func (a *auditor) checkDistribution(key collections.Pair[string, uint32], d type
 	if (d.NextTallyTime != nil) != (d.Status == types.StatusVoting) {
 		a.add(types.AuditNextTallyTimeMismatch, "%s is %s, and its next_tally_time is %s", where, d.Status.ShortName(), map[bool]string{true: "set", false: "unset"}[d.NextTallyTime != nil])
 	}
-	if d.MinChallengePeriodEndTime != nil && d.Status != types.StatusVoting && d.Status != types.StatusStale {
-		a.add(types.AuditMinChallengePeriodEndTimeMismatch, "%s is %s with min_challenge_period_end_time set", where, d.Status.ShortName())
-	}
 	if d.FinalizationBlocked && d.Status != types.StatusApproved {
 		a.add(types.AuditFinalizationBlockedMismatch, "%s is %s with finalization_blocked set", where, d.Status.ShortName())
 	}

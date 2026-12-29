@@ -148,16 +148,14 @@ message Distribution {
   DistributionSummary summary = 8;
   // challenge_period_end_time is when both the challenge period and the
   // minimum challenge window end, set at approval (D-201). Only ever moved
-  // later (D-50), by a ruling's or extension's least time left and by a
-  // resume. Kept after finalization. Cleared by a reset. Unset (null) until
-  // approval.
+  // later (D-50), on an APPROVED date, by a ruling's or extension's least
+  // time left and by a resume. Kept after finalization. Cleared by a reset.
+  // Unset (null) until approval.
   google.protobuf.Timestamp challenge_period_end_time = 9 [(gogoproto.stdtime) = true];
-  // min_challenge_period_end_time is a minimum challenge-period end set by a
-  // ruling or extension before approval (D-51). Approval applies it to
-  // challenge_period_end_time and clears it. A ruling on a STALE date sets
-  // it too; a reset clears it. So it can be set only while VOTING or STALE.
-  // Unset (null) when none is set.
-  google.protobuf.Timestamp min_challenge_period_end_time = 10 [(gogoproto.stdtime) = true];
+  // 10 held min_challenge_period_end_time. A ruling before approval moves no
+  // time, since approval starts a full challenge period (D-51).
+  reserved 10;
+  reserved "min_challenge_period_end_time";
   // finalized_height is set once at finalization, never cleared. A
   // distribution that is not FINALIZED or CLOSED has 0: anything else is a
   // record that contradicts its status.

@@ -143,16 +143,15 @@ const (
 	// limit_rules or summary_check, reason is error or panic, and detail the
 	// error's message, or empty for a panic.
 	EventTypeLimitUnavailable = "limit_unavailable"
-	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: a
-	// least time left was applied to a date and moved its challenge period's
-	// end later (D-50 to D-52). On an APPROVED date challenge_period_end_time
-	// is the new end. On a date not yet approved the end is not set yet:
-	// min_challenge_period_end_time is the new minimum, which approval
-	// applies, and challenge_period_end_time is empty. cause is extension,
-	// rejection or close; challenge_id is the ruled challenge, or empty for
-	// an extension. Not emitted when the time left was already at least the
-	// least time: nothing changes. A change to finalization.challenge_period
-	// never moves a stored end and emits nothing.
+	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: an
+	// APPROVED date's challenge period end moved later (D-50 to D-52), to
+	// challenge_period_end_time. cause is extension, rejection, close or
+	// resume; challenge_id is the ruled challenge, or empty for an extension
+	// or a resume; with the signer. Not emitted when nothing moved: a
+	// rejection or close on a date not yet APPROVED, or one that left at
+	// least the least time already. A change to
+	// finalization.challenge_period never moves a stored end and emits
+	// nothing.
 	EventTypeChallengePeriodExtended = "challenge_period_extended"
 	// EventTypeChallengeFiled is EventChallengeFiled: the challenge id, the
 	// distribution, the challenger and the bond taken into the bond account,
@@ -174,23 +173,32 @@ const (
 	// EventTypeChallengeUnderReview is EventChallengeUnderReview: the
 	// challenge id and the signer.
 	EventTypeChallengeUnderReview = "challenge_under_review"
-	// EventTypeChallengeResolved is EventChallengeResolved: the challenge id,
-	// the outcome (upheld, rejected or closed), the signer, the resolution
-	// summary and URI (each empty when not given), the slash fraction,
-	// slashed_amount as the challenge records it and where it went, the amount
-	// returned to the challenger, and min_remaining as applied (empty for an
-	// uphold). For an uphold, stale_distributions lists the distributions it
-	// made stale as type/date/round, separated by commas, in date order, as
-	// distributions_marked_stale does; empty for every other ruling.
-	EventTypeChallengeResolved = "challenge_resolved"
-	// EventTypeDistributionsMarkedStale is EventDistributionsMarkedStale: an
-	// uphold made dates stale (D-32, D-116). distribution_type, date and round
-	// are the upheld challenge's date and round, challenge_id the challenge,
-	// and stale_distributions each date it made stale as type/date/round,
-	// separated by commas, in date order. Not emitted when the uphold made
-	// nothing stale (its date was already STALE and no later date was VOTING
-	// or APPROVED).
-	EventTypeDistributionsMarkedStale = "distributions_marked_stale"
+	// EventTypeChallengeUpheld is EventChallengeUpheld: the challenge id,
+	// its distribution and round, the signer and returned_amount, the whole
+	// bond. Emitted for every uphold, even one that made nothing stale; each
+	// distribution made stale has its own distribution_marked_stale. The
+	// ruling's explanation is stored with the challenge, not in the event.
+	EventTypeChallengeUpheld = "challenge_upheld"
+	// EventTypeChallengeRejected is EventChallengeRejected: the challenge id,
+	// its distribution and round, the signer, slashed_amount,
+	// slash_destination (challenges.slashing.destination, empty when nothing
+	// was slashed), slash_recipient (challenges.slashing.recipient, when
+	// something was slashed to SLASH_DESTINATION_RECIPIENT, else empty) and
+	// returned_amount. A rejection that moves an APPROVED date's challenge
+	// period end also emits challenge_period_extended, after it.
+	EventTypeChallengeRejected = "challenge_rejected"
+	// EventTypeChallengeClosed is EventChallengeClosed: the challenge id, its
+	// distribution and round, the signer and returned_amount, the whole bond,
+	// which a close always returns. A close that moves an APPROVED date's
+	// challenge period end also emits challenge_period_extended, after it.
+	EventTypeChallengeClosed = "challenge_closed"
+	// EventTypeDistributionMarkedStale is EventDistributionMarkedStale,
+	// emitted by an uphold once for each distribution it made stale (D-32,
+	// D-116), in date order: that distribution's type, date and round, and
+	// challenge_id, the upheld challenge. A distribution already STALE, or
+	// WAITING, does not change and emits nothing.
+	EventTypeDistributionMarkedStale = "distribution_marked_stale"
+
 	// EventTypeDistributionReset is EventDistributionReset: a STALE date
 	// returned to WAITING. round is the round it ended, which stays its
 	// round until it reopens; root is that round's approved root in hex, or
@@ -392,28 +400,19 @@ const (
 	// AttributeKeyCause is what moved a challenge period's end, on
 	// challenge_period_extended: one of the Cause values below.
 	AttributeKeyCause = "cause"
-	// AttributeKeyMinChallengePeriodEnd is a date's
-	// min_challenge_period_end_time, the least end approval applies.
-	AttributeKeyMinChallengePeriodEnd = "min_challenge_period_end_time"
-	// AttributeKeyMinRemaining is a least time left, as a duration.
-	AttributeKeyMinRemaining = "min_remaining"
 
 	// Challenge attributes. Amounts are coins. AttributeKeyEvidenceIndex is
 	// an evidence entry's position in its challenge's evidence, counted from
 	// 0.
-	AttributeKeyChallengeID        = "challenge_id"
-	AttributeKeyChallenger         = "challenger"
-	AttributeKeyBond               = "bond"
-	AttributeKeyEvidenceIndex      = "evidence_index"
-	AttributeKeySupporter          = "supporter"
-	AttributeKeyOutcome            = "outcome"
-	AttributeKeyResolutionSummary  = "resolution_summary"
-	AttributeKeyResolutionURI      = "resolution_uri"
-	AttributeKeySlashFraction      = "slash_fraction"
-	AttributeKeySlashedAmount      = "slashed_amount"
-	AttributeKeySlashDestination   = "slash_destination"
-	AttributeKeyAmountReturned     = "amount_returned"
-	AttributeKeyStaleDistributions = "stale_distributions"
+	AttributeKeyChallengeID      = "challenge_id"
+	AttributeKeyChallenger       = "challenger"
+	AttributeKeyBond             = "bond"
+	AttributeKeyEvidenceIndex    = "evidence_index"
+	AttributeKeySupporter        = "supporter"
+	AttributeKeySlashedAmount    = "slashed_amount"
+	AttributeKeySlashDestination = "slash_destination"
+	AttributeKeySlashRecipient   = "slash_recipient"
+	AttributeKeyReturnedAmount   = "returned_amount"
 
 	// Pause and resume attributes. Dates are YYYY-MM-DD, empty for "every
 	// date" as each event says.
@@ -431,12 +430,13 @@ const (
 	CauseRejection = "rejection"
 	CauseClose     = "close"
 	// CauseResume: a resume held a released APPROVED date until now +
-	// MAX(extend, extensions.resume.min), given as min_remaining; no
-	// challenge id (D-38, D-52).
+	// MAX(extend, extensions.resume.min); no challenge id (D-38, D-52).
 	CauseResume = "resume"
 )
 
-// The outcomes on EventTypeChallengeResolved.
+// The outcomes of a ruling: the outcome label of the
+// distro_challenge_resolved metric. Each ruling's event is named for its
+// outcome and has no outcome field.
 const (
 	OutcomeUpheld   = "upheld"
 	OutcomeRejected = "rejected"

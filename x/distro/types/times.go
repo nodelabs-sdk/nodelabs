@@ -56,7 +56,6 @@ func (d Distribution) ValidateTimes() error {
 	return checkOptionalTimes(
 		namedTime{"next_tally_time", d.NextTallyTime},
 		namedTime{"challenge_period_end_time", d.ChallengePeriodEndTime},
-		namedTime{"min_challenge_period_end_time", d.MinChallengePeriodEndTime},
 		namedTime{"finalized_time", d.FinalizedTime},
 		namedTime{"closed_time", d.ClosedTime},
 	)

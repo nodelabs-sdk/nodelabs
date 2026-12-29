@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 
 	sdkmath "cosmossdk.io/math"
@@ -364,8 +363,9 @@ func (ms msgServer) ReviewChallenge(ctx context.Context, msg *types.MsgReviewCha
 // UpholdChallenge rules a challenge under review upheld (D-145): it records
 // the ruling, returns the whole bond, takes the challenge off its date's
 // open count, and makes the date, if VOTING or APPROVED, and every later
-// VOTING or APPROVED date of its type STALE (markStale; D-32, D-116).
-// Signer must hold challenge.uphold.
+// VOTING or APPROVED date of its type STALE (markStale; D-32, D-116), after
+// checking that none of them, nor any other later date of the type, shows it
+// was ever finalized (staleCandidates). Signer must hold challenge.uphold.
 func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdChallenge) (resp *types.MsgUpholdChallengeResponse, rerr error) {
 	defer trackMsg(ctx, "UpholdChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
@@ -374,7 +374,7 @@ func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdCha
 	err := ms.k.rule(ctx, ruling{
 		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
 		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
-		action: types.ActionChallengeUphold,
+		action: types.ActionChallengeUphold, eventType: types.EventTypeChallengeUpheld,
 		status: types.ChallengeUpheld, outcome: types.OutcomeUpheld,
 	})
 	if err != nil {
@@ -384,10 +384,12 @@ func (ms msgServer) UpholdChallenge(ctx context.Context, msg *types.MsgUpholdCha
 }
 
 // RejectChallenge rules a challenge under review rejected (D-145): it
-// slashes slash_fraction of the bond to the slash destination, returns the
-// rest, takes the challenge off its date's open count, and leaves at least
-// min_remaining of the date's challenge period (D-52), by default
-// extensions.challenge.min. Signer must hold challenge.reject.
+// slashes slash_fraction of the bond, which is required, to the slash
+// destination, returns the rest (D-54, D-139), takes the challenge off its
+// date's open count, and on an APPROVED date leaves at least
+// min_challenge_period_remaining of its challenge period, and never less
+// than extensions.challenge.min (D-51, D-52). Signer must hold
+// challenge.reject.
 func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectChallenge) (resp *types.MsgRejectChallengeResponse, rerr error) {
 	defer trackMsg(ctx, "RejectChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
@@ -396,9 +398,9 @@ func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectCha
 	err := ms.k.rule(ctx, ruling{
 		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
 		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
-		action: types.ActionChallengeReject,
+		action: types.ActionChallengeReject, eventType: types.EventTypeChallengeRejected,
 		status: types.ChallengeRejected, outcome: types.OutcomeRejected, cause: types.CauseRejection,
-		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
+		fraction: msg.SlashFraction, remaining: msg.MinChallengePeriodRemaining,
 	})
 	if err != nil {
 		return nil, err
@@ -406,9 +408,10 @@ func (ms msgServer) RejectChallenge(ctx context.Context, msg *types.MsgRejectCha
 	return &types.MsgRejectChallengeResponse{}, nil
 }
 
-// CloseChallenge closes a challenge under review without a finding (D-145),
-// as RejectChallenge does: slash, return, least time left. Signer must hold
-// challenge.close.
+// CloseChallenge closes a challenge under review without a finding (D-53,
+// D-145): it returns the whole bond, since only a rejection slashes (D-54),
+// and so never reads or checks the slash destination; and leaves the same
+// least time as a rejection. Signer must hold challenge.close.
 func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChallenge) (resp *types.MsgCloseChallengeResponse, rerr error) {
 	defer trackMsg(ctx, "CloseChallenge", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
@@ -417,9 +420,9 @@ func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChall
 	err := ms.k.rule(ctx, ruling{
 		signer: msg.Signer, id: msg.ChallengeId, distributionType: msg.DistributionType, date: msg.Date,
 		summary: msg.ResolutionSummary, uri: msg.ResolutionUri,
-		action: types.ActionChallengeClose,
+		action: types.ActionChallengeClose, eventType: types.EventTypeChallengeClosed,
 		status: types.ChallengeClosed, outcome: types.OutcomeClosed, cause: types.CauseClose,
-		fraction: msg.SlashFraction, minRemaining: msg.MinRemaining,
+		remaining: msg.MinChallengePeriodRemaining,
 	})
 	if err != nil {
 		return nil, err
@@ -428,57 +431,44 @@ func (ms msgServer) CloseChallenge(ctx context.Context, msg *types.MsgCloseChall
 }
 
 // ruling is one ruling on a challenge. cause is empty for an uphold, which
-// applies no least time.
+// applies no least time. fraction is set only for a rejection, the one
+// ruling that can slash.
 type ruling struct {
-	signer, summary, uri, action, outcome, cause string
-	distributionType, date                       string
-	id                                           uint64
-	status                                       types.ChallengeStatus
-	fraction                                     sdkmath.LegacyDec
-	minRemaining                                 *time.Duration
+	signer, summary, uri, action, eventType, outcome, cause string
+	distributionType, date                                  string
+	id                                                      uint64
+	status                                                  types.ChallengeStatus
+	fraction                                                sdkmath.LegacyDec
+	remaining                                               *time.Duration
 }
 
-// rule makes a ruling, checking in order: the optional resolution summary
-// and URI against limits.max_reason_bytes and limits.max_uri_bytes
-// (ErrInvalidResolution, or ErrInvalidText for a character the text rule
-// refuses; D-126); the slash fraction
-// (ErrInvalidSlashFraction); min_remaining against extensions.challenge
-// (ErrInvalidDuration); the challenge (ErrChallengeNotFound); the
-// distribution type and date the message names, the challenge's own
-// (ErrChallengeDistributionMismatch); the signer's grant (ErrUnauthorized);
-// that the
-// challenge is under review (ErrChallengeNotUnderReview,
-// ErrChallengeResolved); that its date counts it open and is VOTING,
-// APPROVED or STALE (ErrRecordMismatch); for a ruling that applies a least
-// time (reject and close), that an APPROVED date has a
-// challenge_period_end_time (requireChallengePeriodEnd, ErrRecordMismatch);
-// for an uphold, that every date it would make stale has records that agree
-// with its status (staleCandidates, ErrRecordMismatch); and, for a slash
-// above nothing, the slash destination
-// (checkSlashDestination, ErrSlashDestinationUnavailable). Only then does it
-// pay out the bond (settleBond), record the ruling with slashed_amount, the
-// amount it moved (0 of the bond's coin when nothing), take the challenge off
-// its date's open count, and apply the least time left (reject and close)
-// or the staleness (uphold, markStale), so a refused ruling moves no coin.
+// rule makes a ruling. ValidateBasic has checked the message's fields, a
+// rejection's required slash fraction among them. It then checks, in
+// order: the optional resolution summary and URI against
+// limits.max_reason_bytes and limits.max_uri_bytes (ErrInvalidResolution,
+// or ErrInvalidText for a character the text rule refuses; D-126); the
+// challenge (ErrChallengeNotFound); the distribution type and date the
+// message names, the challenge's own (ErrChallengeDistributionMismatch);
+// the signer's grant (ErrUnauthorized); that the challenge is under review
+// (ErrChallengeNotUnderReview, ErrChallengeResolved); that its date counts
+// it open and is VOTING, APPROVED or STALE (ErrRecordMismatch); for a
+// rejection or close, that an APPROVED date has a challenge_period_end_time
+// (requireChallengePeriodEnd, ErrRecordMismatch) and the time given against
+// the limit for the date's status (types.ValidateRulingRemaining,
+// ErrInvalidDuration); for an uphold, the four checks on the challenged date
+// and every later date of its type (staleCandidates, ErrRecordMismatch); and,
+// for a rejection that slashes above nothing, the slash destination
+// (checkSlashDestination, ErrSlashDestinationUnavailable). A close never
+// slashes, so it never reads the destination. Only then does it pay out the
+// bond (settleBond), record the ruling with slashed_amount (0 of the bond's
+// coin when nothing), take the challenge off its date's open count, and
+// move an APPROVED date's challenge period end (rejection and close) or make
+// dates stale (uphold, markStale), so a refused ruling moves no coin. It
+// emits the ruling's own event, then challenge_period_extended when the end
+// moved, or distribution_marked_stale for each date made stale.
 func (k Keeper) rule(ctx context.Context, r ruling) error {
 	if err := types.ValidateResolution(r.summary, r.uri, k.config.Limits.MaxReasonBytes, k.config.Limits.MaxUriBytes); err != nil {
 		return err
-	}
-	if err := types.ValidateSlashFraction(r.fraction); err != nil {
-		return err
-	}
-	fraction := sdkmath.LegacyZeroDec()
-	if !r.fraction.IsNil() {
-		fraction = r.fraction
-	}
-	minRemaining := k.config.Extensions.Challenge.Min
-	if r.minRemaining != nil {
-		minRemaining = *r.minRemaining
-	}
-	if r.cause != "" {
-		if err := types.ValidateMinRemaining(minRemaining, k.config.Extensions.Challenge, true); err != nil {
-			return err
-		}
 	}
 	c, err := k.getChallenge(ctx, r.id)
 	if err != nil {
@@ -507,20 +497,26 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 		return types.ErrRecordMismatch.Wrapf("%s %s is %s, but challenge %d on it is %s",
 			d.DistributionType, types.DateFromDay(d.Day), d.Status.ShortName(), c.Id, types.ChallengeUnderReview.ShortName())
 	}
-	// applyMinRemaining refuses an APPROVED date with no end; refused here,
-	// before the bond is settled, so that refusal never comes after it. An
-	// uphold checks every date it would make stale here too.
+	p, err := k.GetParams(ctx)
+	if err != nil {
+		return err
+	}
+	// Refused here, before the bond is settled, so that no refusal comes
+	// after it.
 	var stale []types.Distribution
 	if r.cause != "" {
 		if err := requireChallengePeriodEnd(d); err != nil {
 			return err
 		}
+		if err := types.ValidateRulingRemaining(r.remaining, d.Status, k.config.Extensions.Challenge, p.Finalization.ChallengePeriod); err != nil {
+			return err
+		}
 	} else if stale, err = k.staleCandidates(ctx, c); err != nil {
 		return err
 	}
-	p, err := k.GetParams(ctx)
-	if err != nil {
-		return err
+	fraction := sdkmath.LegacyZeroDec()
+	if r.status == types.ChallengeRejected && !r.fraction.IsNil() {
+		fraction = r.fraction
 	}
 	slashed, returned := bondSplit(c, fraction)
 	if slashed.IsPositive() {
@@ -533,8 +529,9 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 		return err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	now := sdkCtx.BlockTime().UTC()
 	c.Status = r.status
-	c.ResolvedHeight, c.ResolvedTime = sdkCtx.BlockHeight(), types.TimeRef(sdkCtx.BlockTime())
+	c.ResolvedHeight, c.ResolvedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
 	c.ResolutionSummary, c.ResolutionUri, c.SlashedAmount = r.summary, r.uri, &slashed
 	if err := k.Challenges.Set(ctx, c.Id, c); err != nil {
 		return err
@@ -543,59 +540,67 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return err
 	}
-	id := strconv.FormatUint(c.Id, 10)
-	var staleEntries []string
-	minAttr := ""
+	moved := false
 	if r.cause != "" {
-		minAttr = minRemaining.String()
-		if err := k.applyMinRemaining(ctx, &d, minRemaining, r.cause, id, r.signer); err != nil {
+		// The latest of the current end, now + extensions.challenge.min, which
+		// always applies (D-52), and now + the time given (D-51).
+		least := now.Add(k.config.Extensions.Challenge.Min)
+		if r.remaining != nil && *r.remaining > k.config.Extensions.Challenge.Min {
+			least = now.Add(*r.remaining)
+		}
+		if moved, err = k.extendChallengePeriod(ctx, &d, least); err != nil {
 			return err
 		}
-	} else {
-		if staleEntries, err = k.markStale(ctx, c, stale, d); err != nil {
-			return err
-		}
+	} else if stale, err = k.markStale(ctx, stale, d); err != nil {
+		return err
 	}
-	destination := ""
-	if slashed.IsPositive() {
-		destination = p.Challenges.Slashing.Destination.String()
-		if p.Challenges.Slashing.Destination == types.SlashDestination_SLASH_DESTINATION_RECIPIENT {
-			destination += ":" + p.Challenges.Slashing.Recipient
+	attrs := append(challengeAttrs(c), sdk.NewAttribute(types.AttributeKeySigner, r.signer))
+	if r.status == types.ChallengeRejected {
+		destination, recipient := "", ""
+		if slashed.IsPositive() {
+			destination = p.Challenges.Slashing.Destination.String()
+			if p.Challenges.Slashing.Destination == types.SlashDestination_SLASH_DESTINATION_RECIPIENT {
+				recipient = p.Challenges.Slashing.Recipient
+			}
 		}
+		attrs = append(attrs,
+			sdk.NewAttribute(types.AttributeKeySlashedAmount, slashed.String()),
+			sdk.NewAttribute(types.AttributeKeySlashDestination, destination),
+			sdk.NewAttribute(types.AttributeKeySlashRecipient, recipient))
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeResolved, append(challengeAttrs(c),
-		sdk.NewAttribute(types.AttributeKeyOutcome, r.outcome),
-		sdk.NewAttribute(types.AttributeKeySigner, r.signer),
-		sdk.NewAttribute(types.AttributeKeyResolutionSummary, r.summary),
-		sdk.NewAttribute(types.AttributeKeyResolutionURI, r.uri),
-		sdk.NewAttribute(types.AttributeKeySlashFraction, fraction.String()),
-		sdk.NewAttribute(types.AttributeKeySlashedAmount, slashed.String()),
-		sdk.NewAttribute(types.AttributeKeySlashDestination, destination),
-		sdk.NewAttribute(types.AttributeKeyAmountReturned, returned.String()),
-		sdk.NewAttribute(types.AttributeKeyMinRemaining, minAttr),
-		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(staleEntries, ",")))...))
-	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(staleEntries))
+	attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyReturnedAmount, returned.String()))
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(r.eventType, attrs...))
+	id := strconv.FormatUint(c.Id, 10)
+	if moved {
+		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, r.cause, id, r.signer))
+	}
+	for _, s := range stale {
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionMarkedStale, append(distributionAttrs(s),
+			sdk.NewAttribute(types.AttributeKeyChallengeID, id))...))
+	}
+	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(stale))
 	return nil
 }
 
-// ExtendChallengePeriod leaves at least min_remaining of a VOTING or
-// APPROVED date's challenge period (D-50, D-51): above 0 and at most
-// extensions.challenge.max (ErrInvalidDuration). Signer must hold
-// challenge.extend. Any other status fails with
-// ErrChallengePeriodNotExtendable: a STALE date's reset would clear the
-// extension, so it is extended once voting reopens (D-50, reworded). A
-// time left already at least min_remaining changes nothing and emits
-// nothing.
+// ExtendChallengePeriod moves an APPROVED date's challenge period end to now
+// + min_challenge_period_remaining (D-50). It checks, in order: the date
+// (ValidateBasic); min_challenge_period_remaining above 0 and at most
+// extensions.challenge.max (ErrInvalidDuration); the type
+// (ErrUnknownDistributionType); the signer's grant, challenge.extend
+// (ErrUnauthorized); the date (ErrDistributionNotFound); that it is
+// APPROVED (ErrChallengePeriodNotExtendable: before approval there is no
+// period to extend, and approval starts a full one); that its
+// challenge_period_end_time is set (ErrRecordMismatch); and that the new
+// end is later than the current one (ErrInvalidDuration, giving the current
+// end), so an extension that would change nothing fails rather than look
+// as if it added time. A failed extension writes and emits nothing.
 func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExtendChallengePeriod) (resp *types.MsgExtendChallengePeriodResponse, rerr error) {
 	defer trackMsg(ctx, "ExtendChallengePeriod", &resp, &rerr)()
 	if err := msg.ValidateBasic(); err != nil {
 		return nil, err
 	}
 	k := ms.k
-	if err := types.ValidateReason(msg.Reason, k.config.Limits.MaxReasonBytes, false); err != nil {
-		return nil, err
-	}
-	if err := types.ValidateMinRemaining(msg.MinRemaining, k.config.Extensions.Challenge, false); err != nil {
+	if err := types.ValidateExtension(msg.MinChallengePeriodRemaining, k.config.Extensions.Challenge); err != nil {
 		return nil, err
 	}
 	day, _ := types.DayFromDate(msg.Date)
@@ -606,12 +611,21 @@ func (ms msgServer) ExtendChallengePeriod(ctx context.Context, msg *types.MsgExt
 	if err != nil {
 		return nil, err
 	}
-	if d.Status != types.StatusVoting && d.Status != types.StatusApproved {
-		return nil, types.ErrChallengePeriodNotExtendable.Wrapf("%s %s is %s: only a VOTING or APPROVED date's challenge period can be extended",
+	if d.Status != types.StatusApproved {
+		return nil, types.ErrChallengePeriodNotExtendable.Wrapf("%s %s is %s: only an APPROVED distribution's challenge period can be extended; approval starts a full one",
 			msg.DistributionType, msg.Date, d.Status.ShortName())
 	}
-	if err := k.applyMinRemaining(ctx, &d, msg.MinRemaining, types.CauseExtension, "", msg.Signer); err != nil {
+	if err := requireChallengePeriodEnd(d); err != nil {
 		return nil, err
 	}
+	least := sdk.UnwrapSDKContext(ctx).BlockTime().UTC().Add(msg.MinChallengePeriodRemaining)
+	if !least.After(*d.ChallengePeriodEndTime) {
+		return nil, types.ErrInvalidDuration.Wrapf("%s %s's challenge period already ends at %s, no earlier than now + min_challenge_period_remaining %s: an extension must move the end later",
+			msg.DistributionType, msg.Date, formatTime(*d.ChallengePeriodEndTime), msg.MinChallengePeriodRemaining)
+	}
+	if _, err := k.extendChallengePeriod(ctx, &d, least); err != nil {
+		return nil, err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseExtension, "", msg.Signer))
 	return &types.MsgExtendChallengePeriodResponse{}, nil
 }

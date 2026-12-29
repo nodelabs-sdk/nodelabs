@@ -69,7 +69,7 @@ func TestProtectedMessagesForEveryType(t *testing.T) {
 		}},
 		{types.ActionChallengeExtend, func(ctx sdk.Context, signer, typ string) error {
 			_, err := ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: signer, DistributionType: typ, Date: "2026-11-15",
-				MinRemaining: time.Hour})
+				MinChallengePeriodRemaining: time.Hour})
 			return err
 		}},
 	}

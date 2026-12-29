@@ -435,7 +435,7 @@ func emitFault(ctx context.Context, d types.Distribution, f *recordFault) {
 //     then (the approve walk; Technical reference 8.4), so a later change to
 //     the parameter applies to dates approved after it and never moves a
 //     stored end. An extension, a rejection and a close move it later
-//     (applyMinRemaining);
+//     (extendChallengePeriod);
 //  2. it is not paused (its type's pause covers its day; D-127);
 //  3. its open_challenge_count, kept by filing and the rulings, is 0 (D-48,
 //     D-49). The count is on the date the walk already holds, so while it is

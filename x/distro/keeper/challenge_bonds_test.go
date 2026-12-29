@@ -12,6 +12,7 @@ import (
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -97,24 +98,102 @@ func TestBondAccountMovements(t *testing.T) {
 		require.NoError(t, err)
 		moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
 	})
-	t.Run("close with a slash", func(t *testing.T) {
+	t.Run("reject, 0 slashes nothing", func(t *testing.T) {
 		cf := newChallengeFixture(t)
 		setSlashing(t, cf, types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_BURN})
 		ctx, id := filed(t, cf)
 		before, burned := balances(cf.Fixture)
-		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id,
-			SlashFraction: dec("0.333"), ResolutionSummary: "withdrawn"})
-		require.NoError(t, err)
-		moved(t, cf, before, burned, 333, map[string]int64{cf.challenger: 667, bonds: -1_000})
+		require.NoError(t, cf.reject(ctx, id, "0", nil))
+		moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
+		require.Equal(t, stake(0), *challengeOf(t, cf.Fixture, id).SlashedAmount)
 	})
-	t.Run("close without a slash", func(t *testing.T) {
+	t.Run("reject, 1 slashes all of it", func(t *testing.T) {
+		cf := newChallengeFixture(t)
+		setSlashing(t, cf, types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_BURN})
+		ctx, id := filed(t, cf)
+		before, burned := balances(cf.Fixture)
+		require.NoError(t, cf.reject(ctx, id, "1", nil))
+		moved(t, cf, before, burned, 1_000, map[string]int64{bonds: -1_000})
+		require.Equal(t, stake(1_000), *challengeOf(t, cf.Fixture, id).SlashedAmount)
+	})
+	t.Run("reject with no slash fraction", func(t *testing.T) {
 		cf := newChallengeFixture(t)
 		ctx, id := filed(t, cf)
 		before, burned := balances(cf.Fixture)
-		_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
-		require.NoError(t, err)
-		moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
+		c := challengeOf(t, cf.Fixture, id)
+		ctx = ctx.WithEventManager(sdk.NewEventManager())
+		_, err := keeper.NewMsgServerImpl(cf.Keeper).RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
+			DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "fine"})
+		require.ErrorIs(t, err, types.ErrInvalidSlashFraction)
+		moved(t, cf, before, burned, 0, nil)
+		require.Equal(t, c, challengeOf(t, cf.Fixture, id))
+		require.Empty(t, ctx.EventManager().Events())
 	})
+	// A close never slashes, whatever the destination, and never reads it:
+	// it returns the whole bond even when the destination is one the chain
+	// cannot provide, and records a slashed_amount of 0.
+	recipient := sample.AccAddress()
+	closes := map[string]struct {
+		slashing    types.Slashing
+		unavailable func(cf *challengeFixture)
+	}{
+		"burn": {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_BURN}},
+		"burn, no burner permission": {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_BURN}, unavailable: func(cf *challengeFixture) {
+			cf.Accounts.Permissions[types.BondAccountName] = nil
+			delete(cf.Accounts.Stored, bonds)
+		}},
+		"community pool":       {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL}},
+		"community pool, none": {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL}, unavailable: func(cf *challengeFixture) { cf.SetCommunityPool(false); cf.ms = newMsgServer(cf.Fixture) }},
+		"recipient":            {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_RECIPIENT, Recipient: recipient}},
+		"recipient, blocked":   {slashing: types.Slashing{Destination: types.SlashDestination_SLASH_DESTINATION_RECIPIENT, Recipient: recipient}, unavailable: func(cf *challengeFixture) { cf.Bank.Blocked[recipient] = true }},
+	}
+	for name, c := range closes {
+		t.Run("close, "+name, func(t *testing.T) {
+			cf := newChallengeFixture(t)
+			setSlashing(t, cf, c.slashing)
+			ctx, id := filed(t, cf)
+			if c.unavailable != nil {
+				c.unavailable(cf)
+				p, err := cf.Keeper.GetParams(ctx)
+				require.NoError(t, err)
+				require.ErrorIs(t, cf.reject(ctx.WithEventManager(sdk.NewEventManager()), id, "0.5", nil), types.ErrSlashDestinationUnavailable,
+					"the destination is one a rejection that slashes can't use: %s", p.Challenges.Slashing.Destination)
+			}
+			before, burned := balances(cf.Fixture)
+			ctx = ctx.WithEventManager(sdk.NewEventManager())
+			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
+			require.NoError(t, err)
+			moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
+			ch := challengeOf(t, cf.Fixture, id)
+			require.Equal(t, types.ChallengeClosed, ch.Status)
+			require.Equal(t, stake(0), *ch.SlashedAmount)
+			closed := eventsOf(ctx, types.EventTypeChallengeClosed)
+			require.Len(t, closed, 1)
+			require.Equal(t, stake(1_000).String(), attr(t, closed[0], types.AttributeKeyReturnedAmount))
+		})
+	}
+}
+
+// An account that holds challenge.close but not challenge.reject can end a
+// challenge only by returning its whole bond: it cannot reject it, and a
+// close has no way to slash.
+func TestCloseOnlyCannotSlash(t *testing.T) {
+	cf := newChallengeFixture(t)
+	closer := sample.AccAddress()
+	require.NoError(t, cf.Keeper.Grants.GrantTo(cf.Ctx, closer, []accesstypes.ActionScopes{{Action: types.ActionChallengeClose}}))
+	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
+	id := cf.file(t, ctx, "2026-11-02")
+	cf.review(t, ctx, id)
+	before, burned := balances(cf.Fixture)
+	_, err := cf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: closer, ChallengeId: id, SlashFraction: dec("1"), ResolutionSummary: "abusive"})
+	require.ErrorIs(t, err, types.ErrUnauthorized)
+	require.Equal(t, before, cf.Bank.Balances)
+	require.Equal(t, burned, cf.Bank.Burned)
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: closer, ChallengeId: id, ResolutionSummary: "abusive"})
+	require.NoError(t, err)
+	require.Equal(t, before[cf.challenger].AmountOf("stake").AddRaw(1_000).String(), cf.Bank.Balance(cf.challenger, "stake").Amount.String())
+	require.Equal(t, burned, cf.Bank.Burned)
+	require.Equal(t, stake(0), *challengeOf(t, cf.Fixture, id).SlashedAmount)
 }
 
 // A claim is paid through the module account and never touches the bond
@@ -314,7 +393,7 @@ func TestChallengeDistributionNamed(t *testing.T) {
 		}},
 		"close": {review: true, send: func(ms types.MsgServer, ctx sdk.Context, cf *challengeFixture, id uint64, typ, date string) error {
 			_, err := ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, DistributionType: typ, Date: date,
-				SlashFraction: dec("0.5"), ResolutionSummary: "withdrawn"})
+				ResolutionSummary: "withdrawn"})
 			return err
 		}},
 	}
@@ -398,7 +477,7 @@ func TestChallengeDistributionBeforeSigner(t *testing.T) {
 		}},
 		"close": {review: true, want: types.ErrUnauthorized, send: func(ms types.MsgServer, ctx sdk.Context, cf *challengeFixture, id uint64, typ, date string) error {
 			_, err := ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.challenger, ChallengeId: id, DistributionType: typ, Date: date,
-				SlashFraction: dec("0.5"), ResolutionSummary: "withdrawn"})
+				ResolutionSummary: "withdrawn"})
 			return err
 		}},
 	}

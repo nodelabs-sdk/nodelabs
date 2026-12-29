@@ -7,6 +7,8 @@ import (
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -42,12 +44,18 @@ func RunStartupChecksForTest(ctx context.Context, k Keeper, atGenesis bool) erro
 	return k.runStartupChecks(ctx, atGenesis)
 }
 
-// ApplyMinRemainingForTest runs a ruling's or a close's challenge-period
-// hold on d, as a test of the event it emits needs.
-func ApplyMinRemainingForTest(ctx context.Context, k Keeper, d *types.Distribution, minRemaining time.Duration,
+// ExtendChallengePeriodForTest moves d's challenge period end to least, as
+// a ruling does, and emits challenge_period_extended when it moved, as a
+// test of the event needs.
+func ExtendChallengePeriodForTest(ctx context.Context, k Keeper, d *types.Distribution, least time.Time,
 	cause, challengeID, signer string,
 ) error {
-	return k.applyMinRemaining(ctx, d, minRemaining, cause, challengeID, signer)
+	moved, err := k.extendChallengePeriod(ctx, d, least)
+	if err != nil || !moved {
+		return err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(challengePeriodExtendedEvent(*d, cause, challengeID, signer))
+	return nil
 }
 
 // MarkStartupCheckedForTest marks the start-up checks as run in this

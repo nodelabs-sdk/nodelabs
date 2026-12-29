@@ -148,11 +148,11 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 						"resolution_uri":     {Usage: "a longer explanation of the ruling: ipfs:// and a CID (optional)"},
 					}},
 				{RpcMethod: "RejectChallenge", Skip: true}, // custom command: the slash fraction is a decimal
-				{RpcMethod: "CloseChallenge", Skip: true},  // custom command: the slash fraction is a decimal
-				{RpcMethod: "ExtendChallengePeriod", Use: "extend-challenge-period [distribution-type] [date] [min-remaining]",
-					Short:          "Leave at least min-remaining of a VOTING or APPROVED distribution's challenge period (needs challenge.extend)",
-					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --reason "More time to check" --from reviewer`,
-					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}, {ProtoField: "min_remaining"}}},
+				{RpcMethod: "CloseChallenge", Skip: true},  // custom command: shares reject-challenge's shape
+				{RpcMethod: "ExtendChallengePeriod", Use: "extend-challenge-period [distribution-type] [date] [min-challenge-period-remaining]",
+					Short:          "Move an APPROVED distribution's challenge period end to now + min-challenge-period-remaining, which must be later than its current end (needs challenge.extend)",
+					Example:        `nodelabsd tx distro extend-challenge-period network 2026-11-14 48h --from reviewer`,
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}, {ProtoField: "min_challenge_period_remaining"}}},
 				{RpcMethod: "PauseDistributions", Use: "pause-distributions [distribution-type]",
 					Short: "Pause a distribution type's dates from --effective-day on, or every date without it; a pause can only move earlier (needs distribution.pause)",
 					Long: "Pause a distribution type's dates from --effective-day (YYYY-MM-DD) on, or every date when it is not given. " +

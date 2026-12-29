@@ -810,10 +810,7 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 	d.SummaryRoot, d.RewardsRoot = vr.SummaryRoot, vr.RewardsRoot
 	d.Summary = &summary
 	d.ChallengePeriodEndTime = types.TimeRef(challengeWindowEnd(p, d.Day, now))
-	if types.TimeBefore(d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime) {
-		d.ChallengePeriodEndTime = types.TimeRef(*d.MinChallengePeriodEndTime)
-	}
-	d.MinChallengePeriodEndTime, d.NextTallyTime = nil, nil
+	d.NextTallyTime = nil
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}

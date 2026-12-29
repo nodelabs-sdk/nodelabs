@@ -6,12 +6,14 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -85,13 +87,7 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 			return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
 		},
 		"close": func(r string) error {
-			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r, SlashFraction: math.LegacyZeroDec()}).ValidateBasic()
-		},
-	}
-	optional := map[string]func(string) error{
-		"extend": func(r string) error {
-			return (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
-				MinRemaining: time.Hour, Reason: r}).ValidateBasic()
+			return (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: r}).ValidateBasic()
 		},
 	}
 
@@ -109,37 +105,72 @@ func TestChallengeMessagesTextRule(t *testing.T) {
 		for name, rule := range rulings {
 			require.ErrorIs(t, rule(bad), types.ErrInvalidText, "%s %q", name, bad)
 		}
-		for name, m := range optional {
-			require.ErrorIs(t, m(bad), types.ErrInvalidText, "%s %q", name, bad)
-		}
 	}
 	for name, rule := range rulings {
 		require.NoError(t, rule(""), name+": a resolution summary is optional")
 		require.ErrorIs(t, rule("\u200b"), types.ErrInvalidResolution, name)
 		require.NoError(t, rule("checked\nfine"), name)
 	}
-	for name, m := range optional {
-		require.NoError(t, m(""), name)
-		require.ErrorIs(t, m("\u200b"), types.ErrInvalidReason, name+": an optional reason is empty or says something")
-		require.NoError(t, m("looking\ninto it"), name)
-	}
 }
 
-// A negative min_remaining is refused before it reaches the chain, on a
-// ruling and on an extension. Zero passes ValidateBasic on a ruling: the
-// handler checks it against extensions.challenge.min.
-func TestNegativeMinRemainingRefused(t *testing.T) {
+// A negative min_challenge_period_remaining is refused before it reaches
+// the chain, on a ruling and on an extension. Zero passes ValidateBasic on
+// a ruling: the handler checks it against extensions.challenge.min.
+func TestNegativeMinChallengePeriodRemainingRefused(t *testing.T) {
 	addr := sample.AccAddress()
 	neg, zero := -time.Second, time.Duration(0)
 	require.ErrorIs(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
-		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
-	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
-		MinRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
+		MinChallengePeriodRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
+	require.ErrorIs(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r",
+		MinChallengePeriodRemaining: &neg}).ValidateBasic(), types.ErrInvalidDuration)
 	require.NoError(t, (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec(),
-		MinRemaining: &zero}).ValidateBasic())
-	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r", SlashFraction: math.LegacyZeroDec()}).ValidateBasic())
+		MinChallengePeriodRemaining: &zero}).ValidateBasic())
+	require.NoError(t, (&types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "r"}).ValidateBasic())
 	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
-		MinRemaining: neg}).ValidateBasic(), types.ErrInvalidDuration)
+		MinChallengePeriodRemaining: neg}).ValidateBasic(), types.ErrInvalidDuration)
+	require.ErrorIs(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02"}).ValidateBasic(),
+		types.ErrInvalidDuration, "an extension's time is required")
+	require.NoError(t, (&types.MsgExtendChallengePeriod{Signer: addr, DistributionType: "network", Date: "2026-11-02",
+		MinChallengePeriodRemaining: time.Hour}).ValidateBasic(), "an extension takes no reason")
+}
+
+// ValidateExtension on its own, without ValidateBasic in front: an
+// extension's time is above 0 and at most extensions.challenge.max, so a
+// negative value and 0 fail, 1ns and exactly the max pass, and 1ns more
+// than the max fails, each with ErrInvalidDuration.
+func TestValidateExtensionBounds(t *testing.T) {
+	r := types.ExtensionRange{Min: 6 * time.Hour, Max: 30 * types.Day}
+	for _, bad := range []time.Duration{-time.Nanosecond, 0, r.Max + time.Nanosecond} {
+		require.ErrorIs(t, types.ValidateExtension(bad, r), types.ErrInvalidDuration, bad)
+	}
+	for _, ok := range []time.Duration{time.Nanosecond, r.Max} {
+		require.NoError(t, types.ValidateExtension(ok, r), ok)
+	}
+}
+
+// A rejection's slash_fraction is required: one left out or empty fails
+// ValidateBasic with ErrInvalidSlashFraction, whose text says 0 slashes
+// nothing; 0 and 1 pass, and anything outside 0 to 1 fails.
+func TestRejectionNeedsSlashFraction(t *testing.T) {
+	addr := sample.AccAddress()
+	reject := func(f math.LegacyDec) error {
+		return (&types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", SlashFraction: f}).ValidateBasic()
+	}
+	err := reject(math.LegacyDec{})
+	require.ErrorIs(t, err, types.ErrInvalidSlashFraction)
+	require.Contains(t, err.Error(), "slash_fraction is required")
+	require.Contains(t, err.Error(), "0 slashes nothing")
+	// A client that leaves the field out, or sends it empty, which protobuf
+	// does not write, sends a message that decodes to the same missing value.
+	bz, merr := proto.Marshal(&distrov2.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: "network", Date: "2026-11-02", SlashFraction: ""})
+	require.NoError(t, merr)
+	var m types.MsgRejectChallenge
+	require.NoError(t, m.Unmarshal(bz))
+	require.ErrorIs(t, m.ValidateBasic(), types.ErrInvalidSlashFraction)
+	require.NoError(t, reject(math.LegacyZeroDec()))
+	require.NoError(t, reject(math.LegacyOneDec()))
+	require.ErrorIs(t, reject(math.LegacyNewDecWithPrec(-1, 2)), types.ErrInvalidSlashFraction)
+	require.ErrorIs(t, reject(math.LegacyNewDecWithPrec(101, 2)), types.ErrInvalidSlashFraction)
 }
 
 // Each of the seven messages about a challenge needs the challenged
@@ -169,7 +200,7 @@ func TestChallengeMessagesNameTheDistribution(t *testing.T) {
 			return &types.MsgRejectChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date, SlashFraction: math.LegacyZeroDec()}
 		},
 		"close": func(typ, date string) sdk.HasValidateBasic {
-			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date, SlashFraction: math.LegacyZeroDec()}
+			return &types.MsgCloseChallenge{Signer: addr, ChallengeId: 1, DistributionType: typ, Date: date}
 		},
 	}
 	for name, m := range msgs {

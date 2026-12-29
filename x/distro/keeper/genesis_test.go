@@ -235,8 +235,6 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		// each optional field.
 		"VOTING with a zero next_tally_time": {func(gs *types.GenesisState) { gs.Distributions[0].NextTallyTime = &time.Time{} },
 			"next_tally_time is the zero time: a time that is not set is left out"},
-		"zero min_challenge_period_end_time": {func(gs *types.GenesisState) { gs.Distributions[0].MinChallengePeriodEndTime = &time.Time{} },
-			"min_challenge_period_end_time is the zero time"},
 		"zero challenge_period_end_time": {func(gs *types.GenesisState) { gs.Distributions[0].ChallengePeriodEndTime = &time.Time{} },
 			"challenge_period_end_time is the zero time"},
 		"zero finalized_time": {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = &time.Time{} },
@@ -267,17 +265,10 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		"summary_root":         {func(gs *types.GenesisState) { gs.Distributions[0].SummaryRoot = make([]byte, 32) }, "carries approval fields"},
 		"rewards_root":         {func(gs *types.GenesisState) { gs.Distributions[0].RewardsRoot = make([]byte, 32) }, "carries approval fields"},
 		"challenge_period_end": {func(gs *types.GenesisState) { gs.Distributions[0].ChallengePeriodEndTime = types.TimeRef(set) }, "carries challenge_period_end_time, which approval sets"},
-		// A least end is allowed once voting has opened, not on a WAITING
-		// date (challenge_test.go covers it on later dates).
-		"min_challenge_period": {func(gs *types.GenesisState) {
-			gs.Distributions[0].MinChallengePeriodEndTime = types.TimeRef(set)
-			gs.Distributions[0].Status = types.StatusWaiting
-			gs.Distributions[0].Round, gs.Distributions[0].NextTallyTime = 0, nil
-		}, "min_challenge_period_end_time is set only while VOTING or STALE, but it is WAITING"},
-		"finalized_height": {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedHeight = 1 }, "carries finalization fields"},
-		"finalized_time":   {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = types.TimeRef(set) }, "carries finalization fields"},
-		"closed_height":    {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},
-		"closed_time":      {func(gs *types.GenesisState) { gs.Distributions[0].ClosedTime = types.TimeRef(set) }, "carries finalization fields"},
+		"finalized_height":     {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedHeight = 1 }, "carries finalization fields"},
+		"finalized_time":       {func(gs *types.GenesisState) { gs.Distributions[0].FinalizedTime = types.TimeRef(set) }, "carries finalization fields"},
+		"closed_height":        {func(gs *types.GenesisState) { gs.Distributions[0].ClosedHeight = 1 }, "carries finalization fields"},
+		"closed_time":          {func(gs *types.GenesisState) { gs.Distributions[0].ClosedTime = types.TimeRef(set) }, "carries finalization fields"},
 		"claims record": {func(gs *types.GenesisState) {
 			gs.DistributionClaims = append(gs.DistributionClaims, types.NewDistributionClaims(gs.Distributions[0].DistributionType, gs.Distributions[0].Day))
 		}, "only finalizing creates a claims record"},

@@ -59,7 +59,7 @@ func requireJSONTimes(t *testing.T, got map[string]string, set []string, name st
 	}
 }
 
-var distributionTimes = []string{"next_tally_time", "challenge_period_end_time", "min_challenge_period_end_time", "finalized_time", "closed_time"}
+var distributionTimes = []string{"next_tally_time", "challenge_period_end_time", "finalized_time", "closed_time"}
 
 // A time that is not set is stored as nothing and returned as null, over
 // gRPC (a nil field) and REST (null), never as 0001-01-01: for a
@@ -105,7 +105,7 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		requireJSONTimes(t, jsonTimes(t, res, []string{"distribution"}, distributionTimes...), c.set, date)
 		got := map[string]*time.Time{
 			"next_tally_time": d.NextTallyTime, "challenge_period_end_time": d.ChallengePeriodEndTime,
-			"min_challenge_period_end_time": d.MinChallengePeriodEndTime, "finalized_time": d.FinalizedTime, "closed_time": d.ClosedTime,
+			"finalized_time": d.FinalizedTime, "closed_time": d.ClosedTime,
 		}
 		for _, f := range distributionTimes {
 			_, want := got[f]
@@ -309,7 +309,7 @@ func TestApprovedWithoutChallengeEndRefusesExtensionAndRuling(t *testing.T) {
 	// The extension.
 	txCtx, write := ctx.CacheContext()
 	_, err = lc.ms.ExtendChallengePeriod(txCtx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-		Date: date, MinRemaining: 30 * types.Day})
+		Date: date, MinChallengePeriodRemaining: 30 * types.Day})
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "APPROVED with no challenge_period_end_time")
 	if err == nil {
@@ -322,7 +322,7 @@ func TestApprovedWithoutChallengeEndRefusesExtensionAndRuling(t *testing.T) {
 	for name, rule := range map[string]func(ctx sdk.Context) error{
 		"reject": func(ctx sdk.Context) error { return lcReject(lc, ctx, id) },
 		"close": func(ctx sdk.Context) error {
-			_, err := lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: id, SlashFraction: dec("0"),
+			_, err := lc.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: lc.owner, ChallengeId: id,
 				ResolutionSummary: "withdrawn"})
 			return err
 		},

@@ -105,9 +105,11 @@ func (p PruningConfig) Any() bool { return p.Votes || p.VoteCounters || p.ClaimC
 
 // configDurations lists every duration config value with its fixed range.
 // Each extension's minimum is also checked against its maximum.
+// extensions.challenge.min is the least time a reject or close leaves on an
+// APPROVED date's challenge period, so it is kept to a day at most.
 var configDurations = []durationRange[Config]{
 	{"approval.voting_period_tolerance", 0, time.Hour, func(c Config) time.Duration { return c.Approval.VotingPeriodTolerance }},
-	{"extensions.challenge.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
+	{"extensions.challenge.min", 0, Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
 	{"extensions.challenge.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Max }},
 	{"extensions.resume.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Min }},
 	{"extensions.resume.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Max }},

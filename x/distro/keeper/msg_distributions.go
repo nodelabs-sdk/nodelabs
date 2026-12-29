@@ -182,10 +182,9 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 		}
 	}
 	// An APPROVED date's end moving later is EventChallengePeriodExtended
-	// (Technical reference 10), with cause resume and the hold applied as
-	// min_remaining.
+	// (Technical reference 10), with cause resume.
 	for _, d := range extended {
-		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseResume, "", msg.Signer, hold, formatTime(m)))
+		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, types.CauseResume, "", msg.Signer))
 	}
 	effective := ""
 	if moved {
@@ -218,9 +217,9 @@ func (ms msgServer) ResumeDistributions(ctx context.Context, msg *types.MsgResum
 // (ErrRecordMismatch). Signer must hold distribution.reset.
 //
 // It writes the reset on the current round's record, and on the date clears
-// what an uphold left (challenge_period_end_time and
-// min_challenge_period_end_time; root, summary_root, rewards_root, summary
-// and next_tally_time, which the uphold cleared, are cleared again), and
+// what an uphold left (challenge_period_end_time; root, summary_root,
+// rewards_root, summary and next_tally_time, which the uphold cleared, are
+// cleared again), and
 // sets WAITING with the round unchanged. Everything of
 // the ended round is kept: its record, votes, candidate roots, counters, tally
 // record and root tallies (Q-46). Challenges, the pause and every other date
@@ -284,7 +283,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	}
 	d.Status = types.StatusWaiting
 	d.Root, d.SummaryRoot, d.RewardsRoot, d.Summary = nil, nil, nil, nil
-	d.ChallengePeriodEndTime, d.MinChallengePeriodEndTime, d.NextTallyTime = nil, nil, nil
+	d.ChallengePeriodEndTime, d.NextTallyTime = nil, nil
 	d.FinalizationBlocked = false
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {
 		return nil, err
@@ -331,23 +330,34 @@ func (k Keeper) typeStateFor(ctx context.Context, signer, action, typ string) (t
 }
 
 // staleCandidates reads the dates an uphold of c would make stale (D-32,
-// D-116, Technical reference 7.4): the challenged date, if VOTING or
-// APPROVED, and every later VOTING or APPROVED date of its type. Before
-// anything changes, the bond included, it checks that each one's records
-// agree with its status (Technical reference 6.1), and fails with
-// ErrRecordMismatch naming the first that does not: a root that may have
-// paid is never cleared because of a wrong status. It reads the type's
-// record for its last_finalized_day.
+// D-116, Technical reference 7.4): the challenged date and every later date
+// of its type that is VOTING or APPROVED. Before anything changes, the bond
+// included, it makes four checks on the challenged date and on every later
+// date of the type, whatever its status, so that an uphold never clears a
+// root that may already have paid out (Technical reference 6.1):
 //
-// The walk starts at the challenged date and stops at the first STALE date.
-// That misses nothing: after a STALE date there is no VOTING or APPROVED
-// date. The uphold that made a date stale made every later VOTING or
-// APPROVED date stale with it; the open walk never opens a date after a
-// stale one, a date a reset made WAITING included; and approval needs the
-// date before to be APPROVED or later, which STALE is not. Genesis
-// validation and the invariants hold every state to the same rule
-// (validateDateRuns). So its reads are the dates from the challenged one to
-// the first STALE date or the type's newest, and one read past them.
+//  1. its status is WAITING, VOTING, APPROVED or STALE. These four are
+//     named, so a status never set, or one this code does not know, fails
+//     too;
+//  2. its finalized_height is 0;
+//  3. its date is after its type's last_finalized_day;
+//  4. it has no DistributionClaims record, which only finalizing creates
+//     (D-222).
+//
+// The first that fails, in date order, fails the uphold with
+// ErrRecordMismatch, naming the date and what does not agree. A type's
+// dates are finalized in date order, so none of these fails in normal use:
+// they guard against a faulty upgrade. For the same reason the walk does
+// not stop at a STALE date: a VOTING or APPROVED date after one, which the
+// handlers never leave, is still made stale.
+//
+// It reads the type's record for its last_finalized_day, then every date of
+// the type from the challenged one on, and the claims record key of each.
+// In normal use those are the type's unfinalized dates, which the open walk
+// bounds: it opens a date only once the day has ended, so there is at most
+// one per day since the type's last finalized date, and none after a STALE
+// date. A type whose finalization has been held back for n days costs 2n + 1
+// reads.
 func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types.Distribution, error) {
 	s, err := k.DistributionTypes.Get(ctx, c.DistributionType)
 	if errors.Is(err, collections.ErrNotFound) {
@@ -359,18 +369,21 @@ func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types
 	var stale []types.Distribution
 	var fault *recordFault
 	rng := collections.NewPrefixedPairRange[string, uint32](c.DistributionType).StartInclusive(c.Day)
-	err = k.Distributions.Walk(ctx, rng, func(_ collections.Pair[string, uint32], dist types.Distribution) (bool, error) {
+	err = k.Distributions.Walk(ctx, rng, func(key collections.Pair[string, uint32], dist types.Distribution) (bool, error) {
 		switch dist.Status {
-		case types.StatusStale:
+		case types.StatusWaiting, types.StatusVoting, types.StatusApproved, types.StatusStale:
+		default:
+			fault = &recordFault{"distribution", distributionKeyString(key), "status " + dist.Status.ShortName()}
 			return true, nil
-		case types.StatusVoting, types.StatusApproved:
-			f, err := k.statusFault(ctx, dist, s.LastFinalizedDay)
-			if err != nil {
-				return true, err
-			}
-			if fault = f; fault != nil {
-				return true, nil
-			}
+		}
+		f, err := k.statusFault(ctx, dist, s.LastFinalizedDay)
+		if err != nil {
+			return true, err
+		}
+		if fault = f; fault != nil {
+			return true, nil
+		}
+		if dist.Status == types.StatusVoting || dist.Status == types.StatusApproved {
 			stale = append(stale, dist)
 		}
 		return false, nil
@@ -379,8 +392,8 @@ func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types
 		return nil, err
 	}
 	if fault != nil {
-		return nil, types.ErrRecordMismatch.Wrapf("the uphold would make a date stale whose records contradict its status: %s %s: %s",
-			fault.record, fault.key, fault.fields)
+		return nil, types.ErrRecordMismatch.Wrapf("upholding challenge %d on %s %s reads a date whose records show it may have been finalized: %s %s gives %s",
+			c.Id, c.DistributionType, types.DateFromDay(c.Day), fault.record, fault.key, fault.fields)
 	}
 	return stale, nil
 }
@@ -391,19 +404,15 @@ func (k Keeper) staleCandidates(ctx context.Context, c types.Challenge) ([]types
 // together (D-116), while the round's record keeps its approved root; and
 // next_tally_time cleared, since only a VOTING date has one. A WAITING date
 // stays waiting; a STALE one stays as it is. Nothing else is reset: the
-// round, its record, the challenge period and any minimum end stay until a
-// reset clears them, and other challenges on the dates, unresolved ones
-// included, are untouched and keep their dates' open_challenge_count, which
-// a reset requires to be 0 (D-140). challenged is the challenged date as
-// the ruling left it, whose count it keeps.
+// round, its record and the challenge period end stay until a reset clears
+// them, and other challenges on the dates, unresolved ones included, are
+// untouched and keep their dates' open_challenge_count, which a reset
+// requires to be 0 (D-140). challenged is the challenged date as the ruling
+// left it, whose count it keeps.
 //
-// It returns the dates made stale as type/date/round, in date order, and
-// emits EventDistributionsMarkedStale when there are any.
-func (k Keeper) markStale(ctx context.Context, c types.Challenge, stale []types.Distribution, challenged types.Distribution) ([]string, error) {
-	if len(stale) == 0 {
-		return nil, nil
-	}
-	entries := make([]string, len(stale))
+// It returns the dates made stale as written, in date order, for the
+// uphold to emit distribution_marked_stale for each.
+func (k Keeper) markStale(ctx context.Context, stale []types.Distribution, challenged types.Distribution) ([]types.Distribution, error) {
 	for i, s := range stale {
 		if s.Day == challenged.Day {
 			s.OpenChallengeCount = challenged.OpenChallengeCount
@@ -415,11 +424,9 @@ func (k Keeper) markStale(ctx context.Context, c types.Challenge, stale []types.
 		if err := k.Distributions.Set(ctx, collections.Join(s.DistributionType, s.Day), s); err != nil {
 			return nil, err
 		}
-		entries[i] = s.DistributionType + "/" + types.DateFromDay(s.Day) + "/" + strconv.FormatUint(uint64(s.Round), 10)
+		stale[i] = s
 	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionsMarkedStale, append(challengeAttrs(c),
-		sdk.NewAttribute(types.AttributeKeyStaleDistributions, strings.Join(entries, ",")))...))
-	return entries, nil
+	return stale, nil
 }
 
 // optionalDate is a date attribute where 0 means every date: empty.

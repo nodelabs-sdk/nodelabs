@@ -139,7 +139,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 			// ruling's hold of the same length emits with cause resume: one
 			// builder, the same attributes in the same order.
 			for i := range approved {
-				require.NoError(t, keeper.ApplyMinRemainingForTest(branch, lc.Keeper, &approved[i], 6*time.Hour, types.CauseResume, "", lc.owner))
+				require.NoError(t, keeper.ExtendChallengePeriodForTest(branch, lc.Keeper, &approved[i], branch.BlockTime().Add(6*time.Hour), types.CauseResume, "", lc.owner))
 			}
 			require.Len(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), 2)
 			require.Equal(t, eventsOf(branch, types.EventTypeChallengePeriodExtended), eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended))
@@ -162,7 +162,6 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 				require.Equal(t, types.CauseResume, attr(t, e, types.AttributeKeyCause))
 				require.Equal(t, "", attr(t, e, types.AttributeKeyChallengeID))
 				require.Equal(t, lc.owner, attr(t, e, types.AttributeKeySigner))
-				require.Equal(t, "6h0m0s", attr(t, e, types.AttributeKeyMinRemaining), "MAX(2h, resume.min)")
 				require.Equal(t, "2026-11-28T14:00:00Z", attr(t, e, types.AttributeKeyChallengePeriodEnd))
 			}
 			lc.roundTrip(t)

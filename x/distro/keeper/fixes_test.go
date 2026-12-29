@@ -1,8 +1,6 @@
 package keeper_test
 
 import (
-	"strings"
-
 	"cosmossdk.io/collections"
 	"encoding/hex"
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
@@ -47,7 +45,6 @@ func resetAndReopen(t *testing.T, lc *liveChain, when time.Time) {
 	}
 	d := lc.dist(t, "2026-12-03")
 	require.Nil(t, d.ChallengePeriodEndTime)
-	require.Nil(t, d.MinChallengePeriodEndTime)
 	lc.roundTrip(t)
 	lc.blockAt(t, when.Add(5*time.Second))
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-12-03").Status)
@@ -55,19 +52,22 @@ func resetAndReopen(t *testing.T, lc *liveChain, when time.Time) {
 	lc.roundTrip(t)
 }
 
-// Audit item 1: a rejection on a date STALE from APPROVED moves only its
-// least end, which may then be after the end it kept; the state is valid
-// genesis, and a reset clears both.
+// A rejection on a date STALE from APPROVED moves no time: the end it kept
+// stays as it was and nothing else is stored, so no
+// challenge_period_extended is emitted; the state is valid genesis, and a
+// reset clears the end.
 func TestRejectionOnStaleApprovedDate(t *testing.T) {
 	lc, second := staleFromApproved(t)
 	ctx := lc.tx(t, "2026-12-20T10:00:00Z")
 	_, err := lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: second})
 	require.NoError(t, err)
+	before := lc.dist(t, "2026-12-03")
 	require.NoError(t, lcReject(lc, ctx, second))
 	d := lc.dist(t, "2026-12-03")
 	require.Equal(t, types.StatusStale, d.Status)
-	requireTime(t, at(t, "2026-12-20T16:00:00Z"), d.MinChallengePeriodEndTime)
-	require.True(t, d.ChallengePeriodEndTime.Before(*d.MinChallengePeriodEndTime), "the end is not moved on a STALE date")
+	before.OpenChallengeCount--
+	require.Equal(t, before, d, "only the open count changes")
+	require.Empty(t, eventsOf(ctx, types.EventTypeChallengePeriodExtended))
 	lc.roundTrip(t)
 	resetAndReopen(t, lc, at(t, "2026-12-20T11:00:00Z"))
 }
@@ -108,7 +108,7 @@ func TestExtensionOnStaleApprovedDate(t *testing.T) {
 	var err error
 	writes := storeOps(t, lc.Fixture, func() {
 		_, err = lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-			Date: "2026-12-03", MinRemaining: 30 * types.Day})
+			Date: "2026-12-03", MinChallengePeriodRemaining: 30 * types.Day})
 	})
 	require.ErrorIs(t, err, types.ErrChallengePeriodNotExtendable)
 	require.ErrorContains(t, err, "is STALE")
@@ -252,11 +252,10 @@ func TestResetsWhilePaused(t *testing.T) {
 // A resume holds only the dates it releases, and never shortens a time: a
 // partial resume leaves its new pause date's time as it is, an APPROVED
 // date whose end is past the hold keeps its end (and gets no extension
-// event), and an extension event names the date's least end. The event
-// names the new pause date.
+// event), and an extension event gives the date's new end. The event names
+// the new pause date.
 func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-19", 1)
-	// A date extended while VOTING carries its least end once APPROVED.
 	lc.run(t, at(t, "2026-11-19T23:00:02Z"), at(t, "2026-11-22T01:00:00Z"), time.Hour, nil)
 	early := ""
 	for _, date := range dates(t, "2026-11-20", "2026-11-21") {
@@ -265,9 +264,6 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, early)
-	_, err := lc.ms.ExtendChallengePeriod(lc.tx(t, "2026-11-22T01:10:00Z"), &types.MsgExtendChallengePeriod{Signer: lc.owner,
-		DistributionType: "network", Date: early, MinRemaining: 6 * time.Hour})
-	require.NoError(t, err)
 	lc.run(t, at(t, "2026-11-22T02:00:02Z"), at(t, "2026-11-26T01:00:00Z"), time.Hour, nil)
 	var approved, voting []string
 	for _, date := range dates(t, "2026-11-19", "2026-11-25") {
@@ -290,7 +286,7 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 		min  time.Duration
 	}{{late, 30 * types.Day}} {
 		_, err := lc.ms.ExtendChallengePeriod(ctx, &types.MsgExtendChallengePeriod{Signer: lc.owner, DistributionType: "network",
-			Date: x.date, MinRemaining: x.min})
+			Date: x.date, MinChallengePeriodRemaining: x.min})
 		require.NoError(t, err)
 	}
 	lateEnd, heldTally := lc.dist(t, late).ChallengePeriodEndTime, lc.dist(t, held).NextTallyTime
@@ -314,10 +310,11 @@ func TestResumeHoldsOnlyReleasedDatesAndNeverShortens(t *testing.T) {
 	for _, e := range eventsOf(lc.Ctx, types.EventTypeChallengePeriodExtended) {
 		extended = append(extended, attr(t, e, types.AttributeKeyDate))
 		if attr(t, e, types.AttributeKeyDate) == early {
-			// Its approval applied the least end set while it was voting,
-			// and cleared it.
-			require.Empty(t, attr(t, e, types.AttributeKeyMinChallengePeriodEnd))
-			require.Equal(t, m.UTC().Format(time.RFC3339Nano), attr(t, e, types.AttributeKeyChallengePeriodEnd))
+			requireAttrs(t, e, [][2]string{
+				{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, early}, {types.AttributeKeyRound, "1"},
+				{types.AttributeKeyCause, types.CauseResume}, {types.AttributeKeyChallengeID, ""}, {types.AttributeKeySigner, lc.owner},
+				{types.AttributeKeyChallengePeriodEnd, m.UTC().Format(time.RFC3339Nano)},
+			})
 		}
 	}
 	require.Contains(t, extended, early)
@@ -359,7 +356,7 @@ func TestResetGrantAndRoundRecordKey(t *testing.T) {
 
 // A date reset and approved again with a different root: the state
 // round-trips, though round 1's candidate root no longer matches the date; an
-// uphold in round 2 names the round in its stale entries.
+// uphold in round 2 names the round in its distribution_marked_stale.
 func TestReapprovalWithAnotherRoot(t *testing.T) {
 	lc := staleDec2To5(t)
 	lc.rootSuffix = "/r2"
@@ -376,10 +373,10 @@ func TestReapprovalWithAnotherRoot(t *testing.T) {
 
 	ctx = lc.tx(t, "2026-12-13T01:00:00Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-12-02"))
-	ev := eventsOf(ctx, types.EventTypeDistributionsMarkedStale)
-	require.Len(t, ev, 1)
-	require.True(t, strings.HasPrefix(attr(t, ev[0], types.AttributeKeyStaleDistributions), "network/2026-12-02/2"),
-		attr(t, ev[0], types.AttributeKeyStaleDistributions))
+	ev := eventsOf(ctx, types.EventTypeDistributionMarkedStale)
+	require.NotEmpty(t, ev)
+	require.Equal(t, "2026-12-02", attr(t, ev[0], types.AttributeKeyDate))
+	require.Equal(t, "2", attr(t, ev[0], types.AttributeKeyRound), "the round it is in")
 	lc.roundTrip(t)
 }
 
