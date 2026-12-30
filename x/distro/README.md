@@ -1714,11 +1714,12 @@ with `claimed_reward_count` = R and `claimed_reward_total` =
 with the status and the figures. Pruning emits no other event.
 
 A query never answers from what pruning has left: once pruning of a date's
-votes has started, finished or not, `Vote` and `Votes` fail with
-`ErrRecordsPruned` (`NotFound`); once its vote counters' has,
-`VoteAllowance` does; once its claim chunks' has, `ClaimedRewards` gives
-null `bits` (every reward is paid: the date is `CLOSED`). A finalized date
-pruning has not reached answers as before.
+votes has started, finished or not, `Vote`, `Votes` and `VoteSummary` fail
+with `ErrRecordsPruned` (`NotFound`); no query reads its vote counters,
+because `VoteAllowance` answers only while a date is `VOTING` and counters
+are pruned only once it is finalized; once its claim chunks' has,
+`ClaimedRewards` gives null `bits` (every reward is paid: the date is
+`CLOSED`). A finalized date pruning has not reached answers as before.
 
 ### Emission limits and the maximum supply
 
@@ -3190,7 +3191,7 @@ statuses by their short names, such as `VOTING`.
 | 1208 | `ErrSummaryCheckFailed` | The network's summary check gave a reason for a vote's summary; the text names the reasons. |
 | 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
 | 1210 | `ErrNotSupporter` | Withdrawing support from a challenge the account does not support. |
-| 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote`, `Votes` and `VoteSummary` once its votes', `VoteAllowance` once its vote counters'. |
+| 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote`, `Votes` and `VoteSummary`, once pruning of the date's votes has started. |
 | 1212 | `ErrQueryDisabled` | `TallyPreview`, `ChallengeSupport` or `Audit` on a node whose operator has not turned it on; the text names the `app.toml` option (see [Node options](#node-options)). Nothing is read. |
 | 1213 | `ErrPageTooLarge` | A paged query's `pagination.limit` is above the node's largest page (`distro.queries.max-page-size`, 1,000 unless changed); the text gives the maximum. Nothing is read. |
 | 1214 | `ErrChallengeBondMismatch` | A filing's `bond` is not exactly `challenges.bond`; the text gives the current bond. No coin moves. |
@@ -3802,14 +3803,15 @@ client or a chain's code uses changed. Stored state and leaf bytes did not
 change in any of the three.
 After `v0.4.3-alpha.11` every message, query and event gives dates as
 `YYYY-MM-DD` text in fields named `date` or ending in `_date` (the messages
-keep their field numbers), queries answer with views of the stored records and take
-the round in the path, `VotedRoots` is `CandidateRoots` everywhere (genesis
-field 12 is `candidate_roots`), the queries `Limits`, `AgentChanges`,
-`RewardType`, `RewardTypes`, `ActiveAlgorithm`, `AlgorithmsInUse`,
-`TreeFormatVersion`, `TreeFormatVersionsInUse`, `GrantsByScope` and `Can` are
-gone, `GrantsByGrantee` is `GranteeGrants`, `Allocations`, `TreeFormats` and
-`DistributionRound` are new, and `types.TreeFormats` is a list that
-`networktest.CheckNetwork` takes as an argument. Leaf bytes did not change.
+keep their field numbers), queries answer with views of the stored records
+and take the round in the path, `VotedRoots` is `CandidateRoots`
+everywhere (genesis field 12 is `candidate_roots`), the queries `Limits`,
+`AgentChanges`, `RewardType`, `RewardTypes`, `ActiveAlgorithm`,
+`AlgorithmsInUse`, `TreeFormatVersion`, `TreeFormatVersionsInUse`,
+`GrantsByScope` and `Can` are gone, `GrantsByGrantee` is `GranteeGrants`,
+`Allocations`, `TreeFormats` and `DistributionRound` are new, and
+`types.TreeFormats` is a list that `networktest.CheckNetwork` takes as an
+argument.
 The pause and resume messages are reshaped: a pause takes `from_date` (field
 3, was `effective_day`) and always succeeds (error 1159 is retired); a
 resume takes `through_date` (field 6) or `resume_all` (field 7) and the
@@ -3818,25 +3820,143 @@ optional `min_voting_period_remaining` and `min_challenge_period_remaining`
 reserved. No pause, resume or reset carries a reason: the stored pause's
 `reason` (field 5) is reserved, as is the pause message's field 4, error
 1185 is retired, and `limits.max_reason_bytes` is
-`limits.max_resolution_summary_bytes` (config field 3, `types.Config`'s
-`MaxResolutionSummaryBytes`). The `vote` event has six fields and
-`snapshot_height_mismatch` is gone (the `distro_vote_snapshot_mismatch`
-metric and the stored summary remain), `distribution_reset` has no `root`,
-a summary check that fails at a vote gives `ErrSummaryCheckUnavailable`
-(1216), and only zero-fee agent changes count against
-`voting.agents.max_changes_per_day`, whose default is 5.
+`limits.max_resolution_summary_bytes` (field 3 of `limits`,
+`types.LimitsConfig`'s `MaxResolutionSummaryBytes`). The `vote` event has
+six fields and `snapshot_height_mismatch` is gone (the
+`distro_vote_snapshot_mismatch` metric and the stored summary remain),
+`distribution_reset` has no `root`, a summary check that cannot run at a
+vote (an error, a panic or a reason it does not list) gives
+`ErrSummaryCheckUnavailable` (1216), and only zero-fee agent changes count
+against `voting.agents.max_changes_per_day`, whose default is 5 (was 10).
 `MsgClaimResponse`'s `amount_paid` is `paid_total` (field 6, the same wire
 format) and `RewardClaimResult` is `ClaimItemResult`; `reward_claimed` has
 no `round` and no `denom`, its `amount` being a coin. The
-`trusted_operators_changed` event is gone: each operator added or removed
+`trusted_members_changed` event is gone: each operator added or removed
 emits its own `trusted_operator_added` or `trusted_operator_removed`, and a
 repeated operator fails with `ErrInvalidRequest`, in the messages and in
 genesis. `params_updated` has only `signer`, and `keeper.ParamChanges` is
 gone. A revoke or renounce, in this module and in the License and Network
 Modules, that names an action the module doesn't have and the account
-doesn't hold fails with `ErrInvalidAction`. The metric
-`distro_claim_chunks_kept` is new, and `distro_tally_run`'s `result` uses
-the tally's own names.
+doesn't hold fails with `ErrInvalidAction`. The metrics
+`distro_closing_blocked` and `distro_claim_chunks_kept` are new, and
+`distro_tally_run`'s `result` uses the tally's own names.
+
+Also after `v0.4.3-alpha.11`, trusted members are trusted operators:
+`MsgAddTrustedOperators` and `MsgRemoveTrustedOperators` (field 2 is
+`operators`), the `TrustedOperators` query at
+`/nodelabs/distro/trusted_operators`, genesis field 2 `trusted_operators`,
+the voter group `voting.groups.trusted_operator` and the texts of errors
+1106 and 1107; the action names and store prefix 3 are unchanged. The
+module's actions take no scope: the message fields are unchanged, but a
+grant, revoke or renounce that gives a scope fails with `access`'s
+`ErrInvalidScope`, genesis refuses a grant with one, `NetworkAction` has
+no `Scoped`, and `Keeper.HasAction` and `Keeper.RequireAction` take no
+scope. The action `distribution.votes.raise_limit` is gone, with its record
+and genesis field 16 (`vote_limit_raises`, reserved). A type's record is
+`DistributionType`, with `id` (genesis field 6 `distribution_types`;
+fields 4 to 6, `start_day`, `votes_pruned_day` and `closed_days_to_prune`,
+reserved). A distribution holds its approved `root` (field 20), copied at
+approval with `summary_root`, `rewards_root` and the now optional
+`summary`, and cleared when the date goes stale or is reset;
+`open_challenges` is `open_challenge_count`; `min_challenge_period_end_time`
+(10), `leaves_claimed` (15) and `amount_claimed` (16) are reserved; and a
+time not yet set is null. A round record has no `approved_tally`,
+`reset_by` or `reset_reason` (9, 12 and 13 reserved), and
+`MsgResetDistribution` has no `reason`. `TallyRecord` is `Tally` (genesis
+field 14 `tallies`), with the voter groups' thresholds and eligible
+weights, `approved`, `approved_root`, `blocked_root` and every reason in
+`blocked_reasons`, and the new `Tally` query returns it; `RootTally` has
+`vote_count`, `validator_weight`, `stakeholder_weight` and
+`trusted_operator_weight` (field 9 reserved, 10 new), and `tally_run` gives
+`blocked_root` and `blocked_reasons` where it gave `limit_root`. The
+summary's field 9 is `tree_format` (was `tree_format_version`), in
+`MsgVote` too, and `merkle.SummaryLeaf`'s `TreeFormatVersion` is
+`TreeFormat`. A tally counts every vote of the current round with its
+operator's weight at that tally, whatever has happened since to the agent
+that sent it or to its node: the `Vote` query has no `counts` and
+`tally_run` no `votes_skipped`. A vote for the root the operator's current
+vote already holds always fails with `ErrDuplicateVote` (1134). In the
+coded config, `LicenseVoterGroup`'s `max_weight_per_holder` is field 3 and
+`weights` field 4.
+
+Challenge bonds are held by a second module account, `distro_bonds`
+(`types.BondAccountName`): `types.ModuleAccountPermissions(burn)` returns a
+map of both accounts, `distro` with `Minter` and `distro_bonds` with
+`Burner` only when `burn` is true, `NewKeeper` panics without either
+entry, the account keeper needs `SetAccount`, and `InitGenesis`, and so
+`ReplaceEarlierModule`, sets up the bond account. `MsgFileChallenge` states
+its `bond` (field 6), which must equal `challenges.bond`
+(`ErrChallengeBondMismatch`, 1214), and carries the challenge's own
+`summary` (field 4; `Challenge.summary`, field 20, at most
+`limits.max_challenge_summary_bytes`, field 11 of `limits`) and optional
+`evidence` (field 7, an `EvidenceInput`; field 5 reserved).
+`MsgAddChallengeEvidence` carries `evidence` (field 7; fields 3 and 4
+reserved) and answers `evidence_index`. The other challenge messages name
+`distribution_type` and `date`, which must be the challenge's
+(`ErrChallengeDistributionMismatch`, 1215). `limits.max_evidence_entries`
+(field 10) counts every entry, `limits.max_evidence_additions` (field 2)
+is reserved, and 1150 is `ErrTooManyEvidenceEntries`. A review has no
+`reason`. A ruling may give `resolution_summary` and `resolution_uri`
+(`ErrInvalidResolution`, 1209), which the challenge stores with
+`slashed_amount` (field 19) in place of `ruling_reason`, `resolved_by` and
+`slash_fraction` (15 and 17 reserved); a challenge's `challenge_id` is
+`id`, and `EvidenceEntry` is `ChallengeEvidence`, with `uri`. A rejection
+must give `slash_fraction` (`ErrInvalidSlashFraction`); a close has none
+(field 3 reserved) and never slashes; `min_remaining` is
+`min_challenge_period_remaining`; and an extension has no `reason`, works
+only on an `APPROVED` distribution (`ErrChallengePeriodNotExtendable`,
+1206) and must move the end later (`ErrInvalidDuration`).
+`extensions.challenge.min` is at most 24 hours. `types.ValidateReason`,
+`ValidateSlashFraction` and `ValidateMinRemaining` are gone, for
+`RequireSlashFraction`, `ValidateRulingRemaining` and `ValidateExtension`.
+Support has no weights: `ChallengeSupport` is `ChallengeSupporter`, with
+`address`, `supported_height` and `supported_time` (genesis field 20
+`challenge_supporters`), `MsgWithdrawChallengeSupport` is new
+(`ErrNotSupporter`, 1210), the `ChallengeSupports` query is
+`ChallengeSupporters`, `Challenge` and `Challenges` give no totals, and
+error 1155 (`ErrNoVotingWeight`) is retired. `challenge_upheld`,
+`challenge_rejected` and `challenge_closed` replace `challenge_resolved`,
+one `distribution_marked_stale` per date replaces
+`distributions_marked_stale`, `challenge_support_withdrawn` is new,
+`challenge_filed` and `challenge_evidence_added` carry no summary or link,
+and `challenge_supported` carries no weights.
+
+Each finalized distribution has a claims record, `DistributionClaims`
+(`claimed_reward_count` and `claimed_reward_total`; genesis field 25
+`distribution_claims`), which a claim writes in place of the distribution.
+The claim that pays the last reward no longer closes the distribution: the
+module's new `EndBlock` does, after its checks, and emits
+`distribution_closed` or, if one fails, `closing_blocked`;
+`Keeper.CloseDistribution` runs that step for one date. A chain's app
+lists the module in its `EndBlock` order after the Governance Module and
+checks the order with `types.ValidateEndBlockerOrder`. Pruning is the
+config's `pruning` (field 9: `votes`, `vote_counters`, `claim_chunks`,
+`interval`, `max_records_per_block`), every kind off by default;
+`performance.max_prune_per_block` and `performance.prune_claim_chunks`
+(fields 2 and 3) are reserved, and `ClosedDaysToPrune` is
+`ClaimChunksToPrune`. A pruning record, `DistributionPruning` (genesis
+field 26 `distribution_pruning`), makes `Vote`, `Votes` and `VoteSummary`
+fail with `ErrRecordsPruned` (1211, `NotFound`) once a date's votes are
+being pruned. `Keeper.Audit` checks the stored state, `UpgradeAudit` turns
+what it finds into `ErrRecordMismatch`, and `ReplaceEarlierModule` runs it
+last. A paged query returns 100 entries unless asked for fewer or more,
+fails with `ErrPageTooLarge` (1213) above the node's largest page (1,000
+unless changed), and counts its list only with `count_total`;
+`VotingAgents` and `TrustedOperators` have no pages. `VoteSummary`,
+`TallyPreview`, `ChallengeSupport` and `Audit` are new, the last three off
+unless a node's operator turns them on in `app.toml`
+(`distro.queries.tally-preview`, `distro.queries.challenge-support`,
+`distro.queries.audit`; `distro.queries.max-page-size` sets the largest
+page), failing otherwise with `ErrQueryDisabled` (1212). A chain's app
+reads these with `types.ReadQueryOptions`, gives them to
+`Keeper.SetQueryOptions`, and adds `types.QueryOptionsTemplate` and
+`types.AppConfig` to its app configuration. The `Totals` response's field
+5 is `mint_limit` and field 11 is reserved. The published fee-exempt
+figures changed: a vote 320,000 gas (was 318,000), a self-claim 620,000
+gas and 18,240 bytes (was 577,000 and 15,232). Leaf bytes did not change:
+the test vectors differ only in the summary key's name. Stored state
+written by `v0.4.3-alpha.11` is not readable by this code; there is no
+migration, and `ConsensusVersion` is still 1.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

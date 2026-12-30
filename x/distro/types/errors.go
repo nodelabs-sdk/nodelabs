@@ -337,7 +337,9 @@ var (
 	ErrNotSupporter = errors.Register(ModuleName, 1210, "account does not support the challenge")
 	// ErrRecordsPruned: a query needs records of a distribution that have
 	// been pruned, or partly pruned (Technical reference 8.6): its votes,
-	// for Votes and Vote, or its vote counters, for VoteAllowance. It says
+	// for Vote, Votes and VoteSummary. No query reads vote counters once
+	// they can be pruned (VoteAllowance answers only while a distribution
+	// is VOTING). It says
 	// so from the distribution's pruning record alone, whether or not
 	// pruning is on now. The text names the records and the block pruning
 	// started. Older state, from before the distribution was finalized, is
