@@ -321,10 +321,21 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 // prefix, the distinct keys read (by get or iteration) and the writes.
 func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int {
 	t.Helper()
+	return countPrefixOps(t, storeTrace(f, fn))
+}
+
+// storeTrace runs fn with the store traced and returns the trace.
+func storeTrace(f *keepertest.Fixture, fn func()) []byte {
 	var trace bytes.Buffer
 	f.Store.SetTracer(&trace)
 	fn()
 	f.Store.SetTracer(nil)
+	return trace.Bytes()
+}
+
+// countPrefixOps is prefixOps over a trace already taken.
+func countPrefixOps(t testing.TB, trace []byte) map[string][2]int {
+	t.Helper()
 	names := map[byte]string{
 		types.DistributionsPrefix[0]: "distributions", types.DistributionRoundsPrefix[0]: "rounds",
 		types.DistributionTypesPrefix[0]: "type states", 6: "retired prefix 6", types.CandidateRootsPrefix[0]: "candidate roots",
@@ -335,7 +346,7 @@ func prefixOps(t testing.TB, f *keepertest.Fixture, fn func()) map[string][2]int
 	}
 	out := map[string][2]int{}
 	seen := map[string]bool{}
-	dec := json.NewDecoder(&trace)
+	dec := json.NewDecoder(bytes.NewReader(trace))
 	for dec.More() {
 		var o struct {
 			Operation string `json:"operation"`
@@ -402,18 +413,20 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 
 	// Grouped, with the store traced and the gas metered.
 	ctx := lc.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(checkedEvents(t)).WithGasMeter(storetypes.NewInfiniteGasMeter())
-	var ops map[string][2]int
-	ops = prefixOps(t, lc.Fixture, func() {
+	trace := storeTrace(lc.Fixture, func() {
 		_, err = keeper.NewMsgServerImpl(lc.Keeper).Claim(ctx, claimOf(claimer, items...))
 	})
 	require.NoError(t, err)
+	ops := countPrefixOps(t, trace)
 	gas50 := ctx.GasMeter().GasConsumed()
 	require.Equal(t, [2]int{3, 0}, ops["distributions"], "each distribution read once, never written (D-222)")
 	require.Equal(t, [2]int{3, 3}, ops["claims records"], "each claims record read and written once")
 	require.Equal(t, [2]int{3, 0}, ops["rounds"])
 	require.Equal(t, [2]int{1, 0}, ops["type states"], "the type state read once, never written")
 
-	require.Equal(t, [2]int{3, 0}, ops["candidate roots"], "each distribution's approved root checked once")
+	require.Equal(t, [2]int{3, 0}, ops["candidate roots"], "each distribution's approved root record read, never written")
+	require.Equal(t, 3, countRawReads(t, trace)[types.CandidateRootsPrefix[0]],
+		"the approved root checked once per distribution, not once per reward: 3 gets for 50 rewards")
 	require.NotContains(t, ops, "retired prefix 6", "a claim reads nothing about algorithms from state (D-192)")
 	require.Equal(t, [2]int{5, 5}, ops["chunks"], "each chunk read and written once")
 	require.Equal(t, [2]int{1, 1}, ops["module totals"])

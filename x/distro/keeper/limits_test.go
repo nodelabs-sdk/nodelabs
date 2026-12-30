@@ -200,10 +200,11 @@ func approvedLimitChain(t *testing.T) *liveChain {
 	return lc
 }
 
-// A limit lowered after approval blocks finalization, reported once with
-// the limits read; the date stays APPROVED. An upheld challenge and a reset
-// reopen voting, where the over-limit root can no longer be voted, and a
-// root within the new limit is approved and finalized with the limits used.
+// A limit lowered after approval blocks finalization, reported once, with
+// the amounts compared in the node's log; the date stays APPROVED. An
+// upheld challenge and a reset reopen voting, where the over-limit root can
+// no longer be voted, and a root within the new limit is approved and
+// finalized.
 func TestLimitLoweredAfterApproval(t *testing.T) {
 	lc := approvedLimitChain(t)
 	lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}

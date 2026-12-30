@@ -222,8 +222,9 @@ func requireMismatch(t *testing.T, lc *liveChain, step, date, record, fields str
 }
 
 // Before each step the records must agree with the status: a date that is
-// not FINALIZED or CLOSED has a finalized_height of 0 and a date after its
-// type's last_finalized_day. Each step that would otherwise be taken is not:
+// not FINALIZED or CLOSED has a finalized_height of 0, a date after its
+// type's last_finalized_day, and no claims record, which only finalizing
+// creates. Each step that would otherwise be taken is not:
 // a block step skips the date, names the record and carries on; a message
 // fails with ErrRecordMismatch before anything changes. Once the record is
 // put back, the step goes ahead.

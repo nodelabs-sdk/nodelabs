@@ -48,7 +48,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{RpcMethod: "FinalizationPreview", Use: "finalization-preview [distribution-type] [date]", Short: "Query what would stop an APPROVED distribution from being finalized if it were checked now, with what explains each reason; an empty list does not mean it is due",
 					Example:        "nodelabsd query distro finalization-preview network 2026-11-14",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}}},
-				{RpcMethod: "DistributionRounds", Use: "distribution-rounds [distribution-type] [date]", Short: "Query a distribution's round records: when each opened and, once approved, its root and the tally that approved it",
+				{RpcMethod: "DistributionRounds", Use: "distribution-rounds [distribution-type] [date]", Short: "Query a distribution's round records: when each opened, when it was approved and the root it approved, and when it was reset",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "distribution_type"}, {ProtoField: "date"}}},
 				{RpcMethod: "DistributionRound", Use: "distribution-round [distribution-type] [date] [round]", Short: "Query one round record of a distribution",
 					Example:        "nodelabsd query distro distribution-round network 2026-11-14 1",

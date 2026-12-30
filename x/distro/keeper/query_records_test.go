@@ -298,8 +298,8 @@ func TestQueriesOfATypeNotStarted(t *testing.T) {
 	}
 }
 
-// UnfinalizedDistributions with nothing unfinalized: a type started whose
-// last finalized date is its last date gives an empty list.
+// UnfinalizedDistributions with nothing unfinalized: types started, with a
+// last_finalized_day and no distribution after it, give an empty list.
 func TestUnfinalizedDistributionsNothingUnfinalized(t *testing.T) {
 	f := typedFixture(t, "2026-11-20")
 	for _, typ := range []string{"network", "staking"} {

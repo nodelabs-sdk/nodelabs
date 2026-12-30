@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/base64"
+	"maps"
 	"net/http"
 	"strconv"
 	"testing"
@@ -150,6 +151,18 @@ func TestDistroRecordQueriesOverREST(t *testing.T) {
 		LicenseWeight: math.LegacyNewDecWithPrec(15, 1), ValidatorWeight: math.NewInt(20), StakeholderWeight: math.NewInt(30),
 		TrustedOperatorWeight: math.NewInt(1)}
 	require.NoError(t, k.RootTallies.Set(ctx, collections.Join4("network", rt.Day, rt.Round, rt.Root), rt))
+	// Round 1 of Jan 15, the earlier round: one vote, for the root it
+	// approved, its candidate root and its root tally.
+	early := distrotypes.Vote{DistributionType: "network", Day: day("2026-01-15"), Operator: operators[0], Agent: agents[0], Round: 1, Root: word(9),
+		Implementation: distrotypes.Implementation{Id: "dist-app", Major: 1, Minor: 1, Patch: 0}, Height: 5, Time: when(1)}
+	require.NoError(t, k.Votes.Set(ctx, collections.Join4("network", early.Day, early.Round, early.Operator), early))
+	earlyRoot := distrotypes.CandidateRoot{DistributionType: "network", Day: day("2026-01-15"), Round: 1, Root: word(9), SummaryRoot: word(10),
+		RewardsRoot: word(11), Summary: *summary(3)}
+	require.NoError(t, k.CandidateRoots.Set(ctx, collections.Join4("network", earlyRoot.Day, earlyRoot.Round, earlyRoot.Root), earlyRoot))
+	earlyTally := distrotypes.RootTally{DistributionType: "network", Day: day("2026-01-15"), Round: 1, Root: word(9), VoteCount: 1,
+		LicenseWeight: math.LegacyNewDec(2), ValidatorWeight: math.NewInt(3), StakeholderWeight: math.NewInt(4),
+		TrustedOperatorWeight: math.NewInt(1)}
+	require.NoError(t, k.RootTallies.Set(ctx, collections.Join4("network", earlyTally.Day, earlyTally.Round, earlyTally.Root), earlyTally))
 	h := restGateway(t, f)
 	ok := func(path string) map[string]any {
 		t.Helper()
@@ -227,6 +240,53 @@ func TestDistroRecordQueriesOverREST(t *testing.T) {
 	body = ok(base + "2026-01-15/rounds/2/root_tallies")
 	require.Equal(t, []any{map[string]any{"root": b64(word(5)), "vote_count": 2.0, "license_weight": "1.500000000000000000",
 		"validator_weight": "20", "stakeholder_weight": "30", "trusted_operator_weight": "1"}}, body["root_tallies"])
+
+	// The same four queries of the earlier round 1: its own records, not
+	// the current round's.
+	body = ok(base + "2026-01-15/rounds/1/votes")
+	require.Equal(t, 1.0, body["round"])
+	earlyJSON := map[string]any{"operator": operators[0], "agent": agents[0], "root": b64(word(9)),
+		"implementation": map[string]any{"id": "dist-app", "major": 1.0, "minor": 1.0, "patch": 0.0},
+		"height":         "5", "time": when(1).Format(time.RFC3339)}
+	require.Equal(t, []any{earlyJSON}, body["votes"])
+	body = ok(base + "2026-01-15/rounds/1/votes/" + operators[0])
+	earlyOne := maps.Clone(earlyJSON)
+	earlyOne["distribution_type"], earlyOne["date"], earlyOne["round"] = "network", "2026-01-15", 1.0
+	require.Equal(t, earlyOne, body["vote"])
+	code, body = get(t, h, base+"2026-01-15/rounds/1/votes/"+operators[1])
+	require.Equal(t, http.StatusNotFound, code, "no vote of this operator in round 1: %v", body)
+	body = ok(base + "2026-01-15/rounds/1/candidate_roots")
+	require.Equal(t, 1.0, body["round"])
+	require.Equal(t, []any{map[string]any{"root": b64(word(9)), "summary_root": b64(word(10)), "rewards_root": b64(word(11)),
+		"summary": map[string]any{"reward_count": "3", "reward_denom": "atest", "reward_total": "30",
+			"reward_type_totals": []any{map[string]any{"reward_type": "network.node.lite", "amount": "30"}},
+			"algorithm":          1.0, "snapshot_height": "40", "summary_leaf_count": 1.0, "tree_format": 1.0}}}, body["candidate_roots"])
+	body = ok(base + "2026-01-15/rounds/1/root_tallies")
+	require.Equal(t, 1.0, body["round"])
+	require.Equal(t, []any{map[string]any{"root": b64(word(9)), "vote_count": 1.0, "license_weight": "2.000000000000000000",
+		"validator_weight": "3", "stakeholder_weight": "4", "trusted_operator_weight": "1"}}, body["root_tallies"])
+
+	// Each of the four for a round not opened (404) and round 0 (invalid
+	// request), and for an open round with no votes: Jan 16's round 2 gives
+	// empty lists, and no vote for an operator (404).
+	for _, q := range []struct{ path, list string }{
+		{"/votes", "votes"}, {"/votes/" + operators[0], ""}, {"/candidate_roots", "candidate_roots"}, {"/root_tallies", "root_tallies"},
+	} {
+		code, body = get(t, h, base+"2026-01-15/rounds/3"+q.path)
+		require.Equal(t, http.StatusNotFound, code, "%s of a round not opened: %v", q.path, body)
+		code, body = get(t, h, base+"2026-01-15/rounds/0"+q.path)
+		require.NotEqual(t, http.StatusOK, code, "%s of round 0: %v", q.path, body)
+		require.Contains(t, body["message"], "codespace sdk code 18: invalid request", q.path)
+		if q.list == "" {
+			code, body = get(t, h, base+"2026-01-16/rounds/2"+q.path)
+			require.Equal(t, http.StatusNotFound, code, "%s in an open round with no votes: %v", q.path, body)
+			continue
+		}
+		body = ok(base + "2026-01-16/rounds/2" + q.path)
+		require.Equal(t, "2026-01-16", body["date"], q.path)
+		require.Equal(t, 2.0, body["round"], q.path)
+		require.Equal(t, []any{}, body[q.list], "%s in an open round with no votes", q.path)
+	}
 
 	// ClaimedRewards.
 	for date, want := range map[string]map[string]any{

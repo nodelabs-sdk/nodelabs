@@ -26,12 +26,14 @@ import (
 // prefix byte, repeats included (prefixOps counts distinct keys).
 func rawReads(t testing.TB, f *keepertest.Fixture, fn func()) map[byte]int {
 	t.Helper()
-	var trace bytes.Buffer
-	f.Store.SetTracer(&trace)
-	fn()
-	f.Store.SetTracer(nil)
+	return countRawReads(t, storeTrace(f, fn))
+}
+
+// countRawReads is rawReads over a trace already taken.
+func countRawReads(t testing.TB, trace []byte) map[byte]int {
+	t.Helper()
 	out := map[byte]int{}
-	dec := json.NewDecoder(&trace)
+	dec := json.NewDecoder(bytes.NewReader(trace))
 	for dec.More() {
 		var o struct {
 			Operation string `json:"operation"`

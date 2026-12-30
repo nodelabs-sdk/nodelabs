@@ -198,6 +198,8 @@ func TestDistributionsRangeReadsOnlyTheRange(t *testing.T) {
 	require.Equal(t, span("staking", "2026-11-14", 2), list(&types.QueryDistributionsRequest{DistributionType: "staking", ToDate: "2026-11-15"}))
 	_, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-19", ToDate: "2026-11-18"})
 	require.ErrorIs(t, err, types.ErrInvalidDate, "to_date before from_date")
+	_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "network", FromDate: "2026-11-19", ToDate: "2026-11-18"})
+	require.ErrorIs(t, err, types.ErrInvalidDate, "to_date before from_date, with a type named")
 	_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "nosuch"})
 	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
 

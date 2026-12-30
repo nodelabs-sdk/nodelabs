@@ -494,7 +494,9 @@ func (f failedChecks) detail() string {
 //     finalized date, read from the store; the type's first date in code
 //     has none;
 //  5. its records agree with its status (types.RecordsDisagree): a
-//     finalized_height of 0 and a date after last_finalized_day; and the
+//     finalized_height of 0 and a date after last_finalized_day (the walk
+//     starts after last_finalized_day, so only FinalizationPreview, which
+//     can be asked for any date, can meet one at or before it); and the
 //     records the checks above need are there: its
 //     challenge_period_end_time, and the date before it, FINALIZED or
 //     CLOSED, under its own key, with a finalized_time. Otherwise
@@ -540,8 +542,9 @@ func (f failedChecks) detail() string {
 // limit, or a check that passes again, let it finalize with no reset. A
 // lowered limit, or a stricter check, keeps it blocked until a challenge is
 // upheld and the date reset. The first block that finds it emits
-// EventFinalizationBlocked, naming the record for record_mismatch, and sets
-// finalization_blocked, so later blocks stay silent (P-13).
+// EventFinalizationBlocked, writes the node's log line that names the
+// record for record_mismatch, and sets finalization_blocked, so later
+// blocks stay silent (P-13).
 //
 // The date before it is read after check 3, and its round record only
 // after check 5, so a date waiting only on the spacing costs the one read of
@@ -766,8 +769,8 @@ func (k Keeper) openChallengeFound(ctx context.Context, d types.Distribution) (*
 // (BlockedFinalizedTotalOverflow): each term fits, but their sum need not,
 // and math.Int's Add would panic and halt the chain. A total that would not
 // fit blocks the date's finalization; it is never wrapped or capped. It
-// also returns the finalized total it read, "0" when unset, so the event
-// and the detail need no read of their own.
+// also returns the finalized total it read, "0" when unset, so the detail
+// of a blocked date needs no read of its own.
 func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (*big.Int, string, error) {
 	totals, err := k.GetModuleTotals(ctx)
 	if err != nil {

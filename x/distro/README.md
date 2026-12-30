@@ -1588,7 +1588,8 @@ work again, or a raised limit, let it finalize with no reset. A date blocked
 by a lowered limit stays blocked until a challenge on it is upheld and the
 date reset, after which a root within the new limit can be voted and
 approved. Finalization adds the date's `reward_total` to `finalized_total`.
-`distribution_finalized` carries the allocation used. Finalizing creates the
+`distribution_finalized` carries the date's `reward_count` and
+`reward_total`, not the allocation used. Finalizing creates the
 date's claims record (`DistributionClaims`, D-222) with nothing claimed. A
 date that already has a claims record or a claim chunk when it is due is
 not finalized: `finalization_blocked` with `record_mismatch`, so
@@ -3048,7 +3049,9 @@ upgrades emit none for what they set (D-79): a new type's state record, a
 type's first date moved in code, and snapshots seeded or corrected are
 written with no event. So read these queries once to start with, at the
 chain's first block, and again at or after the height of each software
-upgrade, from a node that runs the new release:
+upgrade, from a node that runs the new release. The list comes from the
+design's Event reference, which names what to read after genesis or an
+upgrade:
 
 | Query | What may have changed |
 |---|---|
@@ -4002,7 +4005,8 @@ reserved. No pause, resume or reset carries a reason: the stored pause's
 1185 is retired, and `limits.max_reason_bytes` is
 `limits.max_resolution_summary_bytes` (field 3 of `limits`,
 `types.LimitsConfig`'s `MaxResolutionSummaryBytes`). The `vote` event has
-six fields and `snapshot_height_mismatch` is gone (the
+six fields (after `v0.4.3-alpha.12` it is `vote_recorded`, with four: see
+below) and `snapshot_height_mismatch` is gone (the
 `distro_vote_snapshot_mismatch` metric and the stored summary remain),
 `distribution_reset` has no `root`, a summary check that cannot run at a
 vote (an error, a panic or a reason it does not list) gives
@@ -4098,8 +4102,9 @@ error 1155 (`ErrNoVotingWeight`) is retired. `challenge_upheld`,
 `challenge_rejected` and `challenge_closed` replace `challenge_resolved`,
 one `distribution_marked_stale` per date replaces
 `distributions_marked_stale`, `challenge_support_withdrawn` is new,
-`challenge_filed` and `challenge_evidence_added` carry no summary or link,
-and `challenge_supported` carries no weights.
+`challenge_filed` and `challenge_evidence_added` carry no summary or link
+(after `v0.4.3-alpha.12` they carry them again: see below), and
+`challenge_supported` carries no weights.
 
 Each finalized distribution has a claims record, `DistributionClaims`
 (`claimed_reward_count` and `claimed_reward_total`; genesis field 25

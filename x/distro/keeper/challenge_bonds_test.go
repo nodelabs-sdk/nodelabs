@@ -617,27 +617,45 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 		return res.EvidenceIndex
 	}
 
+	// Filed with evidence: the challenge's summary and the evidence's differ,
+	// so each event is seen to give its own.
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
-	with := cf.file(t, ctx, "2026-11-02")
+	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
+		Summary: "the rewards tree double counts a node", Evidence: &types.EvidenceInput{Summary: "node 7 appears in leaves 3 and 9", Uri: "ipfs://" + cidV1}})
+	require.NoError(t, err)
+	with := res.ChallengeId
 	require.Equal(t, []string{types.EventTypeChallengeFiled, types.EventTypeChallengeSupported, types.EventTypeChallengeEvidenceAdded}, types_(ctx))
 	ev := eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)[0]
 	require.Equal(t, "0", attr(t, ev, types.AttributeKeyEvidenceIndex))
 	require.Equal(t, cf.challenger, attr(t, ev, types.AttributeKeyChallenger))
 	require.Equal(t, strconv.FormatUint(with, 10), attr(t, ev, types.AttributeKeyChallengeID))
 	requireKeys(t, ev, eventFields[types.EventTypeChallengeEvidenceAdded]...)
-	require.Equal(t, challengeOf(t, cf.Fixture, with).Evidence[0].Summary, attr(t, ev, types.AttributeKeyEvidenceSummary))
-	require.Equal(t, challengeOf(t, cf.Fixture, with).Evidence[0].Uri, attr(t, ev, types.AttributeKeyEvidenceURI))
+	require.Equal(t, "node 7 appears in leaves 3 and 9", attr(t, ev, types.AttributeKeyEvidenceSummary), "the evidence's summary")
+	require.Equal(t, "ipfs://"+cidV1, attr(t, ev, types.AttributeKeyEvidenceURI))
 	filed := eventsOf(ctx, types.EventTypeChallengeFiled)[0]
 	requireKeys(t, filed, eventFields[types.EventTypeChallengeFiled]...)
-	require.Equal(t, challengeOf(t, cf.Fixture, with).Summary, attr(t, filed, types.AttributeKeySummary), "the challenge's own summary")
+	require.Equal(t, "the rewards tree double counts a node", attr(t, filed, types.AttributeKeySummary), "the challenge's own summary")
 	noText(t, ctx)
 
+	// Filed without evidence: the challenge's summary, and no evidence event.
 	ctx = cf.tx(t, "2026-11-10T00:30:00Z")
-	_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network",
+	res, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network",
 		Date: "2026-11-02", Summary: "no evidence yet"})
 	require.NoError(t, err)
-	bare := uint64(2)
+	bare := res.ChallengeId
 	require.Equal(t, []string{types.EventTypeChallengeFiled, types.EventTypeChallengeSupported}, types_(ctx))
+	require.Equal(t, "no evidence yet", attr(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0], types.AttributeKeySummary))
+	noText(t, ctx)
+
+	// Filed with evidence that has no link: evidence_uri is empty.
+	ctx = cf.tx(t, "2026-11-10T00:30:00Z")
+	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
+		Summary: "a reward is missing", Evidence: &types.EvidenceInput{Summary: "operator 4 has no leaf"}})
+	require.NoError(t, err)
+	ev = eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)[0]
+	require.Equal(t, "a reward is missing", attr(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0], types.AttributeKeySummary))
+	require.Equal(t, "operator 4 has no leaf", attr(t, ev, types.AttributeKeyEvidenceSummary))
+	require.Equal(t, "", attr(t, ev, types.AttributeKeyEvidenceURI), "present, and empty")
 	noText(t, ctx)
 
 	require.Equal(t, uint32(1), add(with, "second", ""))

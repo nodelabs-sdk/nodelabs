@@ -760,7 +760,7 @@ func TestGenesisTypeStates(t *testing.T) {
 	require.ErrorIs(t, orphan.ValidateWithTypes(defs), types.ErrInvalidConfig)
 	require.Error(t, f.Keeper.InitGenesis(f.Ctx, &orphan))
 
-	// One record is missing: InitGenesis creates it and says so.
+	// One record is missing: InitGenesis creates it, and emits no event.
 	missing := *gs
 	missing.DistributionTypes = gs.DistributionTypes[:1]
 	require.NoError(t, missing.ValidateWithTypes(defs))

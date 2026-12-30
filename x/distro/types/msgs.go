@@ -451,7 +451,7 @@ func (m *MsgReviewChallenge) ValidateBasic() error {
 // ValidateBasic checks the signer, the challenge and its distribution, and
 // the optional resolution summary and URI (D-126).
 func (m *MsgUpholdChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, nil)
+	return validateRuling(m.Signer, m.ChallengeId, m.Date, m.ResolutionSummary, m.ResolutionUri, nil)
 }
 
 // ValidateBasic checks the signer, the challenge and its distribution, the
@@ -459,7 +459,7 @@ func (m *MsgUpholdChallenge) ValidateBasic() error {
 // is required (RequireSlashFraction), and that
 // min_challenge_period_remaining, when given, is not negative.
 func (m *MsgRejectChallenge) ValidateBasic() error {
-	if err := validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining); err != nil {
+	if err := validateRuling(m.Signer, m.ChallengeId, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining); err != nil {
 		return err
 	}
 	return RequireSlashFraction(m.SlashFraction)
@@ -470,7 +470,7 @@ func (m *MsgRejectChallenge) ValidateBasic() error {
 // min_challenge_period_remaining, when given, is not negative. A close
 // has no slash fraction: it always returns the whole bond.
 func (m *MsgCloseChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining)
 }
 
 // ValidateBasic checks the signer, the date, and that
@@ -516,7 +516,7 @@ func validateChallengeTarget(id uint64, date string) error {
 // before sending; the handler checks the rest of its range, which depends
 // on the distribution's status, and the resolution's lengths against
 // limits. The URI's form is checked here with the ceiling on its length.
-func validateRuling(signer string, id uint64, distributionType, date, summary, uri string, remaining *time.Duration) error {
+func validateRuling(signer string, id uint64, date, summary, uri string, remaining *time.Duration) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
