@@ -62,7 +62,7 @@ type Keeper struct {
 	// operator per round, replaced by its next vote in the same round
 	// (D-14, D-15); a new round leaves earlier rounds' votes in place. They
 	// are pruned, every round's, once the distribution is finalized, and
-	// never before (pruneVotes, D-169).
+	// never before (planVotes, D-169).
 	Votes collections.Map[collections.Quad[string, uint32, uint32, string], types.Vote]
 	// CandidateRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.

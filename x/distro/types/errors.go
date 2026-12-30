@@ -269,7 +269,7 @@ var (
 	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not defined by the running code")
 	// ErrLimitUnavailable: the network's limit rules failed, panicked, or
 	// gave an answer the module cannot use (D-150). A vote, a claim and the
-	// Limits and Totals queries fail with it; a tally approves nothing and
+	// Allocations and Totals queries fail with it; a tally approves nothing and
 	// tries again after approval.tally_interval, and a finalization waits and
 	// tries again in a later block. The summary check's own failure is
 	// ErrSummaryCheckUnavailable.
@@ -371,7 +371,9 @@ var (
 	ErrWrongChallengeBond = errors.Register(ModuleName, 1214, "bond is not the network's challenge bond")
 	// ErrChallengeDistributionMismatch: a message about a challenge names a
 	// distribution type or date other than the challenged distribution's, or
-	// no type. The text gives the challenge's own type and date.
+	// no type. The handler checks it once the challenge is read, so the text
+	// gives the challenge's own type and date, and a challenge that does not
+	// exist is ErrChallengeNotFound whatever type the message names.
 	ErrChallengeDistributionMismatch = errors.Register(ModuleName, 1215, "distribution is not the challenged one")
 
 	// ErrSummaryCheckUnavailable: the network's summary check failed,

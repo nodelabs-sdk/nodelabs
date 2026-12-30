@@ -268,3 +268,37 @@ func (r *allocationRules) DistributionTypeAllocationForDay(string, uint32) (math
 }
 
 var _ types.LimitRules = (*allocationRules)(nil)
+
+// Totals around the first distribution date, 2026-11-20: on the day before
+// and on the day itself nothing of it is through yesterday, so mint_limit is
+// zero; on the day after it is the schedule's allocation for that first
+// date. The supply limit is the schedule through yesterday each day.
+func TestTotalsAroundTheFirstDate(t *testing.T) {
+	f := typedFixture(t, "2026-11-20")
+	q := queryServer(f)
+	for _, c := range []struct {
+		now, through string
+		fromStart    bool
+	}{
+		{"2026-11-19T12:00:00Z", "2026-11-18", false},
+		{"2026-11-20T12:00:00Z", "2026-11-19", false},
+		{"2026-11-21T12:00:00Z", "2026-11-20", true},
+	} {
+		ctx := f.Ctx.WithBlockTime(at(t, c.now))
+		res, err := q.Totals(ctx, &types.QueryTotalsRequest{})
+		require.NoError(t, err, c.now)
+		require.Equal(t, "2026-11-20", res.StartDate, c.now)
+		require.Equal(t, c.through, res.ThroughDate, c.now)
+		through, err := f.Rules.AllocationThroughDay(day(t, c.through))
+		require.NoError(t, err)
+		require.Equal(t, through, *res.SupplyLimit, c.now)
+		if !c.fromStart {
+			require.True(t, res.MintLimit.IsZero(), "%s: %s", c.now, res.MintLimit)
+			continue
+		}
+		before, err := f.Rules.AllocationThroughDay(day(t, "2026-11-19"))
+		require.NoError(t, err)
+		require.Equal(t, through.Sub(before), res.MintLimit, c.now)
+		require.True(t, res.MintLimit.IsPositive(), c.now)
+	}
+}

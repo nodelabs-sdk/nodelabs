@@ -533,7 +533,7 @@ func TestDistroSummaryCheck(t *testing.T) {
 	require.Equal(t, "359342915810000000000", DistroStakingHalf(amount("718685831620000000000")).String())
 	half, over := amount("718685831620000000000"), amount("718685831620000000001")
 	summary := func(validator, delegator, extended math.Int) distrotypes.DistributionSummary {
-		return distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeAmount{
+		return distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeTotal{
 			{RewardType: "staking.delegator", Amount: delegator},
 			{RewardType: "staking.extended.delegator", Amount: extended},
 			{RewardType: "staking.validator", Amount: validator},
@@ -548,7 +548,7 @@ func TestDistroSummaryCheck(t *testing.T) {
 		"extended over":     {summary(math.ZeroInt(), half, over), []string{DistroReasonStakingExtendedOverHalf}},
 		"both over":         {summary(over, math.ZeroInt(), over), []string{DistroReasonStakingStandardOverHalf, DistroReasonStakingExtendedOverHalf}},
 		"no reward types":   {distrotypes.DistributionSummary{}, nil},
-		"one type, at half": {distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeAmount{{RewardType: "staking.validator", Amount: half}}}, nil},
+		"one type, at half": {distrotypes.DistributionSummary{RewardTypeTotals: []distrotypes.RewardTypeTotal{{RewardType: "staking.validator", Amount: half}}}, nil},
 	} {
 		reasons, err := DistroSummaryCheck.CheckSummary("staking", day, c.s)
 		require.NoError(t, err, name)

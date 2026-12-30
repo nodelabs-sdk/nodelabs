@@ -11,6 +11,8 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
+	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -95,6 +97,38 @@ func TestApprovedRootOnlyWithApproval(t *testing.T) {
 	require.True(t, d.Status.ApprovedOrLater(), d.Status.ShortName())
 	requireApprovedRoot(t, lc, "2026-12-03", true)
 	lc.roundTrip(t)
+
+	// A CLOSED date keeps all four.
+	r := sample.AccAddress()
+	cc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 5))
+	_, err := cc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0, 1, 2))
+	require.NoError(t, err)
+	require.Equal(t, types.StatusClosed, cc.dist(t, "2026-11-14").Status)
+	requireApprovedRoot(t, cc, "2026-11-14", true)
+}
+
+// An APPROVED date whose summary is removed directly in state is not
+// finalized, and nothing panics: the blocks past its challenge period keep
+// it APPROVED, with one finalization_blocked giving
+// approved_root_mismatch.
+func TestApprovedDateWithoutSummaryNotFinalized(t *testing.T) {
+	lc := recordsChain(t)
+	d := lc.dist(t, "2026-12-02")
+	end := *d.ChallengePeriodEndTime
+	d.Summary = nil
+	require.NoError(t, lc.Keeper.Distributions.Set(lc.Ctx, collections.Join("network", d.Day), d))
+	var blocked []sdk.Event
+	require.NotPanics(t, func() {
+		lc.run(t, at(t, "2026-12-08T10:00:02Z"), end.Add(3*time.Hour), time.Hour, func(ctx sdk.Context) {
+			blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02")...)
+		})
+	})
+	require.Len(t, blocked, 1)
+	require.Equal(t, types.BlockedApprovedRootMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+	after := lc.dist(t, "2026-12-02")
+	require.Equal(t, types.StatusApproved, after.Status)
+	require.Nil(t, after.Summary)
+	require.Equal(t, day(t, "2026-12-01"), lc.state(t).LastFinalizedDay)
 }
 
 // Before approval there is no challenge period to extend: an extension on
@@ -156,6 +190,18 @@ func setLastFinalizedDay(t *testing.T, lc *liveChain, date string) func() {
 	return func() { require.NoError(t, lc.Keeper.DistributionTypes.Set(lc.Ctx, "network", saved)) }
 }
 
+// setClaimsRecord stores a claims record for a date that has none, and
+// returns a function that removes it.
+func setClaimsRecord(t *testing.T, lc *liveChain, date string) func() {
+	t.Helper()
+	key := collections.Join("network", day(t, date))
+	has, err := lc.Keeper.DistributionClaims.Has(lc.Ctx, key)
+	require.NoError(t, err)
+	require.False(t, has, date)
+	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, key, types.NewDistributionClaims("network", key.K2())))
+	return func() { require.NoError(t, lc.Keeper.DistributionClaims.Remove(lc.Ctx, key)) }
+}
+
 // requireMismatch checks one record mismatch line in the node's log, at
 // step, for date, naming record and fields.
 func requireMismatch(t *testing.T, lc *liveChain, step, date, record, fields string) {
@@ -177,20 +223,39 @@ func requireMismatch(t *testing.T, lc *liveChain, step, date, record, fields str
 // put back, the step goes ahead.
 func TestRecordsMustAgreeWithStatus(t *testing.T) {
 	t.Run("creating", func(t *testing.T) {
-		lc := recordsChain(t)
-		restore := setLastFinalizedDay(t, lc, "2026-12-08")
-		lc.Logs.Reset()
-		lc.blockAt(t, at(t, "2026-12-09T00:00:02Z"))
-		_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-12-08")))
-		require.ErrorIs(t, err, collections.ErrNotFound, "not created")
-		requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", "distribution_type", "last_finalized_day")
-		// In every block until the record is corrected.
-		lc.Logs.Reset()
-		lc.blockAt(t, at(t, "2026-12-09T00:00:04Z"))
-		requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", "distribution_type", "last_finalized_day")
-		restore()
-		lc.blockAt(t, at(t, "2026-12-09T00:00:07Z"))
-		require.Equal(t, uint32(1), lc.dist(t, "2026-12-08").Round, "created, and opened, once the record is put back")
+		for name, c := range map[string]struct {
+			break_         func(lc *liveChain) func()
+			record, fields string
+		}{
+			"last_finalized_day": {func(lc *liveChain) func() {
+				return setLastFinalizedDay(t, lc, "2026-12-08")
+			}, "distribution_type", "last_finalized_day"},
+			"claims record already there": {func(lc *liveChain) func() {
+				return setClaimsRecord(t, lc, "2026-12-08")
+			}, "distribution_claims", "already_exists"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				lc := recordsChain(t)
+				inBlockExecution(lc.Fixture)
+				sink := useMetricsSink(t)
+				restore := c.break_(lc)
+				lc.Logs.Reset()
+				lc.blockAt(t, at(t, "2026-12-09T00:00:02Z"))
+				_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-12-08")))
+				require.ErrorIs(t, err, collections.ErrNotFound, "not created")
+				requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", c.record, c.fields)
+				requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, c.record)...)
+				// In every block until the record is corrected, counted each
+				// time.
+				lc.Logs.Reset()
+				lc.blockAt(t, at(t, "2026-12-09T00:00:04Z"))
+				requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", c.record, c.fields)
+				requireCounter(t, sink, 2, keeper.MetricRecordMismatch, with(keeper.LabelRecord, c.record)...)
+				restore()
+				lc.blockAt(t, at(t, "2026-12-09T00:00:07Z"))
+				require.Equal(t, uint32(1), lc.dist(t, "2026-12-08").Round, "created, and opened, once the record is put back")
+			})
+		}
 	})
 
 	t.Run("opening", func(t *testing.T) {
@@ -215,6 +280,9 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				require.NoError(t, lc.Keeper.DistributionRounds.Set(lc.Ctx, key, r))
 				return func() { require.NoError(t, lc.Keeper.DistributionRounds.Remove(lc.Ctx, key)) }
 			}, "round", "already_exists"},
+			"claims record already there": {func(lc *liveChain) func() {
+				return setClaimsRecord(t, lc, "2026-12-03")
+			}, "distribution_claims", "already_exists"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				lc := recordsChain(t)
@@ -222,23 +290,29 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				lc.uphold(t, ctx, lc.file(t, ctx, "2026-12-03"))
 				require.NoError(t, lc.reset(ctx, "2026-12-03"))
 				require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-03").Status)
+				inBlockExecution(lc.Fixture)
+				sink := useMetricsSink(t)
 				restore := c.break_(lc)
 				lc.Logs.Reset()
 				lc.blockAt(t, at(t, "2026-12-08T10:00:05Z"))
 				d := lc.dist(t, "2026-12-03")
 				require.Equal(t, types.StatusWaiting, d.Status, "not opened")
 				require.Equal(t, uint32(1), d.Round)
+				require.Empty(t, d.Root)
 				if c.record != "" {
 					requireMismatch(t, lc, keeper.LogStepOpening, "2026-12-03", c.record, c.fields)
+					requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, c.record)...)
 				} else {
 					require.Empty(t, mismatchLogs(t, lc.Fixture))
 				}
-				// In every block until the record is corrected.
+				// In every block until the record is corrected, counted each
+				// time.
 				lc.Logs.Reset()
 				lc.blockAt(t, at(t, "2026-12-08T10:00:07Z"))
 				require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-03").Status)
 				if c.record != "" {
 					requireMismatch(t, lc, keeper.LogStepOpening, "2026-12-03", c.record, c.fields)
+					requireCounter(t, sink, 2, keeper.MetricRecordMismatch, with(keeper.LabelRecord, c.record)...)
 				}
 				restore()
 				lc.blockAt(t, at(t, "2026-12-08T10:00:10Z"))
@@ -249,38 +323,66 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 	})
 
 	t.Run("tallying", func(t *testing.T) {
-		lc := recordsChain(t)
-		saved := setFinalizedHeight(t, lc, "2026-12-05", 9)
-		due := *lc.dist(t, "2026-12-05").NextTallyTime
-		tallied := false
-		mismatched := 0
-		lc.Logs.Reset()
-		lc.run(t, at(t, "2026-12-08T10:00:02Z"), due.Add(2*time.Hour), time.Hour, func(ctx sdk.Context) {
-			for _, e := range eventsFor(t, ctx, types.EventTypeTallyRun, "2026-12-05") {
-				_ = e
-				tallied = true
-			}
-			for _, l := range mismatchLogs(t, lc.Fixture) {
-				if l.Date == "2026-12-05" {
-					require.Equal(t, keeper.LogStepTally, l.Step)
-					require.Equal(t, "distribution", l.Record)
-					require.Equal(t, "finalized_height", l.Fields)
-					mismatched++
+		for name, c := range map[string]struct {
+			break_         func(lc *liveChain) func()
+			record, fields string
+		}{
+			"finalized_height": {func(lc *liveChain) func() {
+				saved := setFinalizedHeight(t, lc, "2026-12-05", 9)
+				return func() { setDistribution(t, lc.Fixture, saved) }
+			}, "distribution", "finalized_height"},
+			"claims record already there": {func(lc *liveChain) func() {
+				return setClaimsRecord(t, lc, "2026-12-05")
+			}, "distribution_claims", "already_exists"},
+			// The walks start after last_finalized_day, so the date is not
+			// reached at all: it is not tallied and no line is written.
+			"last_finalized_day": {func(lc *liveChain) func() {
+				return setLastFinalizedDay(t, lc, "2026-12-05")
+			}, "", ""},
+		} {
+			t.Run(name, func(t *testing.T) {
+				lc := recordsChain(t)
+				before := lc.dist(t, "2026-12-05")
+				due := *before.NextTallyTime
+				inBlockExecution(lc.Fixture)
+				sink := useMetricsSink(t)
+				restore := c.break_(lc)
+				tallied := false
+				mismatched := 0
+				lc.Logs.Reset()
+				lc.run(t, at(t, "2026-12-08T10:00:02Z"), due.Add(2*time.Hour), time.Hour, func(ctx sdk.Context) {
+					if len(eventsFor(t, ctx, types.EventTypeTallyRun, "2026-12-05")) > 0 {
+						tallied = true
+					}
+					for _, l := range mismatchLogs(t, lc.Fixture) {
+						if l.Date == "2026-12-05" {
+							require.Equal(t, keeper.LogStepTally, l.Step)
+							require.Equal(t, c.record, l.Record)
+							require.Equal(t, c.fields, l.Fields)
+							mismatched++
+						}
+					}
+					lc.Logs.Reset()
+				})
+				require.False(t, tallied, "not tallied")
+				if c.record != "" {
+					require.GreaterOrEqual(t, mismatched, 2, "in every block while the tally is due")
+					requireCounter(t, sink, float64(mismatched), keeper.MetricRecordMismatch, with(keeper.LabelRecord, c.record)...)
+				} else {
+					require.Zero(t, mismatched)
 				}
-			}
-			lc.Logs.Reset()
-		})
-		require.False(t, tallied, "not tallied")
-		require.GreaterOrEqual(t, mismatched, 2, "in every block while the tally is due")
-		d := lc.dist(t, "2026-12-05")
-		require.Equal(t, types.StatusVoting, d.Status)
-		require.Empty(t, d.Root)
-		_, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", d.Day, d.Round))
-		require.ErrorIs(t, err, collections.ErrNotFound, "no tally written")
-		setDistribution(t, lc.Fixture, saved)
-		lc.run(t, due.Add(2*time.Hour), due.Add(30*time.Hour), time.Hour, nil)
-		require.True(t, lc.dist(t, "2026-12-05").Status.ApprovedOrLater(), "tallied once the record is put back")
-		lc.roundTrip(t)
+				d := lc.dist(t, "2026-12-05")
+				require.Equal(t, types.StatusVoting, d.Status)
+				require.Empty(t, d.Root)
+				require.Equal(t, before.Round, d.Round)
+				_, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", d.Day, d.Round))
+				require.ErrorIs(t, err, collections.ErrNotFound, "no tally written")
+				restore()
+				lc.run(t, due.Add(2*time.Hour), due.Add(30*time.Hour), time.Hour, nil)
+				require.True(t, lc.dist(t, "2026-12-05").Status.ApprovedOrLater(), "tallied once the record is put back")
+				lc.roundTrip(t)
+			})
+		}
 	})
 
 	t.Run("finalizing", func(t *testing.T) {
@@ -306,6 +408,86 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 		lc.blockAt(t, d.ChallengePeriodEndTime.Add(4*time.Hour))
 		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-12-02").Status, "finalized once the record is put back")
 		lc.roundTrip(t)
+	})
+
+	// The finalize walk starts after last_finalized_day, so a date at or
+	// before it is not reached: it stays APPROVED and is not finalized. The
+	// first date the walk reaches is checked against the date before it,
+	// which is not finalized, so it is blocked with record_mismatch naming
+	// that earlier date's record.
+	t.Run("finalizing, last_finalized_day at or past the date", func(t *testing.T) {
+		lc := recordsChain(t)
+		d2, d3 := lc.dist(t, "2026-12-02"), lc.dist(t, "2026-12-03")
+		restore := setLastFinalizedDay(t, lc, "2026-12-02")
+		var blocked []sdk.Event
+		lc.run(t, at(t, "2026-12-08T10:00:02Z"), d3.ChallengePeriodEndTime.Add(3*time.Hour), time.Hour, func(ctx sdk.Context) {
+			require.Empty(t, eventsFor(t, ctx, types.EventTypeDistributionFinalized, "2026-12-02"))
+			require.Empty(t, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02"), "not reached")
+			blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-03")...)
+		})
+		require.Len(t, blocked, 1, "once")
+		require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+		require.Equal(t, "distribution", attr(t, blocked[0], types.AttributeKeyRecord))
+		require.Equal(t, "network/2026-12-02", attr(t, blocked[0], types.AttributeKeyKey))
+		require.Equal(t, "status", attr(t, blocked[0], types.AttributeKeyFields))
+		for date, before := range map[string]types.Distribution{"2026-12-02": d2, "2026-12-03": d3} {
+			got := lc.dist(t, date)
+			require.Equal(t, types.StatusApproved, got.Status, date)
+			require.Equal(t, before.Root, got.Root, date)
+			require.Equal(t, before.Round, got.Round, date)
+			has, err := lc.Keeper.DistributionClaims.Has(lc.Ctx, collections.Join("network", got.Day))
+			require.NoError(t, err)
+			require.False(t, has, date)
+		}
+		require.Equal(t, day(t, "2026-12-02"), lc.state(t).LastFinalizedDay)
+		restore()
+		lc.run(t, d3.ChallengePeriodEndTime.Add(4*time.Hour), d3.ChallengePeriodEndTime.Add(52*time.Hour), time.Hour, nil)
+		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-12-02").Status, "finalized once the record is put back")
+		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-12-03").Status)
+		lc.roundTrip(t)
+	})
+
+	// A finalized date set back to WAITING, with last_finalized_day moved
+	// back before it too, still contradicts its status: with its
+	// finalized_height the line names the distribution, and with that
+	// cleared as well, its claims record. It is not opened, its later dates
+	// wait, and the chain carries on.
+	t.Run("set back to WAITING with last_finalized_day moved back", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			clearHeight    bool
+			record, fields string
+		}{
+			"finalized_height kept":    {false, "distribution", "finalized_height"},
+			"finalized_height cleared": {true, "distribution_claims", "already_exists"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				lc := recordsChain(t)
+				before := lc.dist(t, "2026-12-01")
+				claims, err := lc.Keeper.DistributionClaims.Get(lc.Ctx, collections.Join("network", before.Day))
+				require.NoError(t, err)
+				d := cloneDist(before)
+				d.Status = types.StatusWaiting
+				if c.clearHeight {
+					d.FinalizedHeight, d.FinalizedTime = 0, nil
+				}
+				setDistribution(t, lc.Fixture, d)
+				setLastFinalizedDay(t, lc, "2026-11-30")
+				for i, when := range []string{"2026-12-08T10:00:02Z", "2026-12-08T10:00:04Z"} {
+					lc.Logs.Reset()
+					lc.blockAt(t, at(t, when))
+					requireMismatch(t, lc, keeper.LogStepOpening, "2026-12-01", c.record, c.fields)
+					got := lc.dist(t, "2026-12-01")
+					require.Equal(t, types.StatusWaiting, got.Status, "not opened, block %d", i)
+					require.Equal(t, before.Round, got.Round)
+					require.Equal(t, before.Root, got.Root)
+					stored, err := lc.Keeper.DistributionClaims.Get(lc.Ctx, collections.Join("network", before.Day))
+					require.NoError(t, err)
+					require.Equal(t, claims, stored, "claims record unchanged")
+					require.Equal(t, types.StatusApproved, lc.dist(t, "2026-12-02").Status, "later dates wait")
+					require.Equal(t, day(t, "2026-11-30"), lc.state(t).LastFinalizedDay)
+				}
+			})
+		}
 	})
 
 	t.Run("making stale", func(t *testing.T) {

@@ -151,9 +151,10 @@ func RequiredFeeExemptMessages() []feeexempt.Message {
 // OptionalFeeExemptMessages returns the voting-agent messages, which a
 // network may make fee-exempt with fee_exemptions.voting_agent_messages:
 // MsgAuthorizeVotingAgent and MsgRevokeVotingAgent (D-143). The daily limit
-// on voting-agent changes applies either way (D-142); when they are exempt,
-// admission counts a zero-fee one and the handler a paid one. nodelabsd
-// does not make them exempt (P-22).
+// on voting-agent changes covers only zero-fee ones (D-142): when they are
+// exempt, admission checks the limit and counts each zero-fee one, and a
+// paid one is neither checked nor counted. nodelabsd does not make them
+// exempt (P-22).
 func OptionalFeeExemptMessages() []feeexempt.Message {
 	return []feeexempt.Message{
 		feeExemptMessage(&MsgAuthorizeVotingAgent{}, authorizeGas, authorizeBytes, agentChangeMaxPerTx),
@@ -356,13 +357,14 @@ func validateOperatorList(operators []string) error {
 
 // The challenge messages' ValidateBasic checks what needs no state and no
 // config: addresses, the date, the challenge id, that a message about a
-// challenge names a distribution type (ErrChallengeDistributionMismatch) and
-// a valid date (ErrInvalidDate), a slash fraction's range, that a least time
-// left is not negative, and the text rule (CheckText) on every summary and
-// reason, required on a filing and on evidence. Each handler repeats them and
-// checks the rest: lengths against the configured limits, the bond against
-// challenges.bond, the type and date against the challenge's own, and the
-// least time left against extensions.challenge.
+// challenge names a valid date (ErrInvalidDate), a slash fraction's range,
+// that a least time left is not negative, and the text rule (CheckText) on
+// every summary, required on a filing and on evidence. Each handler repeats
+// them and checks the rest: lengths against the configured limits, the bond
+// against challenges.bond, the type and date against the challenge's own
+// once the challenge is read (a missing type among them,
+// ErrChallengeDistributionMismatch), and the least time left against
+// extensions.challenge.
 
 // ValidateBasic checks the challenger, the date, the challenge's summary,
 // which is required, and the evidence, when given. The bond is compared
@@ -414,7 +416,7 @@ func (m *MsgAddChallengeEvidence) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
 	}
-	if err := validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date); err != nil {
+	if err := validateChallengeTarget(m.ChallengeId, m.Date); err != nil {
 		return err
 	}
 	return ValidateEvidence(m.Evidence, MaxEvidenceSummaryBytesCeiling, MaxURIBytesCeiling)
@@ -426,7 +428,7 @@ func (m *MsgSupportChallenge) ValidateBasic() error {
 	if err := ValidateAddress("supporter", m.Supporter); err != nil {
 		return err
 	}
-	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
+	return validateChallengeTarget(m.ChallengeId, m.Date)
 }
 
 // ValidateBasic checks the supporter and the challenge and its
@@ -435,7 +437,7 @@ func (m *MsgWithdrawChallengeSupport) ValidateBasic() error {
 	if err := ValidateAddress("supporter", m.Supporter); err != nil {
 		return err
 	}
-	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
+	return validateChallengeTarget(m.ChallengeId, m.Date)
 }
 
 // ValidateBasic checks the signer and the challenge and its distribution.
@@ -443,7 +445,7 @@ func (m *MsgReviewChallenge) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
+	return validateChallengeTarget(m.ChallengeId, m.Date)
 }
 
 // ValidateBasic checks the signer, the challenge and its distribution, and
@@ -493,17 +495,16 @@ func validateChallengeID(id uint64) error {
 	return nil
 }
 
-// validateChallengeTarget checks a message's challenge id and the
-// challenged distribution it names: a type, required
-// (ErrChallengeDistributionMismatch), and a valid date (ErrInvalidDate).
-// The handler compares both with the challenge's own
-// (keeper.requireChallengeDistribution).
-func validateChallengeTarget(id uint64, distributionType, date string) error {
+// validateChallengeTarget checks a message's challenge id and the date of
+// the challenged distribution it names (ErrInvalidDate). The handler
+// compares the type and the date with the challenge's own once it has read
+// the challenge (keeper.requireChallengeDistribution), so a missing type
+// fails there, with ErrChallengeDistributionMismatch giving the challenge's
+// own type and date, and a challenge that does not exist with
+// ErrChallengeNotFound.
+func validateChallengeTarget(id uint64, date string) error {
 	if err := validateChallengeID(id); err != nil {
 		return err
-	}
-	if distributionType == "" {
-		return ErrChallengeDistributionMismatch.Wrapf("challenge %d: distribution_type is required, the challenged distribution's", id)
 	}
 	_, err := DayFromDate(date)
 	return err
@@ -519,7 +520,7 @@ func validateRuling(signer string, id uint64, distributionType, date, summary, u
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
-	if err := validateChallengeTarget(id, distributionType, date); err != nil {
+	if err := validateChallengeTarget(id, date); err != nil {
 		return err
 	}
 	if err := ValidateResolution(summary, uri, MaxResolutionSummaryBytesCeiling, MaxURIBytesCeiling); err != nil {

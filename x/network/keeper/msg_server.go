@@ -405,7 +405,8 @@ func (ms msgServer) RevokeAccess(ctx context.Context, msg *types.MsgRevokeAccess
 
 	// Validated here as well as in ValidateBasic: a non-canonical grantee is
 	// not merely malformed, it names a key this revoke could never match, and
-	// RevokeFrom reports a miss as success.
+	// RevokeFrom reports a miss on an action the module has as success,
+	// removing nothing.
 	if err := types.ValidateCanonicalAddress("grantee", msg.Grantee); err != nil {
 		return nil, err
 	}

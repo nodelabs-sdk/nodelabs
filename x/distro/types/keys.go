@@ -20,7 +20,7 @@ const (
 
 // Actions (D-39, D-183). The module's actions take no scope: each covers
 // every distribution type, and every grant is module-wide, with an empty
-// scope (Technical reference 7.9). The messages still name the type they act
+// scope (Technical reference 7.1). The messages still name the type they act
 // on. trusted.operators.add and trusted.operators.remove let a grantee
 // change the trusted voter group (D-154). A pause covers a type from a date onward, so one pair of actions
 // pauses and resumes (D-127). There are no operator power caps, so no cap
@@ -50,7 +50,7 @@ const (
 )
 
 // ValidActions is the module's own vocabulary: 10 actions, in the order of
-// the Technical reference (7.9). A network's own actions are added to it in
+// the Technical reference (7.1). A network's own actions are added to it in
 // the keeper's spec (TypeDefinitions.SpecFor).
 var ValidActions = []string{
 	ActionDistributionPause, ActionDistributionResume, ActionDistributionReset,

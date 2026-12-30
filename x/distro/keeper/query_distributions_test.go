@@ -126,7 +126,7 @@ func TestDistributionsEntriesFlatAndPaused(t *testing.T) {
 	full.RewardsRoot = bytes.Repeat([]byte{2}, 32)
 	full.Root = bytes.Repeat([]byte{3}, 32)
 	full.Summary = &types.DistributionSummary{TreeFormat: 1, RewardCount: 10, RewardDenom: "atsc", RewardTotal: math.NewInt(1000),
-		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "network.node.lite", Amount: math.NewInt(1000)}},
+		RewardTypeTotals: []types.RewardTypeTotal{{RewardType: "network.node.lite", Amount: math.NewInt(1000)}},
 		Algorithm:        1, SnapshotHeight: 12, SummaryLeafCount: 1}
 	full.ChallengePeriodEndTime = types.TimeRef(at(t, "2026-11-20T00:00:00Z"))
 	full.FinalizedHeight = 30

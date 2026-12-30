@@ -451,8 +451,8 @@ func (q Querier) unfinalized(ctx context.Context, s types.DistributionType, d ty
 		ChallengePeriodEndTime: d.ChallengePeriodEndTime,
 		Paused:                 types.IsPaused(s, d.Day),
 	}
-	// The next tally is given only while VOTING: the record keeps the
-	// time of the tally that approved it, which is not a next tally.
+	// The next tally is given only while VOTING; approval clears
+	// next_tally_time, so another status has none to give.
 	if d.Status == types.StatusVoting {
 		u.NextTallyTime = d.NextTallyTime
 	}

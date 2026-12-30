@@ -124,12 +124,12 @@ func (tr *ownTree) item(j int) distrotypes.ClaimItem {
 }
 
 // totals is the vote's reward-type totals for tr.
-func (tr *ownTree) totals() []distrotypes.RewardTypeAmount {
+func (tr *ownTree) totals() []distrotypes.RewardTypeTotal {
 	sum := map[string]math.Int{"network.node.lite": math.ZeroInt(), "network.node.trust": math.ZeroInt()}
 	for j, a := range tr.amounts {
 		sum[tr.types[j]] = sum[tr.types[j]].Add(a)
 	}
-	return []distrotypes.RewardTypeAmount{
+	return []distrotypes.RewardTypeTotal{
 		{RewardType: "network.node.lite", Amount: sum["network.node.lite"]},
 		{RewardType: "network.node.trust", Amount: sum["network.node.trust"]},
 	}

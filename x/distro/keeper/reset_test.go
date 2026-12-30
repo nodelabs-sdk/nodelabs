@@ -166,7 +166,8 @@ func TestResetRefusals(t *testing.T) {
 }
 
 // A reset writes only reset_height and reset_time on the round's record;
-// its event names the signer and the approved root and carries no reason.
+// its event names the type, date, ended round and signer, with no root and
+// no reason.
 // The reset round's tally record and root tallies stay, and stay after the
 // next round is approved; genesis with the approved and the reset round
 // exports and imports unchanged.
@@ -286,12 +287,14 @@ func TestRulingRefusedOnUnchallengeableDate(t *testing.T) {
 
 // Genesis accepts the states staleness, reset and pruning produce, and
 // refuses the ones the handlers cannot: a VOTING date after a STALE one, a
-// STALE date that never opened, an ended round with no reset or a partial
-// approval, a missing round record, a reset reason the text rule refuses,
-// an UPHELD challenge in the current round of a date that is not STALE or
-// WAITING, an unresolved challenge in an ended round, a vote after its
-// round's reset, finalization_blocked on a STALE date, a pruning cursor past
-// last_finalized_day, and a pause reason the text rule refuses.
+// STALE date that never opened, an ended round with no reset, a reset with a
+// height and no time, at height 0, before its round opened or before its
+// approval, or a partial approval, a missing round record, a round opened
+// before the last was reset, an UPHELD challenge in the current round of an
+// APPROVED date, finalization_blocked on a STALE date, votes pruned on an
+// unfinalized date, a WAITING date after a reset with a next tally, a
+// pruning record of no distribution, a tally record after its round was
+// reset, and a vote at its round's approval or after its reset.
 func TestGenesisStaleAndResetValidation(t *testing.T) {
 	lc := staleDec2To5(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")

@@ -225,9 +225,9 @@ func setMaxVoteState(t *testing.T, f *appFixture) {
 // maxVote is the largest valid vote of agent, labelled.
 func maxVote(t *testing.T, f *appFixture, agent sdk.AccAddress, label string) *distrotypes.MsgVote {
 	t.Helper()
-	totals := make([]distrotypes.RewardTypeAmount, distrotypes.MaxVoteRewardTypeTotals)
+	totals := make([]distrotypes.RewardTypeTotal, distrotypes.MaxVoteRewardTypeTotals)
 	for i := range totals {
-		totals[i] = distrotypes.RewardTypeAmount{RewardType: maxRewardTypeID(i), Amount: maxAmount()}
+		totals[i] = distrotypes.RewardTypeTotal{RewardType: maxRewardTypeID(i), Amount: maxAmount()}
 	}
 	m := votetest.New(agent.String(), maxVoteType, voteDate, 1, maxUint32-1, math.MaxInt64, label, totals...)
 	// The largest count a vote may state: the most leaves a proof is

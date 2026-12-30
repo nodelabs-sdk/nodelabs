@@ -404,9 +404,9 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 							hgt = x
 						}
 					}
-					totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+					totals := []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 					if typ == "staking" {
-						totals = []types.RewardTypeAmount{votetest.Total("staking.standard", 60), votetest.Total("staking.extended", 40)}
+						totals = []types.RewardTypeTotal{votetest.Total("staking.standard", 60), votetest.Total("staking.extended", 40)}
 					}
 					label := fmt.Sprintf("%s/%s/%d/at-%d", typ, date, d.Round, hgt)
 					_, err := lc.ms.Vote(ctx, votetest.Seal(votetest.New(v.agent, typ, date, d.Round, 1, hgt, label, totals...), voteChain, 3))

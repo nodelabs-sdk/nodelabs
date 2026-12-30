@@ -251,7 +251,7 @@ func (m *MsgVote) Words() (root, rewardsRoot merkle.Word, aunts []merkle.Word) {
 
 // SumTotals returns the sum of reward-type totals. It is a big.Int because
 // the sum of totals each below 2^256 can pass math.Int's 256 bits.
-func SumTotals(totals []RewardTypeAmount) *big.Int {
+func SumTotals(totals []RewardTypeTotal) *big.Int {
 	sum := new(big.Int)
 	for _, t := range totals {
 		sum.Add(sum, t.Amount.BigInt())
@@ -273,7 +273,7 @@ func ImplementationVersion(i Implementation) string {
 // starts with the type's. The allocation is a separate check
 // (CheckAllocation), against what the network's code gives now, and so is
 // the network's summary check (RunSummaryCheck).
-func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
+func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeTotal,
 	usable func(rewardType string) (bool, error),
 ) error {
 	if sum := SumTotals(totals); sum.Cmp(total.BigInt()) != 0 {

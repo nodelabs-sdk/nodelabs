@@ -312,8 +312,8 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.Len(t, listAttr(t, ev[0], types.AttributeKeyTrustedVoters), 4)
 	})
 
-	// A member added by a holder of trusted.add, or removed by a holder of
-	// trusted.remove, is read at the next tally exactly as one governance
+	// A member added by a holder of trusted.operators.add, or removed by a holder of
+	// trusted.operators.remove, is read at the next tally exactly as one governance
 	// adds or removes: the same tally either way.
 	t.Run("grantees change the group as governance does", func(t *testing.T) {
 		type outcome struct {

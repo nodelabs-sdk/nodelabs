@@ -26,8 +26,8 @@ func Word(label string) []byte {
 const RewardDenom = "atoken"
 
 // Total is a reward-type total.
-func Total(rewardType string, amount int64) types.RewardTypeAmount {
-	return types.RewardTypeAmount{RewardType: rewardType, Amount: math.NewInt(amount)}
+func Total(rewardType string, amount int64) types.RewardTypeTotal {
+	return types.RewardTypeTotal{RewardType: rewardType, Amount: math.NewInt(amount)}
 }
 
 // New returns an unsealed vote: the totals add up to the reward total, the
@@ -35,7 +35,7 @@ func Total(rewardType string, amount int64) types.RewardTypeAmount {
 // root is derived from label, so two labels give two roots. The summary
 // states SDK Tree Format version 1; a test that needs another sets
 // Summary.TreeFormat before Seal. It reports an implementation. Seal it before sending.
-func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeAmount) *types.MsgVote {
+func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeTotal) *types.MsgVote {
 	sum := math.ZeroInt()
 	for _, t := range totals {
 		sum = sum.Add(t.Amount)

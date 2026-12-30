@@ -146,24 +146,28 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		requireJSONTimes(t, jsonTimes(t, &u, nil, "next_tally_time", "challenge_period_end_time"), set, "unfinalized "+u.Date)
 	}
 
-	// Rounds: before approval, approved, and reset.
+	// Rounds: before approval, approved, reset before approval (Dec 7, never
+	// approved), and approved then reset (Dec 4, upheld and reset on a copy
+	// of the store).
+	rctx, _ := lc.Ctx.CacheContext()
+	lc.uphold(t, rctx, lc.file(t, rctx, "2026-12-04"))
+	require.NoError(t, lc.reset(rctx, "2026-12-04"))
 	for date, set := range map[string][]string{
 		"2026-12-05": nil,
 		"2026-12-02": {"approved_time"},
-		"2026-12-07": nil,
+		"2026-12-07": {"reset_time"},
+		"2026-12-04": {"approved_time", "reset_time"},
 	} {
-		rr, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: date})
+		rr, err := q.DistributionRounds(rctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: date})
 		require.NoError(t, err)
 		require.Len(t, rr.DistributionRounds, 1)
-		if date == "2026-12-07" {
-			set = []string{"reset_time"}
-			if rr.DistributionRounds[0].ApprovedHeight != 0 {
-				set = append(set, "approved_time")
-			}
-		}
-		requireJSONTimes(t, jsonTimes(t, &rr.DistributionRounds[0], nil, "approved_time", "reset_time"), set, "round of "+date)
-		require.Equal(t, containsString(set, "approved_time"), rr.DistributionRounds[0].ApprovedTime != nil, date)
-		require.Equal(t, containsString(set, "reset_time"), rr.DistributionRounds[0].ResetTime != nil, date)
+		r := rr.DistributionRounds[0]
+		requireJSONTimes(t, jsonTimes(t, &r, nil, "approved_time", "reset_time"), set, "round of "+date)
+		require.Equal(t, containsString(set, "approved_time"), r.ApprovedTime != nil, date)
+		require.Equal(t, containsString(set, "approved_time"), r.ApprovedHeight != 0, date)
+		require.Equal(t, containsString(set, "approved_time"), len(r.ApprovedRoot) != 0, date)
+		require.Equal(t, containsString(set, "reset_time"), r.ResetTime != nil, date)
+		require.Equal(t, containsString(set, "reset_time"), r.ResetHeight != 0, date)
 	}
 
 	// Challenges: before review, under review, and resolved.

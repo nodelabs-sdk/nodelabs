@@ -563,10 +563,10 @@ func finalizedChain(t *testing.T) (*tallyFixture, *types.GenesisState) {
 	t.Helper()
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
-	voteOn := func(date, label string, totals ...types.RewardTypeAmount) {
+	voteOn := func(date, label string, totals ...types.RewardTypeTotal) {
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", date, 1, 1, snapshotOf(t, tf.Fixture, date).Height, label, totals...), voteChain, 3))
 	}
-	two := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+	two := []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 	voteOn("2026-11-14", "R14", two...)
 	tf.blockAt(t, "2026-11-16T00:00:02Z")
 	voteOn("2026-11-15", "E15")

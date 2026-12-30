@@ -179,8 +179,8 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 	big := f.newVoter(t, keyTypes[0], 100)
 	f.makeValidator(t, big.operator.addr, 100)
 	m := votetest.New(big.agent.addr.String(), "network", voteDate, 1, 1, f.snapshotHeight(t, voteDate), "held",
-		distrotypes.RewardTypeAmount{RewardType: "network.node.lite", Amount: amounts[2]},
-		distrotypes.RewardTypeAmount{RewardType: heldRewardType, Amount: amounts[0].Add(amounts[1])})
+		distrotypes.RewardTypeTotal{RewardType: "network.node.lite", Amount: amounts[2]},
+		distrotypes.RewardTypeTotal{RewardType: heldRewardType, Amount: amounts[0].Add(amounts[1])})
 	m.RewardsRoot = root.Bytes()
 	m.Summary.RewardCount = uint64(len(leaves))
 	vres := f.zeroFee(t, big.agent, votetest.Seal(f.inAppDenom(m), testChainID, 3))

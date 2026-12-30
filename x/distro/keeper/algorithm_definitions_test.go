@@ -80,18 +80,18 @@ func algorithmChain(t *testing.T, from string) *liveChain {
 		}
 		return 1
 	}
-	lc.totals = func(date string) []types.RewardTypeAmount {
+	lc.totals = func(date string) []types.RewardTypeTotal {
 		if day(t, date) >= day(t, from) {
-			return []types.RewardTypeAmount{votetest.Total("network.node.trust", 1000)}
+			return []types.RewardTypeTotal{votetest.Total("network.node.trust", 1000)}
 		}
-		return []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+		return []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 	}
 	return lc
 }
 
 // sealedVote is agent's vote on a network date in round 1, at the date's
 // snapshot height, stating algorithm and totals.
-func sealedVote(t *testing.T, lc *liveChain, agent, date string, algorithm uint32, totals ...types.RewardTypeAmount) *types.MsgVote {
+func sealedVote(t *testing.T, lc *liveChain, agent, date string, algorithm uint32, totals ...types.RewardTypeTotal) *types.MsgVote {
 	t.Helper()
 	s, err := lc.Keeper.Snapshots.Get(lc.Ctx, day(t, date))
 	require.NoError(t, err)

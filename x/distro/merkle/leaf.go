@@ -219,7 +219,10 @@ func AttributesHash(values []*Word) Word {
 	return sha256.Sum256(buf)
 }
 
-// RewardTypeTotal is one entry of a summary's reward-type totals.
+// RewardTypeTotal is one entry of a summary's reward-type totals as the
+// summary hash reads it, with a big.Int amount. It is not the stored and
+// sent types.RewardTypeTotal (the proto message distro.v2.RewardTypeTotal,
+// with a math.Int amount), which a vote's summary is turned into this from.
 type RewardTypeTotal struct {
 	// RewardTypeID is the reward type ID as its UTF-8 string, not encoded:
 	// the totals are sorted by it, and the pair holds its TypeIDWord.

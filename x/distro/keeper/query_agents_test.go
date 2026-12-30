@@ -11,6 +11,8 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/bech32"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	"github.com/cosmos/cosmos-sdk/types/query"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -41,8 +43,21 @@ func TestQueriesRefuseInvalidAddresses(t *testing.T) {
 			requireRegistered(t, err, types.ErrInvalidAddress)
 			_, err = q.GranteeGrants(vf.Ctx, &types.QueryGranteeGrantsRequest{Grantee: addr})
 			requireRegistered(t, err, types.ErrInvalidAddress)
+
+			// With another parameter wrong too, the address is still the
+			// error: it is checked first. VotingAgent and VotingAgents take
+			// nothing else.
+			_, err = q.Vote(vf.Ctx, &types.QueryVoteRequest{DistributionType: "nothing", Date: "14 Nov", Round: 99, Operator: addr})
+			requireRegistered(t, err, types.ErrInvalidAddress)
+			_, err = q.VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "nothing", Date: "14 Nov", Agent: addr})
+			requireRegistered(t, err, types.ErrInvalidAddress)
+			_, err = q.GranteeGrants(vf.Ctx, &types.QueryGranteeGrantsRequest{Grantee: addr, Pagination: &query.PageRequest{Limit: 1 << 20}})
+			requireRegistered(t, err, types.ErrInvalidAddress)
 		})
 	}
+	// The page alone is refused with ErrPageTooLarge.
+	_, err := q.GranteeGrants(vf.Ctx, &types.QueryGranteeGrantsRequest{Grantee: sample.AccAddress(), Pagination: &query.PageRequest{Limit: 1 << 20}})
+	require.ErrorIs(t, err, types.ErrPageTooLarge)
 }
 
 // VotingAgents lists every agent of an operator, with no paging, from none
@@ -145,7 +160,7 @@ func TestDistributionRoundMissingRecord(t *testing.T) {
 	}
 	require.NoError(t, get(1))
 	require.Equal(t, codes.NotFound, status.Code(get(2)), "not yet opened")
-	require.Error(t, get(0))
+	requireRegistered(t, get(0), sdkerrors.ErrInvalidRequest)
 	day, err := types.DayFromDate(voteDate)
 	require.NoError(t, err)
 	require.NoError(t, vf.Keeper.DistributionRounds.Remove(vf.Ctx, collections.Join3("network", day, uint32(1))))
@@ -167,4 +182,34 @@ func TestMessagesRefuseMalformedDates(t *testing.T) {
 			require.ErrorIs(t, err, types.ErrInvalidDate, "%s %q", name, bad)
 		}
 	}
+}
+
+// An open round nobody has voted in: Votes, CandidateRoots and RootTallies
+// each answer with the type, date and round and an empty list, not an
+// error.
+func TestVotingQueriesOfARoundWithNoVotes(t *testing.T) {
+	vf := newVotingFixture(t)
+	q := queryServer(vf.Fixture)
+	d := distributionOf(t, vf.Fixture, "network", voteDate)
+	require.Equal(t, types.StatusVoting, d.Status)
+	require.Equal(t, uint32(1), d.Round)
+	n, err := vf.Keeper.Votes.Iterate(vf.Ctx, nil)
+	require.NoError(t, err)
+	require.False(t, n.Valid(), "nobody has voted")
+	require.NoError(t, n.Close())
+
+	votes, err := q.Votes(vf.Ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate, Round: 1})
+	require.NoError(t, err)
+	require.Equal(t, "network", votes.DistributionType)
+	require.Equal(t, voteDate, votes.Date)
+	require.Equal(t, uint32(1), votes.Round)
+	require.Empty(t, votes.Votes)
+	roots, err := q.CandidateRoots(vf.Ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: 1})
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), roots.Round)
+	require.Empty(t, roots.CandidateRoots)
+	tallies, err := q.RootTallies(vf.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: voteDate, Round: 1})
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), tallies.Round)
+	require.Empty(t, tallies.RootTallies)
 }

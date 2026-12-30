@@ -165,7 +165,7 @@ func TestRunSummaryCheck(t *testing.T) {
 	listed, err := types.NewSummaryCheckReasons(checkFunc{reasons: []string{"example.a", "example.b"}})
 	require.NoError(t, err)
 	summary := types.DistributionSummary{RewardCount: 2, RewardTotal: math.NewInt(10),
-		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "x.a", Amount: math.NewInt(4)}, {RewardType: "x.b", Amount: math.NewInt(6)}}}
+		RewardTypeTotals: []types.RewardTypeTotal{{RewardType: "x.a", Amount: math.NewInt(4)}, {RewardType: "x.b", Amount: math.NewInt(6)}}}
 	want := types.CloneSummary(summary)
 	var seenID string
 	var seenDay uint32

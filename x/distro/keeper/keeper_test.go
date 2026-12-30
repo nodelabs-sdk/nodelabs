@@ -79,9 +79,9 @@ func setTrusted(t testing.TB, f *keepertest.Fixture, members ...string) {
 // the other challenge messages, both read from the stored challenge, when
 // both are empty, and a rejection's slash fraction, as 0, when it is
 // missing. It fills in nothing a test gives. The tests of those checks
-// (TestFileChallengeBondMismatch, TestChallengeDistributionNamed,
-// TestRejectionSlashFractionRequired) send through keeper.NewMsgServerImpl,
-// which fills in nothing.
+// (TestFileChallengeBondMismatch, TestChallengeDistributionNamed, and
+// TestBondAccountMovements' "reject with no slash fraction") send through
+// keeper.NewMsgServerImpl, which fills in nothing.
 func newMsgServer(f *keepertest.Fixture) types.MsgServer {
 	return endingMsgServer{MsgServer: keeper.NewMsgServerImpl(f.Keeper), f: f}
 }

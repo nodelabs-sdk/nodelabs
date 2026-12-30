@@ -102,8 +102,8 @@ func TestDistroClaims(t *testing.T) {
 		totals[tr.types[i]] = totals[tr.types[i]].Add(a)
 	}
 	m := votetest.New(big.agent.addr.String(), "network", voteDate, 1, 1, f.snapshotHeight(t, voteDate), "claims",
-		distrotypes.RewardTypeAmount{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
-		distrotypes.RewardTypeAmount{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
+		distrotypes.RewardTypeTotal{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
+		distrotypes.RewardTypeTotal{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.amounts))
 	res := f.zeroFee(t, big.agent, votetest.Seal(f.inAppDenom(m), testChainID, 3))
@@ -257,8 +257,8 @@ func TestDistroClaimByGovernanceProposal(t *testing.T) {
 		totals[tr.types[i]] = totals[tr.types[i]].Add(a)
 	}
 	m := votetest.New(big.agent.addr.String(), "network", voteDate, 1, 1, f.snapshotHeight(t, voteDate), "claims",
-		distrotypes.RewardTypeAmount{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
-		distrotypes.RewardTypeAmount{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
+		distrotypes.RewardTypeTotal{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
+		distrotypes.RewardTypeTotal{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.amounts))
 	res := f.zeroFee(t, big.agent, votetest.Seal(f.inAppDenom(m), testChainID, 3))

@@ -344,8 +344,9 @@ func emptyPaged(t testing.TB, q keeper.Querier, name string, limit uint64) any {
 // Every paged query checks its page first: built from the service's
 // descriptor, so a paged query added without the check fails here. One
 // above the node's largest page fails with ErrPageTooLarge, which gives the
-// largest page, before anything is read, whatever else the request holds;
-// the largest page itself is answered. The largest page is 1,000 when the
+// largest page, before anything is read, whatever else the request holds
+// but an address, which GranteeGrants checks first; the largest page itself
+// is answered. The largest page is 1,000 when the
 // option is not set, and follows it lowered, raised and at 100.
 func TestEveryPagedQueryChecksItsPage(t *testing.T) {
 	cf := challengesInEveryState(t)
@@ -388,8 +389,13 @@ func TestEveryPagedQueryChecksItsPage(t *testing.T) {
 		for _, m := range methods {
 			reads := 0
 			_, err := call(q, m, counted(f.Ctx, &reads), emptyPaged(t, q, m, max+1))
-			require.ErrorIs(t, err, types.ErrPageTooLarge, m)
-			require.ErrorContains(t, err, fmt.Sprintf("pagination.limit is %d, but this node returns at most %d entries a page", max+1, max), m)
+			if m == "GranteeGrants" {
+				// Its address is checked first, before the page.
+				require.ErrorIs(t, err, types.ErrInvalidAddress, m)
+			} else {
+				require.ErrorIs(t, err, types.ErrPageTooLarge, m)
+				require.ErrorContains(t, err, fmt.Sprintf("pagination.limit is %d, but this node returns at most %d entries a page", max+1, max), m)
+			}
 			require.Zero(t, reads, "%s read the store before checking its page", m)
 			_, err = call(q, m, counted(f.Ctx, &reads), pagedReq[m](max+1))
 			require.ErrorIs(t, err, types.ErrPageTooLarge, m)

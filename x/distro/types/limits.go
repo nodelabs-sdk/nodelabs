@@ -283,9 +283,9 @@ func CloneSummary(s DistributionSummary) DistributionSummary {
 	out := s
 	out.RewardTotal = cloneInt(s.RewardTotal)
 	if s.RewardTypeTotals != nil {
-		out.RewardTypeTotals = make([]RewardTypeAmount, len(s.RewardTypeTotals))
+		out.RewardTypeTotals = make([]RewardTypeTotal, len(s.RewardTypeTotals))
 		for i, t := range s.RewardTypeTotals {
-			out.RewardTypeTotals[i] = RewardTypeAmount{RewardType: t.RewardType, Amount: cloneInt(t.Amount)}
+			out.RewardTypeTotals[i] = RewardTypeTotal{RewardType: t.RewardType, Amount: cloneInt(t.Amount)}
 		}
 	}
 	return out

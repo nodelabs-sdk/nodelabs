@@ -180,6 +180,8 @@ func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "is stored under")
 
+	inBlockExecution(tf.Fixture)
+	sink := useMetricsSink(t)
 	tf.Logs.Reset()
 	ctx := tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
@@ -192,16 +194,19 @@ func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	l := requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "vote", "operator")
 	require.Equal(t, "network/"+voteDate+"/1/"+wrong.K4(), l.Key)
 	require.Equal(t, uint32(1), l.Round)
+	requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "vote")...)
 
-	// Logged again at the next tally that skips it, and not in a block
-	// with no tally.
+	// Logged and counted again at the next tally that skips it, and not in
+	// a block with no tally.
 	next := distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime
 	require.NotNil(t, next)
 	tf.Logs.Reset()
 	tf.blockAtTime(t, next.Add(-time.Second))
 	require.Empty(t, mismatchLogs(t, tf.Fixture), "no tally, no line")
+	requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "vote")...)
 	tf.blockAtTime(t, *next)
 	requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "vote", "operator")
+	requireCounter(t, sink, 2, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "vote")...)
 }
 
 // A root whose candidate root does not join to it, or that has none, is not
@@ -290,12 +295,15 @@ func TestRoundRecordFaultSkipsDate(t *testing.T) {
 			c.breakIt(tf)
 			require.Error(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
+			inBlockExecution(tf.Fixture)
+			sink := useMetricsSink(t)
 			tf.Logs.Reset()
 			tf.blockAt(t, firstTally)
 			require.False(t, tf.hasRecord(t, "network", voteDate, 1), "not tallied")
 			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 			l := requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "round", c.fields)
 			require.Equal(t, "network/"+voteDate+"/1", l.Key)
+			requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "round")...)
 			// The other type is tallied, and the type's later dates open.
 			require.True(t, tf.hasRecord(t, "staking", voteDate, 1))
 			for _, date := range []string{"2026-11-15", "2026-11-16", "2026-11-17"} {
@@ -305,6 +313,7 @@ func TestRoundRecordFaultSkipsDate(t *testing.T) {
 			tf.Logs.Reset()
 			tf.blockAt(t, "2026-11-18T00:00:07Z")
 			requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "round", c.fields)
+			requireCounter(t, sink, 2, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "round")...)
 			require.False(t, tf.hasRecord(t, "network", voteDate, 1))
 		})
 	}
@@ -319,6 +328,8 @@ func TestPreviousRoundRecordMissingSkipsOpening(t *testing.T) {
 	setApprovedDate(t, f, "network", "2026-11-13", types.StatusApproved, at(t, "2026-11-14T20:00:00Z"))
 	require.NoError(t, f.Keeper.DistributionRounds.Remove(f.Ctx, collections.Join3("network", day(t, "2026-11-13"), uint32(1))))
 
+	inBlockExecution(f)
+	sink := useMetricsSink(t)
 	f.Logs.Reset()
 	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	require.Equal(t, types.StatusWaiting, distributionOf(t, f, "network", "2026-11-14").Status)
@@ -328,9 +339,11 @@ func TestPreviousRoundRecordMissingSkipsOpening(t *testing.T) {
 	l := requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepOpening, "network", "2026-11-14", "round", "missing")
 	require.Equal(t, "network/2026-11-13/1", l.Key)
 	require.Equal(t, uint32(0), l.Round)
+	requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "round")...)
 
-	// In every block until it is corrected.
+	// In every block until it is corrected, counted each time.
 	f.Logs.Reset()
 	block(t, f, 12, at(t, "2026-11-15T00:00:02Z"))
 	requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepOpening, "network", "2026-11-14", "round", "missing")
+	requireCounter(t, sink, 2, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "round")...)
 }

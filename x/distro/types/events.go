@@ -8,11 +8,12 @@ package types
 //
 // The two use counters, an agent's vote allowance (VoteCounters) and an
 // operator's daily voting-agent changes (AgentChangeCounters), have no event of
-// their own: the Technical reference's catalogue lists none. They are read
-// by query (vote-allowance, agent-changes) and implied by the events of the
-// messages that use them: each recorded vote (EventTypeVote) used one
-// allowance, and each authorization or revocation
-// (EventTypeVotingAgentAuthorized, EventTypeVotingAgentRevoked) one change.
+// their own: the Technical reference's catalogue lists none. The vote
+// allowance is read by query (vote-allowance); the change counter has no
+// query. Both are implied by the events of the messages that use them: each
+// recorded vote (EventTypeVote) used one allowance, and each zero-fee
+// authorization or revocation (EventTypeVotingAgentAuthorized,
+// EventTypeVotingAgentRevoked) one change; a paid one uses none.
 // The one silent case: a zero-fee message that passes admission and then
 // fails in its handler keeps the use admission counted, with no event.
 const (

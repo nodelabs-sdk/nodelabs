@@ -95,17 +95,17 @@ func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*ty
 }
 
 // GranteeGrants returns one address's grants, a page at a time (page). A
-// malformed address fails with ErrInvalidAddress; a valid one with no grants
-// has an empty list.
+// malformed address fails with ErrInvalidAddress, checked before the page;
+// a valid one with no grants has an empty list.
 func (q Querier) GranteeGrants(ctx context.Context, req *types.QueryGranteeGrantsRequest) (*types.QueryGranteeGrantsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	pageReq, err := q.page(req.Pagination)
-	if err != nil {
+	if err := types.ValidateAddress("grantee", req.Grantee); err != nil {
 		return nil, err
 	}
-	if err := types.ValidateAddress("grantee", req.Grantee); err != nil {
+	pageReq, err := q.page(req.Pagination)
+	if err != nil {
 		return nil, err
 	}
 	g, page, err := accesskeeper.PaginateByGrantee(ctx, q.Keeper.Grants, req.Grantee, &pageReq)

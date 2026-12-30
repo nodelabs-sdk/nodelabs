@@ -22,8 +22,17 @@ import (
 type rootBreak struct {
 	edit func(d *types.Distribution, vr *types.CandidateRoot)
 	gone bool
+	// round edits the record of the date's current round.
+	round func(r *types.DistributionRound)
+	// nextDate puts the next date's summary on the distribution.
+	nextDate bool
 	// reason is the fields ApprovedRootMismatch names.
 	reason string
+	// blocked is finalization_blocked's reason when another check than the
+	// approved root's also fails; claimErr is a claim's error when a check
+	// made before the approved root's fails first.
+	blocked  string
+	claimErr error
 }
 
 func flip(b []byte) []byte {
@@ -47,6 +56,39 @@ var rootBreaks = map[string]rootBreak{
 	"candidate root's summary changed": {edit: func(_ *types.Distribution, vr *types.CandidateRoot) {
 		vr.Summary.RewardCount++
 	}, reason: "summary"},
+	// Each other field of the stored summary.
+	"summary's reward_denom changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.RewardDenom = "other"
+	}, reason: "summary", claimErr: types.ErrWrongRewardDenom},
+	"summary's reward_total changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.RewardTotal = d.Summary.RewardTotal.AddRaw(1)
+	}, reason: "summary"},
+	"summary's algorithm changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.Algorithm++
+	}, reason: "summary", blocked: types.BlockedApprovedRootMismatch + "," + types.BlockedWrongAlgorithm},
+	"summary's snapshot_height changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.SnapshotHeight++
+	}, reason: "summary"},
+	"summary's tree_format changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.TreeFormat++
+	}, reason: "summary", claimErr: types.ErrUnsupportedTreeFormat},
+	"summary's summary_leaf_count changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.SummaryLeafCount++
+	}, reason: "summary"},
+	"summary's reward_type_totals changed": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		d.Summary.RewardTypeTotals[0].Amount = d.Summary.RewardTypeTotals[0].Amount.AddRaw(1)
+	}, reason: "summary"},
+	// Another distribution's summary: the next date's, and one as another
+	// type's would be, with that type's reward types.
+	"summary of the next date": {nextDate: true, reason: "summary"},
+	"summary of another type": {edit: func(d *types.Distribution, _ *types.CandidateRoot) {
+		for i := range d.Summary.RewardTypeTotals {
+			d.Summary.RewardTypeTotals[i].RewardType = "staking.delegator"
+		}
+	}, reason: "summary"},
+	"round's approved_root changed": {round: func(r *types.DistributionRound) {
+		r.ApprovedRoot = flip(r.ApprovedRoot)
+	}, reason: "root,candidate_root"},
 	"candidate root deleted": {gone: true, reason: "candidate_root"},
 	// The candidate root is under the approved root's key, but its record
 	// disagrees with the key.
@@ -76,12 +118,27 @@ func breakRoot(t *testing.T, f *keepertest.Fixture, date string, b rootBreak) fu
 	vr, err := f.Keeper.CandidateRoots.Get(f.Ctx, vkey)
 	require.NoError(t, err)
 	saved, savedV := cloneDist(d), vr
-	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
+	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeTotal(nil), vr.Summary.RewardTypeTotals...)
 	d = cloneDist(d)
-	vr.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
-	if b.gone {
+	vr.Summary.RewardTypeTotals = append([]types.RewardTypeTotal(nil), vr.Summary.RewardTypeTotals...)
+	rkey := collections.Join3("network", d.Day, d.Round)
+	round, err := f.Keeper.DistributionRounds.Get(f.Ctx, rkey)
+	require.NoError(t, err)
+	savedRound := round
+	switch {
+	case b.gone:
 		require.NoError(t, f.Keeper.CandidateRoots.Remove(f.Ctx, vkey))
-	} else {
+	case b.round != nil:
+		round.ApprovedRoot = append([]byte(nil), round.ApprovedRoot...)
+		b.round(&round)
+		require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, rkey, round))
+	case b.nextDate:
+		next, err := f.Keeper.Distributions.Get(f.Ctx, collections.Join("network", d.Day+1))
+		require.NoError(t, err)
+		require.NotNil(t, next.Summary)
+		require.NotEqual(t, *d.Summary, *next.Summary, "the test needs another summary")
+		d.Summary = cloneDist(next).Summary
+	default:
 		b.edit(&d, &vr)
 		require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, vr))
 	}
@@ -92,6 +149,7 @@ func breakRoot(t *testing.T, f *keepertest.Fixture, date string, b rootBreak) fu
 		now.Root, now.SummaryRoot, now.RewardsRoot, now.Summary = saved.Root, saved.SummaryRoot, saved.RewardsRoot, saved.Summary
 		require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, dkey, now))
 		require.NoError(t, f.Keeper.CandidateRoots.Set(f.Ctx, vkey, savedV))
+		require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, rkey, savedRound))
 	}
 }
 
@@ -114,7 +172,11 @@ func TestApprovedRootCheckAtFinalization(t *testing.T) {
 				blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02")...)
 			})
 			require.Len(t, blocked, 1, "once")
-			require.Equal(t, types.BlockedApprovedRootMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+			want := types.BlockedApprovedRootMismatch
+			if b.blocked != "" {
+				want = b.blocked
+			}
+			require.Equal(t, want, attr(t, blocked[0], types.AttributeKeyReason))
 			d := lc.dist(t, "2026-12-02")
 			require.Equal(t, types.StatusApproved, d.Status)
 			require.Equal(t, before.Round, d.Round)
@@ -178,7 +240,11 @@ func TestApprovedRootCheckAtClaim(t *testing.T) {
 	for name, b := range rootBreaks {
 		b := b
 		t.Run(name, func(t *testing.T) {
-			run(t, func(lc *liveChain) func() { return breakRoot(t, lc.Fixture, "2026-11-14", b) }, types.ErrApprovedRootMismatch)
+			var want error = types.ErrApprovedRootMismatch
+			if b.claimErr != nil {
+				want = b.claimErr
+			}
+			run(t, func(lc *liveChain) func() { return breakRoot(t, lc.Fixture, "2026-11-14", b) }, want)
 		})
 	}
 	for name, empty := range map[string]func(d *types.Distribution){

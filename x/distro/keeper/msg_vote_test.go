@@ -442,7 +442,7 @@ func TestVoteRules(t *testing.T) {
 	}
 	staking := func(standard, extended math.Int) *types.MsgVote {
 		m := votetest.New(a.agent, "staking", voteDate, 1, 1, voteSnapshot, "s",
-			types.RewardTypeAmount{RewardType: "staking.standard", Amount: standard}, types.RewardTypeAmount{RewardType: "staking.extended", Amount: extended})
+			types.RewardTypeTotal{RewardType: "staking.standard", Amount: standard}, types.RewardTypeTotal{RewardType: "staking.extended", Amount: extended})
 		return votetest.Seal(m, voteChain, 1)
 	}
 	stakingAlloc := allocationNow(t, vf.Fixture, "staking", voteDate)
@@ -502,7 +502,7 @@ func TestVoteRules(t *testing.T) {
 		"unknown reward type": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.none" }), types.ErrUnknownRewardType},
 		"other type's reward": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "staking.standard" }), types.ErrUnknownRewardType},
 		"over allocation": {resealed(func(m *types.MsgVote) {
-			m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
+			m.Summary.RewardTypeTotals = []types.RewardTypeTotal{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
 			m.Summary.RewardTotal = networkAlloc.AddRaw(1)
 		}), types.ErrAllocationExceeded},
 		"over the staking allocation": {staking(half.AddRaw(1), stakingAlloc.Sub(half)), types.ErrAllocationExceeded},
@@ -529,7 +529,7 @@ func TestVoteRules(t *testing.T) {
 	require.NoError(t, err)
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, resealed(func(m *types.MsgVote) {
-		m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc}}
+		m.Summary.RewardTypeTotals = []types.RewardTypeTotal{{RewardType: "network.node.trust", Amount: networkAlloc}}
 		m.Summary.RewardTotal = networkAlloc
 	}))
 	require.NoError(t, err)

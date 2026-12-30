@@ -67,7 +67,7 @@ func viewTally(t testing.TB, k keeper.Keeper, ctx context.Context, tally types.T
 func cloneDist(d types.Distribution) types.Distribution {
 	if d.Summary != nil {
 		s := *d.Summary
-		s.RewardTypeTotals = append([]types.RewardTypeAmount(nil), s.RewardTypeTotals...)
+		s.RewardTypeTotals = append([]types.RewardTypeTotal(nil), s.RewardTypeTotals...)
 		d.Summary = &s
 	}
 	return d
@@ -85,7 +85,7 @@ func editApprovedSummary(t testing.TB, f *keepertest.Fixture, typ, date string, 
 	vr, err := f.Keeper.CandidateRoots.Get(f.Ctx, vkey)
 	require.NoError(t, err)
 	savedD, savedV := cloneDist(d), vr
-	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), vr.Summary.RewardTypeTotals...)
+	savedV.Summary.RewardTypeTotals = append([]types.RewardTypeTotal(nil), vr.Summary.RewardTypeTotals...)
 	d = cloneDist(d)
 	edit(d.Summary)
 	vr.Summary = *d.Summary

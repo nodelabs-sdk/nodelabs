@@ -37,8 +37,8 @@ func TestDistroVoteSummaryCheck(t *testing.T) {
 	v := f.newVoter(t, keyTypes[0], 1)
 	stakingVote := func(label string, delegator, extended math.Int) *distrotypes.MsgVote {
 		m := votetest.New(v.agent.addr.String(), "staking", voteDate, 1, 1, f.snapshotHeight(t, voteDate), label,
-			distrotypes.RewardTypeAmount{RewardType: "staking.delegator", Amount: delegator},
-			distrotypes.RewardTypeAmount{RewardType: "staking.extended.delegator", Amount: extended})
+			distrotypes.RewardTypeTotal{RewardType: "staking.delegator", Amount: delegator},
+			distrotypes.RewardTypeTotal{RewardType: "staking.extended.delegator", Amount: extended})
 		require.Equal(t, allocation, m.Summary.RewardTotal, label)
 		return votetest.Seal(f.inAppDenom(m), testChainID, 3)
 	}

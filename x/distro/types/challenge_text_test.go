@@ -174,9 +174,9 @@ func TestRejectionNeedsSlashFraction(t *testing.T) {
 }
 
 // Each of the seven messages about a challenge needs the challenged
-// distribution's type and date (T-115): ValidateBasic refuses a missing
-// type with ErrChallengeDistributionMismatch, and a missing or badly written
-// date with ErrInvalidDate, before anything is read.
+// distribution's type and date: ValidateBasic refuses a missing or badly
+// written date with ErrInvalidDate, before anything is read, and leaves
+// the type, a missing one included, to the handler.
 func TestChallengeMessagesNameTheDistribution(t *testing.T) {
 	addr := sample.AccAddress()
 	ev := &types.EvidenceInput{Summary: "more"}
@@ -205,7 +205,11 @@ func TestChallengeMessagesNameTheDistribution(t *testing.T) {
 	}
 	for name, m := range msgs {
 		require.NoError(t, m("network", "2026-11-02").ValidateBasic(), name)
-		require.ErrorIs(t, m("", "2026-11-02").ValidateBasic(), types.ErrChallengeDistributionMismatch, name)
+		// A missing type passes here: the handler refuses it once it has
+		// read the challenge, so its error can give the challenge's own type
+		// and date.
+		require.NoError(t, m("", "2026-11-02").ValidateBasic(), name)
+		require.ErrorIs(t, m("", "02/11/2026").ValidateBasic(), types.ErrInvalidDate, name)
 		for _, date := range []string{"", "2026-11-2", "2026-02-30", "02/11/2026"} {
 			require.ErrorIs(t, m("network", date).ValidateBasic(), types.ErrInvalidDate, "%s %q", name, date)
 		}

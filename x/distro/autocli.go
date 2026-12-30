@@ -125,9 +125,9 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 						"action the owner grants; the module authority (governance) can also remove, by proposal.",
 					Example:        `nodelabsd tx distro remove-trusted-operators nodelabs1... --from operator`,
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "operators", Varargs: true}}},
-				{RpcMethod: "AuthorizeVotingAgent", Use: "authorize-voting-agent [agent]", Short: "Authorize one of your active nodes to vote for you (counts against your daily limit of voting-agent changes)",
+				{RpcMethod: "AuthorizeVotingAgent", Use: "authorize-voting-agent [agent]", Short: "Authorize one of your active nodes to vote for you (sent without a fee, where the network allows it, it counts against the daily limit of voting-agent changes; with a fee it does not)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
-				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [agent]", Short: "Revoke one of your voting agents (counts against your daily limit of voting-agent changes)",
+				{RpcMethod: "RevokeVotingAgent", Use: "revoke-voting-agent [agent]", Short: "Revoke one of your voting agents (sent without a fee, where the network allows it, it counts against the daily limit of voting-agent changes; with a fee it does not)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "agent"}}},
 				{RpcMethod: "Vote", Skip: true},                 // custom command: the vote is read from a JSON file
 				{RpcMethod: "Claim", Skip: true},                // custom command: the items and proofs are read from a JSON file

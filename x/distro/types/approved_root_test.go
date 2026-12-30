@@ -20,7 +20,7 @@ func approvedRootCase() (types.Distribution, types.DistributionRound, types.Cand
 	summary := types.DistributionSummary{
 		RewardCount: 3, RewardDenom: "stake", RewardTotal: math.NewInt(5), Algorithm: 1, SnapshotHeight: 10,
 		TreeFormat: 1, SummaryLeafCount: 4,
-		RewardTypeTotals: []types.RewardTypeAmount{{RewardType: "network.node.lite", Amount: math.NewInt(5)}},
+		RewardTypeTotals: []types.RewardTypeTotal{{RewardType: "network.node.lite", Amount: math.NewInt(5)}},
 	}
 	d := types.Distribution{
 		DistributionType: "network", Day: 20_000, Round: 2, Status: types.StatusApproved,
@@ -31,7 +31,7 @@ func approvedRootCase() (types.Distribution, types.DistributionRound, types.Cand
 		DistributionType: "network", Day: 20_000, Round: 2, Root: root[:],
 		SummaryRoot: sr[:], RewardsRoot: rr[:], Summary: summary,
 	}
-	vr.Summary.RewardTypeTotals = append([]types.RewardTypeAmount(nil), summary.RewardTypeTotals...)
+	vr.Summary.RewardTypeTotals = append([]types.RewardTypeTotal(nil), summary.RewardTypeTotals...)
 	return d, r, vr
 }
 

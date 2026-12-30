@@ -83,8 +83,8 @@ func TestTrustedOperators(t *testing.T) {
 	require.Equal(t, want, gs.TrustedOperators)
 }
 
-// trustedGrantFixture is a module with an owner, a holder of trusted.add and
-// a holder of trusted.remove, each granted by the owner.
+// trustedGrantFixture is a module with an owner, a holder of trusted.operators.add and
+// a holder of trusted.operators.remove, each granted by the owner.
 type trustedGrantFixture struct {
 	f                     *keepertest.Fixture
 	ms                    types.MsgServer
@@ -124,12 +124,12 @@ func (tg *trustedGrantFixture) members(t *testing.T) []string {
 	return gs.TrustedOperators
 }
 
-// trusted.add and trusted.remove (unscoped, granted by the owner) let their
+// trusted.operators.add and trusted.operators.remove (unscoped, granted by the owner) let their
 // holders change the trusted voter group as the module authority can. Each
 // action allows its own message only; the owner has no bypass; a revoked
 // grant stops working at once; governance keeps both.
 func TestTrustedOperatorsByGrant(t *testing.T) {
-	t.Run("a holder of trusted.add adds", func(t *testing.T) {
+	t.Run("a holder of trusted.operators.add adds", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		a, b := sample.AccAddress(), sample.AccAddress()
 		tg.f.Ctx = tg.f.Ctx.WithEventManager(sdk.NewEventManager())
@@ -144,7 +144,7 @@ func TestTrustedOperatorsByGrant(t *testing.T) {
 		require.Equal(t, want, tg.members(t), "all or none")
 	})
 
-	t.Run("a holder of trusted.remove removes", func(t *testing.T) {
+	t.Run("a holder of trusted.operators.remove removes", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		a, b := sample.AccAddress(), sample.AccAddress()
 		require.NoError(t, tg.add(tg.f.Authority, a, b))
@@ -225,7 +225,7 @@ func TestTrustedOperatorsByGrant(t *testing.T) {
 	})
 }
 
-// A genesis carrying trusted.add and trusted.remove grants imports, exports
+// A genesis carrying trusted.operators.add and trusted.operators.remove grants imports, exports
 // the same, and the imported grants work; one with a scope is refused.
 func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	tg := newTrustedGrantFixture(t)
@@ -246,9 +246,9 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	gms := newMsgServer(g)
 	b := sample.AccAddress()
 	_, err = gms.AddTrustedOperators(g.Ctx, &types.MsgAddTrustedOperators{Signer: tg.adder, Operators: []string{b}})
-	require.NoError(t, err, "the imported trusted.add grant works")
+	require.NoError(t, err, "the imported trusted.operators.add grant works")
 	_, err = gms.RemoveTrustedOperators(g.Ctx, &types.MsgRemoveTrustedOperators{Signer: tg.remover, Operators: []string{a}})
-	require.NoError(t, err, "the imported trusted.remove grant works")
+	require.NoError(t, err, "the imported trusted.operators.remove grant works")
 
 	bad := *exported
 	bad.Grants = append(append([]accesstypes.Grant{}, exported.Grants...),

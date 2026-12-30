@@ -353,9 +353,11 @@ func TestFileChallengeBondMismatch(t *testing.T) {
 // Each of the seven messages about a challenge names the challenged
 // distribution, its type and date: right, the message goes through; a
 // wrong or missing type or a wrong date fails with
-// ErrChallengeDistributionMismatch, and a missing or malformed date with
-// ErrInvalidDate, changing nothing: no coin, no record, no event. The
-// check comes before the signer's grant.
+// ErrChallengeDistributionMismatch, whose text gives the challenge's own
+// type and date, and a missing or malformed date with ErrInvalidDate,
+// changing nothing: no coin, no record, no event. The check comes after the
+// challenge is read, so a missing type on a challenge that does not exist
+// is ErrChallengeNotFound, and before the signer's grant.
 func TestChallengeDistributionNamed(t *testing.T) {
 	type send func(ms types.MsgServer, ctx sdk.Context, cf *challengeFixture, id uint64, typ, date string) error
 	supporter := sample.AccAddress()
@@ -425,7 +427,9 @@ func TestChallengeDistributionNamed(t *testing.T) {
 				ctx := cf.tx(t, "2026-11-10T00:40:00Z")
 				err := m.send(ms, ctx, cf, id, w.typ, w.date)
 				require.ErrorIs(t, err, w.want, "%q %q", w.typ, w.date)
-				if w.want == types.ErrChallengeDistributionMismatch && w.typ != "" {
+				if w.want == types.ErrChallengeDistributionMismatch {
+					// The text gives the challenge's own type and date, a
+					// missing type included.
 					require.ErrorContains(t, err, "challenge "+strconv.FormatUint(id, 10)+" is on network 2026-11-02")
 				}
 				require.Equal(t, c, challengeOf(t, cf.Fixture, id))
@@ -434,6 +438,11 @@ func TestChallengeDistributionNamed(t *testing.T) {
 				require.Len(t, supportersOf(t, cf.Fixture, id), supporters)
 				require.Empty(t, ctx.EventManager().Events())
 			}
+			// A missing type on a challenge that does not exist: the
+			// challenge is read first.
+			err := m.send(ms, cf.tx(t, "2026-11-10T00:40:30Z"), cf, 999, "", "2026-11-02")
+			require.ErrorIs(t, err, types.ErrChallengeNotFound)
+			require.NotErrorIs(t, err, types.ErrChallengeDistributionMismatch)
 			require.NoError(t, m.send(ms, cf.tx(t, "2026-11-10T00:41:00Z"), cf, id, "network", "2026-11-02"))
 		})
 	}

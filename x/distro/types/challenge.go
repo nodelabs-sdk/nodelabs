@@ -342,7 +342,7 @@ func ValidateExtension(d time.Duration, r ExtensionRange) error {
 // UNDER_REVIEW challenges summing, denomination by denomination, to at most
 // 2^256 - 1, the most a coin amount holds, since InitGenesis adds them up to
 // check the bond account, distro_bonds, holds them. Each support names a challenge,
-// once per supporter, from a canonical address with some weight, recorded no
+// once per supporter, from a canonical address, recorded no
 // earlier than the challenge was filed and, once it was reviewed, no later.
 //
 // It accepts some states the handlers cannot produce, each harmless:

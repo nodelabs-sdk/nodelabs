@@ -470,8 +470,8 @@ func TestSlashDestinations(t *testing.T) {
 	})
 }
 
-// Only a VOTING, APPROVED or STALE date can be challenged or have its
-// challenge period extended.
+// Only a VOTING, APPROVED or STALE date can be challenged, and only an
+// APPROVED date can have its challenge period extended.
 func TestNotChallengeable(t *testing.T) {
 	cf := newChallengeFixture(t)
 	cf.block(t, "2026-11-10T01:00:00Z")

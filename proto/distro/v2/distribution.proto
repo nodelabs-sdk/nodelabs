@@ -35,8 +35,9 @@ enum DistributionStatus {
   DISTRIBUTION_STATUS_CLOSED = 6;
 }
 
-// RewardTypeAmount is a summary's total for one reward type.
-message RewardTypeAmount {
+// RewardTypeTotal is a summary's total for one reward type, as stored and
+// sent; the summary hash reads it as merkle.RewardTypeTotal.
+message RewardTypeTotal {
   // reward_type is the reward type ID.
   string reward_type = 1;
   // amount is in base units.
@@ -78,7 +79,7 @@ message DistributionSummary {
   // reward_type_totals are the totals per reward type, each reward type at
   // most once and at most 32 of them. A vote may list them in any order:
   // the leaf hashes them sorted by the reward type ID strings' UTF-8 bytes.
-  repeated RewardTypeAmount reward_type_totals = 4 [(gogoproto.nullable) = false];
+  repeated RewardTypeTotal reward_type_totals = 4 [(gogoproto.nullable) = false];
   // algorithm is the number of the algorithm the tree was calculated with
   // (D-190). It must be the algorithm the network's code gives for the date
   // (D-194): checked at each vote, at the tally, at finalization and at each

@@ -457,8 +457,8 @@ How the module uses the algorithms:
 An algorithm that a date has been voted under must never change, because
 votes and claims on its dates rely on it. To change a reward type, add a
 new algorithm, with a later number and a later effective date, with the new
-definitions. Keep the old one in code while any distribution under it is
-not closed: `AlgorithmsInUse` lists those algorithms.
+definitions. Once an algorithm takes effect it is never removed from the
+code (D-192), so there is nothing to check before a release.
 
 What happens if a release changes the algorithms anyway:
 
@@ -657,7 +657,8 @@ Its test (`TestDistroSchedule` in `app/distro_test.go`) checks these against
 amounts written out as literals, never worked out from the schedule's own
 constants.
 
-The `Limits` query reads a type's allocation for a date as a check would.
+The `Allocations` query reads each type's allocation for a date, and the
+date's limit, as a check would.
 
 ### The summary check
 
@@ -3457,8 +3458,8 @@ block paid in full, closed by EndBlock).
 status, round, `next_tally_time` (only while `VOTING`), its approved
 `root`, `summary_root`, `rewards_root` and `summary` (set together at
 approval, only while `APPROVED`, `FINALIZED` or `CLOSED`; no limits: those
-are read from the rules), the challenge period ends (the least end only
-while `VOTING` or `STALE`), finalization and closing
+are read from the rules), the end of its challenge period (set at
+approval; no least end is stored before it), finalization and closing
 heights and times, `finalization_blocked` and `open_challenge_count`; claims
 never write it (D-222). A `DistributionClaims` record, written at
 finalization and by claims only, holds `claimed_reward_count` and
@@ -3731,8 +3732,8 @@ A date's `round` starts at 0 when created and goes up by one each time it
 opens. Every distribution event carries the round. Votes are kept per round
 (keyed by round and operator): a new round leaves the earlier rounds' votes
 as they were, and they stay until the date is finalized, but they no longer
-count. `distribution_reset` carries the ended round and its approved root and
-deletes nothing; the next `distribution_opened` carries the new round. Votes,
+count. `distribution_reset` carries the ended round and the signer, no root,
+and deletes nothing (the round's record keeps its approved root); the next `distribution_opened` carries the new round. Votes,
 root tallies, tallies, candidate roots and round records can be queried
 for any round up to the current one, the round given after the date;
 `distribution-round` gives a round's `reset_height` and `reset_time` once it
@@ -3976,7 +3977,7 @@ against `voting.agents.max_changes_per_day`, whose default is 5 (was 10).
 `MsgClaimResponse`'s `amount_paid` is `paid_total` (field 6, the same wire
 format) and `RewardClaimResult` is `ClaimItemResult`; `reward_claimed` has
 no `round` and no `denom`, its `amount` being a coin. The
-`trusted_members_changed` event is gone: each operator added or removed
+`trusted_operators_changed` event is gone: each operator added or removed
 emits its own `trusted_operator_added` or `trusted_operator_removed`, and a
 repeated operator fails with `ErrInvalidRequest`, in the messages and in
 genesis. `params_updated` has only `signer`, and `keeper.ParamChanges` is
@@ -4031,7 +4032,7 @@ map of both accounts, `distro` with `Minter` and `distro_bonds` with
 entry, the account keeper needs `SetAccount`, and `InitGenesis`, and so
 `ReplaceEarlierModule`, sets up the bond account. `MsgFileChallenge` states
 its `bond` (field 6), which must equal `challenges.bond`
-(`ErrChallengeBondMismatch`, 1214), and carries the challenge's own
+(`ErrWrongChallengeBond`, 1214), and carries the challenge's own
 `summary` (field 4; `Challenge.summary`, field 20, at most
 `limits.max_challenge_summary_bytes`, field 11 of `limits`) and optional
 `evidence` (field 7, an `EvidenceInput`; field 5 reserved).
@@ -4197,6 +4198,13 @@ and, under a date with no distribution, checks the keys of the rounds,
 candidate roots, votes, vote counters, root tallies, tallies, claims records
 and pruning records and an approved round's tally, as it did, through the
 same per-record checks. The published fee-exempt figures are unchanged.
+
+Also after `v0.4.3-alpha.12`, the summary's per-type total message
+`distro.v2.RewardTypeAmount` is `distro.v2.RewardTypeTotal`, and the Go
+type `types.RewardTypeAmount` is `types.RewardTypeTotal`. Its fields and
+their numbers are unchanged, so its bytes and its JSON are the same; only
+code that names the type changes. It is not `merkle.RewardTypeTotal`, the
+same total as the summary hash reads it (`RewardTypeID` and a `big.Int`).
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

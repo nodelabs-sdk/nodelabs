@@ -6765,8 +6765,11 @@ paths:
                                 type: string
                                 description: amount is in base units.
                             description: >-
-                              RewardTypeAmount is a summary's total for one
-                              reward type.
+                              RewardTypeTotal is a summary's total for one
+                              reward type, as stored and
+
+                              sent; the summary hash reads it as
+                              merkle.RewardTypeTotal.
                           description: >-
                             reward_type_totals are the totals per reward type,
                             each reward type at
@@ -7157,8 +7160,11 @@ paths:
                               type: string
                               description: amount is in base units.
                           description: >-
-                            RewardTypeAmount is a summary's total for one reward
-                            type.
+                            RewardTypeTotal is a summary's total for one reward
+                            type, as stored and
+
+                            sent; the summary hash reads it as
+                            merkle.RewardTypeTotal.
                         description: >-
                           reward_type_totals are the totals per reward type,
                           each reward type at
@@ -8334,8 +8340,11 @@ paths:
                                 type: string
                                 description: amount is in base units.
                             description: >-
-                              RewardTypeAmount is a summary's total for one
-                              reward type.
+                              RewardTypeTotal is a summary's total for one
+                              reward type, as stored and
+
+                              sent; the summary hash reads it as
+                              merkle.RewardTypeTotal.
                           description: >-
                             reward_type_totals are the totals per reward type,
                             each reward type at
@@ -13217,8 +13226,11 @@ paths:
                           type: string
                           description: amount is in base units.
                       description: >-
-                        RewardTypeAmount is a summary's total for one reward
-                        type.
+                        RewardTypeTotal is a summary's total for one reward
+                        type, as stored and
+
+                        sent; the summary hash reads it as
+                        merkle.RewardTypeTotal.
                     description: >-
                       reward_type_totals are the totals per reward type, each
                       reward type at
@@ -16545,7 +16557,11 @@ definitions:
                 amount:
                   type: string
                   description: amount is in base units.
-              description: RewardTypeAmount is a summary's total for one reward type.
+              description: >-
+                RewardTypeTotal is a summary's total for one reward type, as
+                stored and
+
+                sent; the summary hash reads it as merkle.RewardTypeTotal.
             description: >-
               reward_type_totals are the totals per reward type, each reward
               type at
@@ -17436,7 +17452,11 @@ definitions:
             amount:
               type: string
               description: amount is in base units.
-          description: RewardTypeAmount is a summary's total for one reward type.
+          description: >-
+            RewardTypeTotal is a summary's total for one reward type, as stored
+            and
+
+            sent; the summary hash reads it as merkle.RewardTypeTotal.
         description: >-
           reward_type_totals are the totals per reward type, each reward type at
 
@@ -17664,7 +17684,11 @@ definitions:
                 amount:
                   type: string
                   description: amount is in base units.
-              description: RewardTypeAmount is a summary's total for one reward type.
+              description: >-
+                RewardTypeTotal is a summary's total for one reward type, as
+                stored and
+
+                sent; the summary hash reads it as merkle.RewardTypeTotal.
             description: >-
               reward_type_totals are the totals per reward type, each reward
               type at
@@ -18607,7 +18631,11 @@ definitions:
                       amount:
                         type: string
                         description: amount is in base units.
-                    description: RewardTypeAmount is a summary's total for one reward type.
+                    description: >-
+                      RewardTypeTotal is a summary's total for one reward type,
+                      as stored and
+
+                      sent; the summary hash reads it as merkle.RewardTypeTotal.
                   description: >-
                     reward_type_totals are the totals per reward type, each
                     reward type at
@@ -19838,7 +19866,11 @@ definitions:
                     amount:
                       type: string
                       description: amount is in base units.
-                  description: RewardTypeAmount is a summary's total for one reward type.
+                  description: >-
+                    RewardTypeTotal is a summary's total for one reward type, as
+                    stored and
+
+                    sent; the summary hash reads it as merkle.RewardTypeTotal.
                 description: >-
                   reward_type_totals are the totals per reward type, each reward
                   type at
@@ -20281,7 +20313,11 @@ definitions:
                       amount:
                         type: string
                         description: amount is in base units.
-                    description: RewardTypeAmount is a summary's total for one reward type.
+                    description: >-
+                      RewardTypeTotal is a summary's total for one reward type,
+                      as stored and
+
+                      sent; the summary hash reads it as merkle.RewardTypeTotal.
                   description: >-
                     reward_type_totals are the totals per reward type, each
                     reward type at
@@ -21810,7 +21846,7 @@ definitions:
 
           empty if it has none.
     description: QueryVotingAgentsResponse is the response type for Query/VotingAgents.
-  distro.v2.RewardTypeAmount:
+  distro.v2.RewardTypeTotal:
     type: object
     properties:
       reward_type:
@@ -21819,7 +21855,9 @@ definitions:
       amount:
         type: string
         description: amount is in base units.
-    description: RewardTypeAmount is a summary's total for one reward type.
+    description: |-
+      RewardTypeTotal is a summary's total for one reward type, as stored and
+      sent; the summary hash reads it as merkle.RewardTypeTotal.
   distro.v2.RootTallyItem:
     type: object
     properties:
@@ -24021,7 +24059,11 @@ definitions:
                 amount:
                   type: string
                   description: amount is in base units.
-              description: RewardTypeAmount is a summary's total for one reward type.
+              description: >-
+                RewardTypeTotal is a summary's total for one reward type, as
+                stored and
+
+                sent; the summary hash reads it as merkle.RewardTypeTotal.
             description: >-
               reward_type_totals are the totals per reward type, each reward
               type at

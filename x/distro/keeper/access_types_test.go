@@ -16,7 +16,7 @@ import (
 // Each protected message, for both distribution types, passes the access
 // check for an account that holds its action, granted once with no scope,
 // and fails with ErrUnauthorized for one that holds every other action. An
-// action covers every type (Technical reference 7.9).
+// action covers every type (Technical reference 7.1).
 func TestProtectedMessagesForEveryType(t *testing.T) {
 	f, _, owner := setup(t)
 	ms := newMsgServer(f)

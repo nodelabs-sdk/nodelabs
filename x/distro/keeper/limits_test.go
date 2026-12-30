@@ -82,13 +82,13 @@ func limitChain(t *testing.T, limit int64) *liveChain {
 	t.Helper()
 	lc := newLiveChain(t, "2026-11-14", 3)
 	lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(limit))}
-	lc.totals = func(string) []types.RewardTypeAmount { return totalsOf(7, 3) }
+	lc.totals = func(string) []types.RewardTypeTotal { return totalsOf(7, 3) }
 	return lc
 }
 
 // totalsOf is network.node.trust and network.node.lite totals, in units.
-func totalsOf(trust, lite int64) []types.RewardTypeAmount {
-	return []types.RewardTypeAmount{
+func totalsOf(trust, lite int64) []types.RewardTypeTotal {
+	return []types.RewardTypeTotal{
 		{RewardType: "network.node.trust", Amount: units(trust)},
 		{RewardType: "network.node.lite", Amount: units(lite)},
 	}
@@ -96,7 +96,7 @@ func totalsOf(trust, lite int64) []types.RewardTypeAmount {
 
 // voteFor is v's vote on a network date in its current round for label's
 // root with the given totals.
-func (lc *liveChain) voteFor(t *testing.T, ctx sdk.Context, v voter, date, label string, totals ...types.RewardTypeAmount) (*types.MsgVote, error) {
+func (lc *liveChain) voteFor(t *testing.T, ctx sdk.Context, v voter, date, label string, totals ...types.RewardTypeTotal) (*types.MsgVote, error) {
 	t.Helper()
 	m := votetest.Seal(votetest.New(v.agent, "network", date, lc.dist(t, date).Round, 1, snapshotOf(t, lc.Fixture, date).Height, label, totals...), voteChain, 3)
 	_, err := lc.ms.Vote(ctx, m)
@@ -621,6 +621,33 @@ func TestAlgorithmsQueryAndAllocations(t *testing.T) {
 	}
 	_, err = q.Allocations(f.Ctx, nil)
 	require.Error(t, err)
+
+	// The day's limit (AllocationForDay) failing, by an error or a panic,
+	// with every type's rules good: ErrLimitUnavailable, and no part of an
+	// answer.
+	f.Rules.Before = nil
+	for name, before := range map[string]func(uint32, bool) error{
+		"error": func(d uint32, through bool) error {
+			if !through && d == day(t, "2026-11-20") {
+				return errors.New("day broke")
+			}
+			return nil
+		},
+		"panic": func(d uint32, through bool) error {
+			if !through && d == day(t, "2026-11-20") {
+				panic("day broke")
+			}
+			return nil
+		},
+	} {
+		f.Rules.BeforeSchedule = before
+		r, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-20"})
+		require.ErrorIs(t, err, types.ErrLimitUnavailable, name)
+		require.Nil(t, r, name)
+		_, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-19"})
+		require.NoError(t, err, "%s: another day's limit is read", name)
+	}
+	f.Rules.BeforeSchedule = nil
 }
 
 // The start-up check reads each type's allocation on its first date not
@@ -747,7 +774,7 @@ func TestStartupLimitCoverageSkipsEndedType(t *testing.T) {
 		ts[0].EndDay = day(t, "2026-11-14")
 		lc := newLiveChainWith(t, "2026-11-14", 3, ts)
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(10))}
-		lc.totals = func(string) []types.RewardTypeAmount { return totalsOf(7, 3) }
+		lc.totals = func(string) []types.RewardTypeTotal { return totalsOf(7, 3) }
 		lc.blockAtString(t, "2026-11-15T00:00:02Z")
 		lc.noVotes = true
 		return lc
