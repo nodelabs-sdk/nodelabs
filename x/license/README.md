@@ -197,10 +197,26 @@ Supplying a scope for it is rejected at grant time, so the grant only ever
 exists under the empty scope and the keeper checks it as
 `k.Grants.HasGrant(ctx, addr, "type.create", "")`.
 
-Query the vocabulary, including which actions are unscoped, with:
+Query the vocabulary with:
 
 ```bash
 nodelabsd query license actions
+```
+
+It lists every action in ascending order of id, each with the type of scope
+its grants name: `scope_type` is `license_type` for `issue` and `revoke`, and
+unset (`null` over REST) for `type.create`, which takes the empty scope. It is
+read from the same access configuration the grant path checks, so it is what a
+grant accepts:
+
+```json
+{
+  "actions": [
+    { "id": "issue", "scope_type": "license_type" },
+    { "id": "revoke", "scope_type": "license_type" },
+    { "id": "type.create", "scope_type": null }
+  ]
+}
 ```
 
 ### Removing grants
@@ -328,7 +344,7 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | `LicensesByHolder` | Active licenses for a holder (paginated) | `nodelabsd q license licenses-by-holder nodelabs1...` |
 | `LicensesByHolderAndType` | Active licenses by holder + type (paginated) | `nodelabsd q license licenses-by-holder-and-type nodelabs1... node.license` |
 | `Params` | Module parameters, including the owner | `nodelabsd q license params` |
-| `Actions` | The action vocabulary and which actions are unscoped | `nodelabsd q license actions` |
+| `Actions` | The action vocabulary, with each action's scope type | `nodelabsd q license actions` |
 | `Grants` | Every access grant (paginated) | `nodelabsd q license grants` |
 | `GrantsByGrantee` | Grants held by an address (paginated) | `nodelabsd q license grants-by-grantee nodelabs1...` |
 | `GrantsByScope` | Grants applying to a license type (paginated) | `nodelabsd q license grants-by-scope node.license --action issue` |
@@ -620,6 +636,13 @@ shape again, and the test networks that ran 3 and 4 are rebuilt from scratch:
 no upgrade path from them is kept. `module_test.go` pins the version at 2 with
 the one migration; raise it only with a real state change and a migration from
 mainnet's version 2.
+
+After `v0.4.3-alpha.12`, the `Actions` query's response is one list of
+`Action` (`id`, `scope_type`) as field 3, in place of the list of names
+(field 1) and the `unscoped` list (field 2); both fields and the name
+`unscoped` are reserved. A client that read `unscoped` reads the actions whose
+`scope_type` is unset. Nothing stored changes, there is no migration, and the
+version stays 2.
 
 `CheckInvariants` runs `CheckActiveLicenseCounts` (the counts agree with
 `ActiveLicensesByHolder`).

@@ -28,7 +28,7 @@ func trustedQuery(t *testing.T, f *keepertest.Fixture) []string {
 // neither the authority nor a holder of the action. The query lists every
 // member in address order, with no pages.
 func TestTrustedOperators(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	ms := newMsgServer(f)
 	a, b, c := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
 	sorted := []string{a, b, c}
@@ -36,7 +36,7 @@ func TestTrustedOperators(t *testing.T) {
 
 	require.Empty(t, trustedQuery(t, f))
 
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	_, err := ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{a, b}})
 	require.NoError(t, err)
 	require.Equal(t, []string{a + " " + f.Authority, b + " " + f.Authority}, operatorEvents(ctx, types.EventTypeTrustedOperatorAdded))
@@ -66,7 +66,7 @@ func TestTrustedOperators(t *testing.T) {
 	_, err = ms.RemoveTrustedOperators(f.Ctx, &types.MsgRemoveTrustedOperators{Signer: b, Operators: []string{a}})
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
-	ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.RemoveTrustedOperators(ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{a}})
 	require.NoError(t, err)
 	require.Equal(t, []string{a + " " + f.Authority}, operatorEvents(ctx, types.EventTypeTrustedOperatorRemoved))
@@ -83,8 +83,8 @@ func TestTrustedOperators(t *testing.T) {
 	require.Equal(t, want, gs.TrustedOperators)
 }
 
-// trustedGrantFixture is a module with an owner, a holder of trusted.add and
-// a holder of trusted.remove, each granted by the owner.
+// trustedGrantFixture is a module with an owner, a holder of trusted.operators.add and
+// a holder of trusted.operators.remove, each granted by the owner.
 type trustedGrantFixture struct {
 	f                     *keepertest.Fixture
 	ms                    types.MsgServer
@@ -124,15 +124,15 @@ func (tg *trustedGrantFixture) members(t *testing.T) []string {
 	return gs.TrustedOperators
 }
 
-// trusted.add and trusted.remove (unscoped, granted by the owner) let their
+// trusted.operators.add and trusted.operators.remove (unscoped, granted by the owner) let their
 // holders change the trusted voter group as the module authority can. Each
 // action allows its own message only; the owner has no bypass; a revoked
 // grant stops working at once; governance keeps both.
 func TestTrustedOperatorsByGrant(t *testing.T) {
-	t.Run("a holder of trusted.add adds", func(t *testing.T) {
+	t.Run("a holder of trusted.operators.add adds", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		a, b := sample.AccAddress(), sample.AccAddress()
-		tg.f.Ctx = tg.f.Ctx.WithEventManager(sdk.NewEventManager())
+		tg.f.Ctx = tg.f.Ctx.WithEventManager(checkedEvents(t))
 		require.NoError(t, tg.add(tg.adder, a, b))
 		want := []string{a, b}
 		sort.Strings(want)
@@ -144,11 +144,11 @@ func TestTrustedOperatorsByGrant(t *testing.T) {
 		require.Equal(t, want, tg.members(t), "all or none")
 	})
 
-	t.Run("a holder of trusted.remove removes", func(t *testing.T) {
+	t.Run("a holder of trusted.operators.remove removes", func(t *testing.T) {
 		tg := newTrustedGrantFixture(t)
 		a, b := sample.AccAddress(), sample.AccAddress()
 		require.NoError(t, tg.add(tg.f.Authority, a, b))
-		tg.f.Ctx = tg.f.Ctx.WithEventManager(sdk.NewEventManager())
+		tg.f.Ctx = tg.f.Ctx.WithEventManager(checkedEvents(t))
 		require.NoError(t, tg.remove(tg.remover, a))
 		require.Equal(t, []string{b}, tg.members(t))
 		require.Equal(t, []string{a + " " + tg.remover}, operatorEvents(tg.f.Ctx, types.EventTypeTrustedOperatorRemoved))
@@ -225,7 +225,7 @@ func TestTrustedOperatorsByGrant(t *testing.T) {
 	})
 }
 
-// A genesis carrying trusted.add and trusted.remove grants imports, exports
+// A genesis carrying trusted.operators.add and trusted.operators.remove grants imports, exports
 // the same, and the imported grants work; one with a scope is refused.
 func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	tg := newTrustedGrantFixture(t)
@@ -237,7 +237,7 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	require.Contains(t, exported.Grants, accesstypes.Grant{Grantee: tg.adder, Action: types.ActionTrustedAdd})
 	require.Contains(t, exported.Grants, accesstypes.Grant{Grantee: tg.remover, Action: types.ActionTrustedRemove})
 
-	g := keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
+	g := newFixtureWithTypes(t, distType("network"), distType("staking"))
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, exported))
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
 	require.NoError(t, err)
@@ -246,9 +246,9 @@ func TestTrustedGrantsGenesisRoundTrip(t *testing.T) {
 	gms := newMsgServer(g)
 	b := sample.AccAddress()
 	_, err = gms.AddTrustedOperators(g.Ctx, &types.MsgAddTrustedOperators{Signer: tg.adder, Operators: []string{b}})
-	require.NoError(t, err, "the imported trusted.add grant works")
+	require.NoError(t, err, "the imported trusted.operators.add grant works")
 	_, err = gms.RemoveTrustedOperators(g.Ctx, &types.MsgRemoveTrustedOperators{Signer: tg.remover, Operators: []string{a}})
-	require.NoError(t, err, "the imported trusted.remove grant works")
+	require.NoError(t, err, "the imported trusted.operators.remove grant works")
 
 	bad := *exported
 	bad.Grants = append(append([]accesstypes.Grant{}, exported.Grants...),
@@ -267,7 +267,7 @@ func TestTrustedMessagesAreNotFeeExempt(t *testing.T) {
 // More than a page's worth of members, 150, all come in one answer, in
 // address order: the list is not paginated.
 func TestTrustedOperatorsManyMembers(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	ms := newMsgServer(f)
 	members := make([]string, 150)
 	for i := range members {
@@ -308,12 +308,12 @@ func operatorEvents(ctx sdk.Context, eventType string) []string {
 // signer. A message that fails, for any of its checks, emits none and
 // changes nothing.
 func TestTrustedOperatorEvents(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	ms := newMsgServer(f)
 	ops := []string{sample.AccAddress(), sample.AccAddress(), sample.AccAddress()}
 	sort.Sort(sort.Reverse(sort.StringSlice(ops))) // not address order
 
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	_, err := ms.AddTrustedOperators(ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: ops})
 	require.NoError(t, err)
 	want := make([]string, len(ops))
@@ -323,7 +323,7 @@ func TestTrustedOperatorEvents(t *testing.T) {
 	require.Equal(t, want, operatorEvents(ctx, types.EventTypeTrustedOperatorAdded))
 	require.Empty(t, operatorEvents(ctx, types.EventTypeTrustedOperatorRemoved))
 
-	ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.RemoveTrustedOperators(ctx, &types.MsgRemoveTrustedOperators{Signer: f.Authority, Operators: []string{ops[2], ops[0]}})
 	require.NoError(t, err)
 	require.Equal(t, []string{ops[2] + " " + f.Authority, ops[0] + " " + f.Authority},
@@ -356,7 +356,7 @@ func TestTrustedOperatorEvents(t *testing.T) {
 		},
 	} {
 		before := trustedQuery(t, f)
-		ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+		ctx := f.Ctx.WithEventManager(checkedEvents(t))
 		require.Error(t, send(ctx), name)
 		require.Empty(t, ctx.EventManager().Events(), name)
 		require.Equal(t, before, trustedQuery(t, f), name)
@@ -368,7 +368,7 @@ func TestTrustedOperatorEvents(t *testing.T) {
 // repeat. Either way nothing changes. The same check refuses a genesis
 // with a repeated trusted operator.
 func TestTrustedOperatorRepeated(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	ms := newMsgServer(f)
 	held := sample.AccAddress()
 	_, err := ms.AddTrustedOperators(f.Ctx, &types.MsgAddTrustedOperators{Signer: f.Authority, Operators: []string{held}})
@@ -409,6 +409,6 @@ func TestTrustedOperatorRepeated(t *testing.T) {
 	err = gs.Validate()
 	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
 	require.ErrorContains(t, err, a)
-	g := keepertest.NewFixture(t)
+	g := newFixture(t)
 	require.Error(t, g.Keeper.InitGenesis(g.Ctx, gs), "an imported genesis is refused")
 }

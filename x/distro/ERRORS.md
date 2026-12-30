@@ -17,10 +17,9 @@ after what the module adds. A code missing from the list is retired and is never
 | 1106 | `ErrAlreadyTrusted` | already a trusted operator | Unknown |
 | 1107 | `ErrNotTrusted` | not a trusted operator | Unknown |
 | 1108 | `ErrUnknownDistributionType` | unknown distribution type | NotFound |
-| 1109 | `ErrInvalidTypeConfig` | invalid type config | Unknown |
 | 1110 | `ErrUnknownRewardType` | reward type not in the algorithm's list for the distribution type | Unknown |
 | 1115 | `ErrWrongAlgorithm` | algorithm is not the one the network's code gives for the date | Unknown |
-| 1118 | `ErrUnsupportedFormatVersion` | unsupported tree format version | Unknown |
+| 1118 | `ErrUnsupportedTreeFormat` | unsupported tree format version | Unknown |
 | 1121 | `ErrAllocationExceeded` | allocation exceeded | Unknown |
 | 1122 | `ErrDistributionNotFound` | distribution not found | NotFound |
 | 1123 | `ErrDistributionNotVoting` | distribution is not open for voting | Unknown |
@@ -28,11 +27,11 @@ after what the module adds. A code missing from the list is retired and is never
 | 1125 | `ErrNotVotingAgent` | not an active voting agent | Unknown |
 | 1126 | `ErrNodeNotActive` | node is not active | Unknown |
 | 1127 | `ErrNodeNotOwned` | node is not activated under the operator | Unknown |
-| 1128 | `ErrAgentAlreadyAuthorized` | agent already authorized | Unknown |
+| 1128 | `ErrVotingAgentAlreadyAuthorized` | agent already authorized | Unknown |
 | 1129 | `ErrTooManyVotingAgents` | too many voting agents | Unknown |
 | 1130 | `ErrVotingAgentNotFound` | voting agent not found | NotFound |
 | 1131 | `ErrNotVotingAgentOperator` | voting agent belongs to another operator | Unknown |
-| 1132 | `ErrVotingAgentChangeLimit` | daily voting agent change limit reached | Unknown |
+| 1132 | `ErrVotingAgentChangeLimitReached` | daily voting agent change limit reached | Unknown |
 | 1133 | `ErrWrongRound` | wrong round | Unknown |
 | 1134 | `ErrDuplicateVote` | duplicate vote | Unknown |
 | 1135 | `ErrVoteLimitReached` | vote limit reached | Unknown |
@@ -41,7 +40,7 @@ after what the module adds. A code missing from the list is retired and is never
 | 1138 | `ErrRootMismatch` | root mismatch | Unknown |
 | 1139 | `ErrSummaryTotalsMismatch` | reward-type totals do not add up to the reward total | Unknown |
 | 1141 | `ErrMemoNotAllowed` | memo not allowed | Unknown |
-| 1142 | `ErrRewardDenomMismatch` | reward denomination does not match the chain's | Unknown |
+| 1142 | `ErrWrongRewardDenom` | reward denomination does not match the chain's | Unknown |
 | 1143 | `ErrNotChallengeable` | distribution cannot be challenged | Unknown |
 | 1144 | `ErrChallengeNotUnderReview` | challenge not under review | Unknown |
 | 1145 | `ErrSlashDestinationUnavailable` | slash destination unavailable | Unknown |
@@ -61,7 +60,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1162 | `ErrDistributionPaused` | distribution paused | Unknown |
 | 1163 | `ErrNotStale` | distribution not stale | Unknown |
 | 1164 | `ErrDistributionFinalized` | distribution finalized | Unknown |
-| 1165 | `ErrClaimsPaid` | claims already paid | Unknown |
 | 1166 | `ErrDistributionNotFinalized` | distribution not finalized | Unknown |
 | 1168 | `ErrIndexOutOfRange` | index out of range | Unknown |
 | 1170 | `ErrInvalidAttributes` | invalid attributes | Unknown |
@@ -70,20 +68,18 @@ after what the module adds. A code missing from the list is retired and is never
 | 1175 | `ErrTooManyClaims` | too many claims | Unknown |
 | 1176 | `ErrFeeExemptClaimForOthers` | claims for other recipients must pay a fee | Unknown |
 | 1181 | `ErrInvalidVote` | invalid vote | Unknown |
-| 1182 | `ErrInvalidSeededSnapshot` | invalid seeded snapshot | Unknown |
 | 1183 | `ErrRecordMismatch` | record mismatch | Unknown |
 | 1184 | `ErrApprovedRootMismatch` | the distribution's roots don't match its approved root | Unknown |
 | 1186 | `ErrInvalidText` | invalid text | Unknown |
 | 1187 | `ErrChallengesOpen` | challenges still open | Unknown |
 | 1188 | `ErrDuplicateClaim` | two claim items for the same leaf | Unknown |
 | 1189 | `ErrMinterUnavailable` | module account cannot mint | Unknown |
-| 1190 | `ErrInvalidSnapshotCorrection` | invalid snapshot correction | Unknown |
 | 1191 | `ErrUnsupportedAlgorithm` | algorithm not defined by the running code | Unknown |
 | 1192 | `ErrLimitUnavailable` | limits unavailable | Unknown |
 | 1193 | `ErrMintExceedsFinalized` | minted total would exceed the finalized total | Unknown |
 | 1194 | `ErrMintExceedsSchedule` | minted total would exceed the schedule's emission | Unknown |
 | 1195 | `ErrSupplyExceedsSchedule` | supply would exceed the schedule's total | Unknown |
-| 1196 | `ErrWrongFormatVersion` | tree format version is not the date's version | Unknown |
+| 1196 | `ErrWrongTreeFormat` | tree format version is not the date's version | Unknown |
 | 1197 | `ErrClaimIneligible` | claim ineligible | Unknown |
 | 1198 | `ErrClaimAlreadyPaid` | claim already paid | Unknown |
 | 1199 | `ErrAlgorithmNotFound` | algorithm not found | NotFound |
@@ -99,6 +95,9 @@ after what the module adds. A code missing from the list is retired and is never
 | 1211 | `ErrRecordsPruned` | records pruned | NotFound |
 | 1212 | `ErrQueryDisabled` | query disabled on this node | Unknown |
 | 1213 | `ErrPageTooLarge` | page too large | Unknown |
-| 1214 | `ErrChallengeBondMismatch` | bond is not the network's challenge bond | Unknown |
+| 1214 | `ErrWrongChallengeBond` | bond is not the network's challenge bond | Unknown |
 | 1215 | `ErrChallengeDistributionMismatch` | distribution is not the challenged one | Unknown |
 | 1216 | `ErrSummaryCheckUnavailable` | summary check unavailable | Unknown |
+| 1217 | `ErrInvalidSnapshot` | invalid snapshot | Unknown |
+| 1218 | `ErrClaimCheckUnavailable` | claim check unavailable | Unknown |
+| 1219 | `ErrDistributionNotApproved` | distribution not approved | Unknown |

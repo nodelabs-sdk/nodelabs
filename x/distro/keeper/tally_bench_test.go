@@ -111,7 +111,7 @@ func benchTally(b *testing.B, vf *votingFixture, voters int, wantApproved bool) 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		ctx, _ := vf.Ctx.CacheContext()
-		ctx = ctx.WithBlockHeight(9_451_841).WithBlockTime(at(b, firstTally)).WithEventManager(sdk.NewEventManager())
+		ctx = ctx.WithBlockHeight(9_451_841).WithBlockTime(at(b, firstTally)).WithEventManager(checkedEvents(b))
 		if err := vf.Keeper.BeginBlock(ctx); err != nil {
 			b.Fatal(err)
 		}

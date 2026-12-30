@@ -3,7 +3,9 @@ package keeper_test
 import (
 	"testing"
 
+	gogoproto "github.com/cosmos/gogoproto/proto"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	"github.com/nodelabs-sdk/nodelabs/x/license/keeper"
@@ -33,14 +35,77 @@ func TestQueryParamsWithNoOwnerSet(t *testing.T) {
 	require.Empty(t, res.Params.Owner)
 }
 
+// Every action, in ascending order of id, with scope_type license_type for
+// the actions granted per license type and unset for type.create.
 func TestQueryActions(t *testing.T) {
 	f := keepertest.NewLicenseFixture(t)
 	q := keeper.NewQuerier(f.Keeper)
 
 	res, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Equal(t, []string{types.ActionIssue, types.ActionRevoke, types.ActionCreateType}, res.Actions)
-	require.Equal(t, []string{types.ActionCreateType}, res.Unscoped)
+	licenseType := "license_type"
+	require.Equal(t, []types.Action{
+		{Id: "issue", ScopeType: &licenseType},
+		{Id: "revoke", ScopeType: &licenseType},
+		{Id: "type.create"},
+	}, res.Actions)
+}
+
+// The scope_type the query gives each action is what the grant path accepts:
+// an action with license_type takes an existing license type id and refuses
+// the empty scope; an action with none takes only the empty scope.
+func TestQueryActionsScopeTypeIsWhatGrantsAccept(t *testing.T) {
+	f, ms, ctx, owner := setupWithOwner(t)
+	seedType(t, f, "node.license")
+
+	res, err := keeper.NewQuerier(f.Keeper).Actions(ctx, &types.QueryActionsRequest{})
+	require.NoError(t, err)
+	require.Len(t, res.Actions, len(types.ValidActions))
+	grant := func(action string, scopes ...string) error {
+		_, err := ms.GrantAccess(ctx, &types.MsgGrantAccess{
+			Owner:   owner,
+			Grantee: sample.AccAddress(),
+			Grants:  []accesstypes.ActionScopes{{Action: action, Scopes: scopes}},
+		})
+		return err
+	}
+	for _, a := range res.Actions {
+		if a.ScopeType != nil {
+			require.Equal(t, types.ScopeTypeLicenseType, *a.ScopeType, a.Id)
+			require.NoError(t, grant(a.Id, "node.license"), "%s with a license type", a.Id)
+			require.ErrorIs(t, grant(a.Id), accesstypes.ErrInvalidScope, "%s with the empty scope", a.Id)
+			continue
+		}
+		require.NoError(t, grant(a.Id), "%s with the empty scope", a.Id)
+		require.ErrorIs(t, grant(a.Id, "node.license"), accesstypes.ErrInvalidScope, "%s with a license type", a.Id)
+	}
+}
+
+// The response's wire form: actions is field 3, the old fields 1 and 2 and
+// the name unscoped are reserved, and an Action is id 1, scope_type 2.
+func TestQueryActionsFieldNumbers(t *testing.T) {
+	d, err := gogoproto.HybridResolver.FindDescriptorByName("license.v1.QueryActionsResponse")
+	require.NoError(t, err)
+	msg := d.(protoreflect.MessageDescriptor)
+	require.Equal(t, 1, msg.Fields().Len(), "actions is the only field")
+	require.Nil(t, msg.Fields().ByName("unscoped"), "unscoped is removed")
+	require.EqualValues(t, 3, msg.Fields().ByName("actions").Number())
+	for _, n := range []protoreflect.FieldNumber{1, 2} {
+		require.True(t, msg.ReservedRanges().Has(n), "field %d is reserved", n)
+	}
+	require.True(t, msg.ReservedNames().Has("unscoped"), "the name unscoped is reserved")
+
+	d, err = gogoproto.HybridResolver.FindDescriptorByName("license.v1.Action")
+	require.NoError(t, err)
+	act := d.(protoreflect.MessageDescriptor)
+	require.EqualValues(t, 1, act.Fields().ByName("id").Number())
+	require.EqualValues(t, 2, act.Fields().ByName("scope_type").Number())
+	require.Equal(t, protoreflect.FullName("google.protobuf.StringValue"), act.Fields().ByName("scope_type").Message().FullName())
+
+	// The encoded form carries the list under tag 3.
+	bz, err := (&types.QueryActionsResponse{Actions: []types.Action{{Id: "issue"}}}).Marshal()
+	require.NoError(t, err)
+	require.Equal(t, byte(3<<3|2), bz[0])
 }
 
 // seedGrants sets up two license types and a spread of grants across two

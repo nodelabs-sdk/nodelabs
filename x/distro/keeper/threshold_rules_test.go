@@ -77,7 +77,7 @@ func TestRootMeetsGroupsThresholdRange(t *testing.T) {
 	disabled.TrustedOperator = &types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
 	require.True(t, meets(rt, eligible, disabled))
 	// Groups missing one break the voter-group rule (D-202): the tally
-	// stops at voter_groups_invalid before any root is compared.
+	// stops at invalid_voter_groups before any root is compared.
 	undefined := groups(math.LegacyOneDec())
 	undefined.Stakeholder = nil
 	require.Error(t, types.ValidateVoterGroupSettings(undefined))

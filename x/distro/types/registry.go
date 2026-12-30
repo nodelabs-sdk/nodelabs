@@ -385,7 +385,7 @@ func LastDayThrough(t TypeDates, day uint32) uint32 {
 
 // ValidateAlgorithms checks a network's algorithms on their own, the
 // start-up rules that need no state (Technical reference 12). Every error
-// wraps ErrInvalidTypeConfig and names what is wrong.
+// wraps ErrInvalidConfig and names what is wrong.
 //
 //   - Each number is at least 1 and used once, and the effective dates
 //     strictly increase in number order. Each effective date is 1970-01-02
@@ -397,8 +397,8 @@ func LastDayThrough(t TypeDates, day uint32) uint32 {
 //     well formed ([a-z0-9._]{1,64}), at most 32 bytes unless
 //     allowLongRewardTypeIDs (FB-4, D-175), starts with its distribution
 //     type's id and a dot, and is listed once; its attribute fields are at
-//     most MaxAttributeFields, with names that are set, bounded and not
-//     repeated and kinds that are known, each required or optional (D-185).
+//     most MaxAttributeFields, with names of the form [a-z0-9_]{1,64}, not
+//     repeated, and kinds that are known, each required or optional (D-185).
 //     A reward type therefore belongs to one distribution type in every
 //     algorithm: its id's prefix before the first dot, since a distribution
 //     type id has no dot.
@@ -416,18 +416,18 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 	listedBefore := map[string]struct{}{}
 	for i, a := range sorted {
 		if a.Number == 0 {
-			return ErrInvalidTypeConfig.Wrap("algorithm 0 is defined: algorithm numbers start at 1")
+			return ErrInvalidConfig.Wrap("algorithm 0 is defined: algorithm numbers start at 1")
 		}
 		if a.EffectiveDay == 0 {
-			return ErrInvalidTypeConfig.Wrapf("algorithm %d takes effect on 1970-01-01: an effective date must be later", a.Number)
+			return ErrInvalidConfig.Wrapf("algorithm %d takes effect on 1970-01-01: an effective date must be later", a.Number)
 		}
 		if i > 0 {
 			prev := sorted[i-1]
 			if a.Number == prev.Number {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d is defined twice", a.Number)
+				return ErrInvalidConfig.Wrapf("algorithm %d is defined twice", a.Number)
 			}
 			if a.EffectiveDay <= prev.EffectiveDay {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d takes effect on %s, not after algorithm %d's %s: numbers and effective dates must both strictly increase",
+				return ErrInvalidConfig.Wrapf("algorithm %d takes effect on %s, not after algorithm %d's %s: numbers and effective dates must both strictly increase",
 					a.Number, DateFromDay(a.EffectiveDay), prev.Number, DateFromDay(prev.EffectiveDay))
 			}
 		}
@@ -435,21 +435,21 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 		rewardIDs := map[string]struct{}{}
 		for _, dt := range a.DistributionTypes {
 			if err := ValidateDistributionTypeID(dt.Id); err != nil {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d: %s", a.Number, err)
+				return ErrInvalidConfig.Wrapf("algorithm %d: %s", a.Number, err)
 			}
 			if _, dup := listed[dt.Id]; dup {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q twice", a.Number, dt.Id)
+				return ErrInvalidConfig.Wrapf("algorithm %d lists distribution type %q twice", a.Number, dt.Id)
 			}
 			listed[dt.Id] = struct{}{}
 			if by, gone := ended[dt.Id]; gone {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q, which algorithm %d left out: a type cannot return once an algorithm leaves it out",
+				return ErrInvalidConfig.Wrapf("algorithm %d lists distribution type %q, which algorithm %d left out: a type cannot return once an algorithm leaves it out",
 					a.Number, dt.Id, by)
 			}
 			if len(dt.RewardTypes) == 0 {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d lists distribution type %q with no reward types", a.Number, dt.Id)
+				return ErrInvalidConfig.Wrapf("algorithm %d lists distribution type %q with no reward types", a.Number, dt.Id)
 			}
 			if len(dt.RewardTypes) > MaxRewardTypesPerDistributionType {
-				return ErrInvalidTypeConfig.Wrapf("algorithm %d gives distribution type %q %d reward types, more than %d",
+				return ErrInvalidConfig.Wrapf("algorithm %d gives distribution type %q %d reward types, more than %d",
 					a.Number, dt.Id, len(dt.RewardTypes), MaxRewardTypesPerDistributionType)
 			}
 			for _, rt := range dt.RewardTypes {
@@ -457,7 +457,7 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 					return err
 				}
 				if _, dup := rewardIDs[rt.Id]; dup {
-					return ErrInvalidTypeConfig.Wrapf("algorithm %d lists reward type %q twice", a.Number, rt.Id)
+					return ErrInvalidConfig.Wrapf("algorithm %d lists reward type %q twice", a.Number, rt.Id)
 				}
 				rewardIDs[rt.Id] = struct{}{}
 			}
@@ -474,7 +474,7 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 			listedBefore[id] = struct{}{}
 		}
 		if len(listedBefore) > MaxDistributionTypes {
-			return ErrInvalidTypeConfig.Wrapf("the algorithms list %d distribution types, more than %d", len(listedBefore), MaxDistributionTypes)
+			return ErrInvalidConfig.Wrapf("the algorithms list %d distribution types, more than %d", len(listedBefore), MaxDistributionTypes)
 		}
 	}
 	return nil
@@ -484,34 +484,31 @@ func ValidateAlgorithms(algorithms []Algorithm, allowLongRewardTypeIDs bool) err
 // typeID in algorithm number (D-4, FB-4, D-192).
 func validateRewardTypeDefinition(number uint32, typeID string, rt AlgorithmRewardType, allowLong bool) error {
 	if err := ValidateRewardTypeID(rt.Id); err != nil {
-		return ErrInvalidTypeConfig.Wrapf("algorithm %d: %s", number, err)
+		return ErrInvalidConfig.Wrapf("algorithm %d: %s", number, err)
 	}
 	if !allowLong && len(rt.Id) > MaxShortRewardTypeIDBytes {
-		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q is %d bytes, more than %d: longer reward type ids need limits.allow_long_reward_type_ids",
+		return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q is %d bytes, more than %d: longer reward type ids need limits.allow_long_reward_type_ids",
 			number, rt.Id, len(rt.Id), MaxShortRewardTypeIDBytes)
 	}
 	if prefix := typeID + "."; !strings.HasPrefix(rt.Id, prefix) || len(rt.Id) == len(prefix) {
-		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q does not start with its distribution type's id and a dot, %q", number, rt.Id, prefix)
+		return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q does not start with its distribution type's id and a dot, %q", number, rt.Id, prefix)
 	}
 	if len(rt.AttributeFields) > MaxAttributeFields {
-		return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q has %d attribute fields, more than %d", number, rt.Id, len(rt.AttributeFields), MaxAttributeFields)
+		return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q has %d attribute fields, more than %d", number, rt.Id, len(rt.AttributeFields), MaxAttributeFields)
 	}
 	names := map[string]struct{}{}
 	for _, f := range rt.AttributeFields {
-		if f.Name == "" {
-			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q has an attribute field with no name", number, rt.Id)
-		}
-		if len(f.Name) > MaxNameBytes {
-			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q attribute field name is %d bytes, more than %d", number, rt.Id, len(f.Name), MaxNameBytes)
+		if !attributeNamePattern.MatchString(f.Name) {
+			return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q attribute field name %q does not match [a-z0-9_]{1,64}", number, rt.Id, f.Name)
 		}
 		if _, dup := names[f.Name]; dup {
-			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q lists attribute field %q twice", number, rt.Id, f.Name)
+			return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q lists attribute field %q twice", number, rt.Id, f.Name)
 		}
 		switch f.Kind {
 		case AttributeKind_ATTRIBUTE_KIND_DATE, AttributeKind_ATTRIBUTE_KIND_UINT,
 			AttributeKind_ATTRIBUTE_KIND_ADDRESS, AttributeKind_ATTRIBUTE_KIND_BYTES32:
 		default:
-			return ErrInvalidTypeConfig.Wrapf("algorithm %d: reward type %q attribute field %q has kind %s", number, rt.Id, f.Name, f.Kind)
+			return ErrInvalidConfig.Wrapf("algorithm %d: reward type %q attribute field %q has kind %s", number, rt.Id, f.Name, f.Kind)
 		}
 		names[f.Name] = struct{}{}
 	}

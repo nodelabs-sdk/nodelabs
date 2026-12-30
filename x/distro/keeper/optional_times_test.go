@@ -13,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/gogoproto/proto"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -145,24 +146,28 @@ func TestUnsetTimesAreNull(t *testing.T) {
 		requireJSONTimes(t, jsonTimes(t, &u, nil, "next_tally_time", "challenge_period_end_time"), set, "unfinalized "+u.Date)
 	}
 
-	// Rounds: before approval, approved, and reset.
+	// Rounds: before approval, approved, reset before approval (Dec 7, never
+	// approved), and approved then reset (Dec 4, upheld and reset on a copy
+	// of the store).
+	rctx, _ := lc.Ctx.CacheContext()
+	lc.uphold(t, rctx, lc.file(t, rctx, "2026-12-04"))
+	require.NoError(t, lc.reset(rctx, "2026-12-04"))
 	for date, set := range map[string][]string{
 		"2026-12-05": nil,
 		"2026-12-02": {"approved_time"},
-		"2026-12-07": nil,
+		"2026-12-07": {"reset_time"},
+		"2026-12-04": {"approved_time", "reset_time"},
 	} {
-		rr, err := q.DistributionRounds(lc.Ctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: date})
+		rr, err := q.DistributionRounds(rctx, &types.QueryDistributionRoundsRequest{DistributionType: "network", Date: date})
 		require.NoError(t, err)
 		require.Len(t, rr.DistributionRounds, 1)
-		if date == "2026-12-07" {
-			set = []string{"reset_time"}
-			if rr.DistributionRounds[0].ApprovedHeight != 0 {
-				set = append(set, "approved_time")
-			}
-		}
-		requireJSONTimes(t, jsonTimes(t, &rr.DistributionRounds[0], nil, "approved_time", "reset_time"), set, "round of "+date)
-		require.Equal(t, containsString(set, "approved_time"), rr.DistributionRounds[0].ApprovedTime != nil, date)
-		require.Equal(t, containsString(set, "reset_time"), rr.DistributionRounds[0].ResetTime != nil, date)
+		r := rr.DistributionRounds[0]
+		requireJSONTimes(t, jsonTimes(t, &r, nil, "approved_time", "reset_time"), set, "round of "+date)
+		require.Equal(t, containsString(set, "approved_time"), r.ApprovedTime != nil, date)
+		require.Equal(t, containsString(set, "approved_time"), r.ApprovedHeight != 0, date)
+		require.Equal(t, containsString(set, "approved_time"), len(r.ApprovedRoot) != 0, date)
+		require.Equal(t, containsString(set, "reset_time"), r.ResetTime != nil, date)
+		require.Equal(t, containsString(set, "reset_time"), r.ResetHeight != 0, date)
 	}
 
 	// Challenges: before review, under review, and resolved.
@@ -228,7 +233,7 @@ func containsString(list []string, s string) bool {
 }
 
 // A time a date needs in its status that is missing is a mismatch between
-// records: the block reports it with EventRecordMismatch, naming the
+// records: the block writes it to the node's log, naming the
 // field, and leaves the date, without a panic. A VOTING date without a
 // next tally is not tallied; an APPROVED one without a challenge period
 // end is not finalized.
@@ -259,12 +264,9 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 	require.NoError(t, lc.Keeper.Distributions.Set(lc.Ctx, collections.Join("network", a.Day), a))
 
 	var ctx = lc.Ctx
+	lc.Logs.Reset()
 	require.NotPanics(t, func() { ctx = lc.blockAt(t, at(t, "2026-12-30T00:00:00Z")) })
-	fields := map[string]string{}
-	for _, e := range eventsOf(ctx, types.EventTypeRecordMismatch) {
-		fields[attr(t, e, types.AttributeKeyDate)] = attr(t, e, types.AttributeKeyFields)
-	}
-	require.Equal(t, "next_tally_time", fields[voting])
+	requireMismatchLog(t, mismatchLogs(t, lc.Fixture), keeper.LogStepTally, "network", voting, "distribution", "next_tally_time")
 	// Finalizing reports its date with EventFinalizationBlocked, reason
 	// record_mismatch, once.
 	blocked := map[string]sdk.Event{}
@@ -272,8 +274,16 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 		blocked[attr(t, e, types.AttributeKeyDate)] = e
 	}
 	require.Contains(t, blocked, approved)
-	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReason))
-	require.Equal(t, "challenge_period_end_time", attr(t, blocked[approved], types.AttributeKeyFields))
+	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReasons))
+	requireBlockedKeys(t, blocked[approved])
+	var detail []string
+	for _, l := range blockedLogsAt(t, lc.Fixture, keeper.LogStepFinalization) {
+		if l.Date == approved {
+			detail = append(detail, l.Detail)
+		}
+	}
+	require.Len(t, detail, 1)
+	require.Contains(t, detail[0], "challenge_period_end_time", "the log line names the field")
 	require.Equal(t, types.StatusVoting, lc.dist(t, voting).Status, "not tallied")
 	require.Equal(t, types.StatusApproved, lc.dist(t, approved).Status, "not finalized")
 }

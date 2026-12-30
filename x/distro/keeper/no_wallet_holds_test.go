@@ -14,7 +14,6 @@ import (
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 	distrov2 "github.com/nodelabs-sdk/nodelabs/api/distro/v2"
 	"github.com/nodelabs-sdk/nodelabs/x/distro"
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -34,7 +33,7 @@ func TestNoWalletHolds(t *testing.T) {
 	require.Equal(t, []string{types.ReasonAlreadyPaid}, types.ModuleClaimReasons)
 	require.NotContains(t, types.ModuleActionCategories, "wallet")
 
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
 	def := cdc.MustMarshalJSON(types.DefaultGenesis())
 	require.NotContains(t, string(def), "wallet")

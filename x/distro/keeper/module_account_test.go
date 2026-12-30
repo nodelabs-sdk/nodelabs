@@ -26,7 +26,7 @@ func TestInitGenesisStoresModuleAccount(t *testing.T) {
 		return g
 	}
 
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	require.Nil(t, f.Accounts.Stored[module])
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f)))
 	macc, ok := f.Accounts.Stored[module].(sdk.ModuleAccountI)
@@ -38,7 +38,7 @@ func TestInitGenesisStoresModuleAccount(t *testing.T) {
 	require.Equal(t, types.BondAccountName, bonds.GetName())
 	require.Equal(t, []string{authtypes.Burner}, bonds.GetPermissions())
 
-	f = keepertest.NewFixture(t)
+	f = newFixture(t)
 	f.Accounts.StoreModuleAccount(types.ModuleName, authtypes.Burner)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f)))
 	require.Equal(t, []string{authtypes.Burner}, f.Accounts.Stored[module].(sdk.ModuleAccountI).GetPermissions(),
@@ -55,7 +55,7 @@ func TestInitGenesisRefusesForeignModuleAddressAccount(t *testing.T) {
 		"another module's name here": authtypes.NewModuleAccount(authtypes.NewBaseAccountWithAddress(addr), "other", authtypes.Minter),
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := keepertest.NewFixture(t)
+			f := newFixture(t)
 			f.Accounts.Stored[addr.String()] = acc
 			g := types.DefaultGenesis()
 			g.Params = validParams()
@@ -85,7 +85,7 @@ func TestReplaceEarlierModuleModuleAccount(t *testing.T) {
 	planted := authtypes.NewBaseAccountWithAddress(keepertest.ModuleAddress(types.ModuleName))
 	f.Accounts.Stored[module] = planted
 	before := rawStore(t, f, f.Ctx)
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	require.NotPanics(t, func() { err = f.Keeper.ReplaceEarlierModule(ctx, gs) })
 	require.ErrorIs(t, err, types.ErrMinterUnavailable)
 	require.Equal(t, before, rawStore(t, f, f.Ctx), "the store is unchanged")

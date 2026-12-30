@@ -175,8 +175,8 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (resp *types
 //     closed_height, a CLOSED one claimed_reward_count equal to R, else
 //     ErrRecordMismatch, D-187); its current round record matches its key and round
 //     (ErrRecordMismatch); it pays in the chain's denomination
-//     (ErrRewardDenomMismatch); the tree format version stored with its
-//     approved summary is supported (ErrUnsupportedFormatVersion); its root
+//     (ErrWrongRewardDenom); the tree format version stored with its
+//     approved summary is supported (ErrUnsupportedTreeFormat); its root
 //     is the round's approved root, its halves join to it and its summary is
 //     the approved root's voted summary (ErrApprovedRootMismatch); the
 //     running code defines the algorithm its approved summary names
@@ -194,8 +194,8 @@ func (ms msgServer) Claim(ctx context.Context, msg *types.MsgClaim) (resp *types
 //     (ErrRecordMismatch);
 //  4. the eligibility of every other item: the network's claim check
 //     (claimCheckReasons), once per item, in message order, collecting every
-//     reason it gives; a reason the check did not list fails the message
-//     (ErrInvalidTypeConfig);
+//     reason it gives; an error from the check, or a reason it did not
+//     list, fails the message (ErrClaimCheckUnavailable);
 //  5. the sender's choice: an ineligible item is skipped if every one of its
 //     reasons is in skip, and any other fails the message with
 //     ErrClaimIneligible; then an item already paid is skipped if
@@ -534,6 +534,7 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 			sdk.NewAttribute(types.AttributeKeyRecipient, e.item.Recipient),
 			sdk.NewAttribute(types.AttributeKeyRewardType, e.item.RewardType),
 			sdk.NewAttribute(types.AttributeKeyAmount, sdk.NewCoin(k.config.RewardDenom, e.item.Amount).String()),
+			sdk.NewAttribute(types.AttributeKeyAttributes, types.AttributeText(e.leaf.RewardType, e.item.Attributes)),
 			sdk.NewAttribute(types.AttributeKeyClaimer, msg.Claimer)))
 	}
 	return resp, nil
@@ -566,12 +567,13 @@ func claimFailureText(stopped []*claimEntry, n int) string {
 // claimCheckReasons runs the network's claim check on one valid reward that
 // is not already paid (D-179), and returns its reasons as given; none
 // without a claim check. Each must be one the check lists (Reasons, read
-// when the keeper was built): one it does not list fails the message with
-// ErrInvalidTypeConfig, since a claim could not name it in skip. It runs on
-// a copy of state that is never written back (CacheContext), so nothing it
-// writes is kept and no event it emits is kept either; the gas meter is the
-// block's, so the gas it uses counts. An error from it fails the whole
-// message, whatever skip names; a panic is not caught.
+// when the keeper was built), since a claim could not name another in skip.
+// An error from the check, or a reason it does not list, fails the whole
+// message with ErrClaimCheckUnavailable, whatever skip names; the text names
+// the item and gives the check's error or the reason. It runs on a copy of
+// state that is never written back (CacheContext), so nothing it writes is
+// kept and no event it emits is kept either; the gas meter is the block's,
+// so the gas it uses counts. A panic is not caught.
 func (k Keeper) claimCheckReasons(ctx sdk.Context, e *claimEntry) ([]string, error) {
 	if k.claimCheck == nil {
 		return nil, nil
@@ -588,11 +590,11 @@ func (k Keeper) claimCheckReasons(ctx sdk.Context, e *claimEntry) ([]string, err
 	}
 	reasons, err := k.claimCheck.CheckClaim(cache, reward)
 	if err != nil {
-		return nil, fmt.Errorf("item %d: the network's claim check failed: %w", e.pos, err)
+		return nil, types.ErrClaimCheckUnavailable.Wrapf("item %d: the network's claim check failed: %s", e.pos, err)
 	}
 	for _, r := range reasons {
 		if _, ok := k.networkReasons[r]; !ok {
-			return nil, types.ErrInvalidTypeConfig.Wrapf("item %d: the network's claim check gave the reason %q, which its Reasons does not list", e.pos, r)
+			return nil, types.ErrClaimCheckUnavailable.Wrapf("item %d: the network's claim check gave the reason %q, which its Reasons does not list", e.pos, r)
 		}
 	}
 	return append([]string(nil), reasons...), nil
@@ -763,10 +765,10 @@ func (k Keeper) claimDistribution(ctx context.Context, g *claimDistGroup, chainI
 		return types.ErrRecordMismatch.Wrapf("%s: the record of its current round %d: %s", where, d.Round, fault)
 	}
 	if d.Summary.RewardDenom != k.config.RewardDenom {
-		return types.ErrRewardDenomMismatch.Wrapf("%s pays in %q, the chain's reward denomination is %q", where, d.Summary.RewardDenom, k.config.RewardDenom)
+		return types.ErrWrongRewardDenom.Wrapf("%s pays in %q, the chain's reward denomination is %q", where, d.Summary.RewardDenom, k.config.RewardDenom)
 	}
 	if v := d.Summary.TreeFormat; !merkle.IsSupportedFormat(v) {
-		return types.ErrUnsupportedFormatVersion.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
+		return types.ErrUnsupportedTreeFormat.Wrapf("%s: its approved summary's tree format version %d is not supported by the running code", where, v)
 	}
 	// Matching the approved root (Technical reference 3): the stored root
 	// is the round's approved root, the two halves join to it, and the

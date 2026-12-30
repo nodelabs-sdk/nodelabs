@@ -9,7 +9,6 @@ import (
 	"cosmossdk.io/collections"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -106,7 +105,7 @@ func TestPruningLimitsCheckedAtStartup(t *testing.T) {
 		"bounds, votes on":              {func(p *types.PruningConfig) { p.Votes, p.Interval, p.MaxRecordsPerBlock = true, 1000, 10000 }, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := keepertest.NewFixture(t)
+			f := newFixture(t)
 			cfg := f.Config
 			c.edit(&cfg.Pruning)
 			if c.ok {
@@ -214,10 +213,11 @@ func TestClaimChunksKeptWithOtherKindsOn(t *testing.T) {
 			require.True(t, queued(t, lc, "2026-11-14"))
 			require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"))
 
-			events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 6)
+			lc.Logs.Reset()
+			runBlocks(t, lc, "2026-11-22T10:01:00Z", 6)
 			require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"), "claim chunks kept")
 			require.True(t, queued(t, lc, "2026-11-14"), "still listed")
-			require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
+			require.Empty(t, mismatchLogs(t, lc.Fixture))
 			p := pruningOf(t, lc.Fixture, "network", "2026-11-14")
 			require.Nil(t, p.ClaimChunks, "no claim-chunk pruning progress")
 			require.NotNil(t, claimedRewards(t, lc.Fixture, "network", "2026-11-14").Bits)

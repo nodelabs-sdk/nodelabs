@@ -84,7 +84,7 @@ func newChallengeFixture(t *testing.T) *challengeFixture {
 func (cf *challengeFixture) tx(t testing.TB, when string) sdk.Context {
 	t.Helper()
 	cf.height++
-	return cf.Ctx.WithBlockHeight(cf.height).WithBlockTime(at(t, when)).WithEventManager(sdk.NewEventManager())
+	return cf.Ctx.WithBlockHeight(cf.height).WithBlockTime(at(t, when)).WithEventManager(checkedEvents(t))
 }
 
 // block runs the start of a new block at when.
@@ -241,6 +241,7 @@ func TestScenarioChallengeFiledThenRejected(t *testing.T) {
 		{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, reviewer}, {types.AttributeKeySlashedAmount, "200stake"},
 		{types.AttributeKeySlashDestination, types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL.String()},
 		{types.AttributeKeySlashRecipient, ""}, {types.AttributeKeyReturnedAmount, "800stake"},
+		{types.AttributeKeyResolutionSummary, "the tree pays node X once"}, {types.AttributeKeyResolutionURI, ""},
 	})
 	extended := eventsOf(ctx, types.EventTypeChallengePeriodExtended)
 	require.Len(t, extended, 1)
@@ -459,7 +460,7 @@ func TestSlashDestinations(t *testing.T) {
 		requireBondsHeld(t, cf.Fixture)
 	})
 	t.Run("genesis", func(t *testing.T) {
-		f := keepertest.NewFixture(t)
+		f := newFixture(t)
 		f.SetCommunityPool(false)
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
@@ -470,8 +471,8 @@ func TestSlashDestinations(t *testing.T) {
 	})
 }
 
-// Only a VOTING, APPROVED or STALE date can be challenged or have its
-// challenge period extended.
+// Only a VOTING, APPROVED or STALE date can be challenged, and only an
+// APPROVED date can have its challenge period extended.
 func TestNotChallengeable(t *testing.T) {
 	cf := newChallengeFixture(t)
 	cf.block(t, "2026-11-10T01:00:00Z")
@@ -1136,6 +1137,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 		{types.AttributeKeyChallengeID, strconv.FormatUint(id, 10)}, {types.AttributeKeyDistributionType, "network"},
 		{types.AttributeKeyDate, "2026-11-02"}, {types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, cf.reviewer},
 		{types.AttributeKeyReturnedAmount, "1000stake"},
+		{types.AttributeKeyResolutionSummary, "double counted"}, {types.AttributeKeyResolutionURI, ""},
 	})
 	ms := eventsOf(ctx, types.EventTypeDistributionMarkedStale)
 	require.Len(t, ms, len(want))
@@ -1143,7 +1145,7 @@ func TestUpholdReturnsBondAndMakesDatesStale(t *testing.T) {
 		date := strings.Split(want[i], "/")[1]
 		requireAttrs(t, e, [][2]string{
 			{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, date}, {types.AttributeKeyRound, "1"},
-			{types.AttributeKeyChallengeID, strconv.FormatUint(id, 10)},
+			{types.AttributeKeyStatus, types.StatusStale.String()}, {types.AttributeKeyChallengeID, strconv.FormatUint(id, 10)},
 		})
 	}
 	order := []string{types.EventTypeChallengeUpheld}

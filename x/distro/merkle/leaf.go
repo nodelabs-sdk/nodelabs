@@ -128,7 +128,7 @@ func (l RewardLeaf) Encode() ([]byte, error) {
 type SummaryLeaf struct {
 	// TreeFormat is the SDK Tree Format version of the whole tree,
 	// always the second field (D-172). Encode refuses a version this code
-	// does not support (ErrUnsupportedFormatVersion).
+	// does not support (ErrUnsupportedTreeFormat).
 	TreeFormat uint32
 	// ChainIDHash is SHA-256 of the UTF-8 chain ID.
 	ChainIDHash Word
@@ -160,12 +160,12 @@ type SummaryLeaf struct {
 // distribution type ID, 128 date, 160 algorithm, 192 snapshot
 // height, 224 reward denomination, 256 reward count, 288 reward total, 320
 // reward-type totals hash, 352 summary leaf count. A tree format version
-// this code does not support is ErrUnsupportedFormatVersion: this package
+// this code does not support is ErrUnsupportedTreeFormat: this package
 // knows one layout, and would otherwise write another version's number on
 // it.
 func (l SummaryLeaf) Encode() ([]byte, error) {
 	if !IsSupportedFormat(l.TreeFormat) {
-		return nil, fmt.Errorf("%w: summary leaf states version %d", ErrUnsupportedFormatVersion, l.TreeFormat)
+		return nil, fmt.Errorf("%w: summary leaf states version %d", ErrUnsupportedTreeFormat, l.TreeFormat)
 	}
 	total, err := Uint256Word(l.RewardTotal)
 	if err != nil {
@@ -219,7 +219,10 @@ func AttributesHash(values []*Word) Word {
 	return sha256.Sum256(buf)
 }
 
-// RewardTypeTotal is one entry of a summary's reward-type totals.
+// RewardTypeTotal is one entry of a summary's reward-type totals as the
+// summary hash reads it, with a big.Int amount. It is not the stored and
+// sent types.RewardTypeTotal (the proto message distro.v2.RewardTypeTotal,
+// with a math.Int amount), which a vote's summary is turned into this from.
 type RewardTypeTotal struct {
 	// RewardTypeID is the reward type ID as its UTF-8 string, not encoded:
 	// the totals are sorted by it, and the pair holds its TypeIDWord.

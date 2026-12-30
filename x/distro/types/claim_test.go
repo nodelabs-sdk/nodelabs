@@ -135,6 +135,57 @@ func TestEncodeAttribute(t *testing.T) {
 
 func ptr(w merkle.Word) *merkle.Word { return &w }
 
+// No value of any kind contains a comma or an equals sign: reward_claimed
+// lists a claim's attributes as name=value, separated by commas. Every
+// accepted value is in its canonical form, which has neither, and a value
+// with either is refused.
+func TestAttributeValuesHaveNoSeparators(t *testing.T) {
+	addr := sample.AccAddress()
+	hex64 := strings.Repeat("0a", 32)
+	kinds := map[types.AttributeKind]string{
+		types.AttributeKind_ATTRIBUTE_KIND_DATE:    "2026-10-21",
+		types.AttributeKind_ATTRIBUTE_KIND_UINT:    "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+		types.AttributeKind_ATTRIBUTE_KIND_ADDRESS: addr,
+		types.AttributeKind_ATTRIBUTE_KIND_BYTES32: hex64,
+	}
+	require.Len(t, kinds, len(types.AttributeKind_name)-1, "every kind but UNSPECIFIED")
+	for kind, good := range kinds {
+		_, err := types.EncodeAttribute(kind, good)
+		require.NoError(t, err, kind)
+		require.NotContains(t, good, ",", kind)
+		require.NotContains(t, good, "=", kind)
+		for _, bad := range []string{good + ",", good + "=", "," + good, good[:len(good)-1] + "=", good[:len(good)-1] + ","} {
+			_, err := types.EncodeAttribute(kind, bad)
+			require.Error(t, err, "%s %q", kind, bad)
+		}
+	}
+}
+
+// AttributeText gives a reward's attributes as reward_claimed does: in the
+// reward type's field order, name=value separated by commas, an optional
+// field with no value left out, "" when there are none.
+func TestAttributeText(t *testing.T) {
+	rt := types.AlgorithmRewardType{Id: "network.node.multi", AttributeFields: []types.AttributeField{
+		{Name: "issued", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true},
+		{Name: "serial", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT},
+		{Name: "hash", Kind: types.AttributeKind_ATTRIBUTE_KIND_BYTES32, Optional: true},
+	}}
+	hash := strings.Repeat("0a", 32)
+	for _, c := range []struct {
+		rt     types.AlgorithmRewardType
+		values []string
+		want   string
+	}{
+		{types.AlgorithmRewardType{Id: "network.node.lite"}, nil, ""},
+		{types.AlgorithmRewardType{Id: "network.node.one", AttributeFields: rt.AttributeFields[1:2]}, []string{"7"}, "serial=7"},
+		{rt, []string{"2026-10-21", "7", hash}, "issued=2026-10-21,serial=7,hash=" + hash},
+		{rt, []string{"", "0", ""}, "serial=0"},
+		{rt, []string{"2026-10-21", "7", ""}, "issued=2026-10-21,serial=7"},
+	} {
+		require.Equal(t, c.want, types.AttributeText(c.rt, c.values), "%v", c.values)
+	}
+}
+
 func mustDay(t *testing.T, d string) uint32 {
 	day, err := types.DayFromDate(d)
 	require.NoError(t, err)
@@ -183,6 +234,27 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 	m.Items = []types.ClaimItem{item}
 	m.Items[0].Proof = aunts(types.MaxProofDepthBound)
 	require.NoError(t, m.ValidateBasic(), "64 aunts")
+}
+
+// A wrong second item fails the message with an error whose text starts
+// with "item 1: ", in each of the four ways the item's ids, date and
+// recipient can be wrong.
+func TestMsgClaimNamesTheItem(t *testing.T) {
+	item := types.ClaimItem{DistributionType: "network", Date: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
+		RewardType: "network.node.lite", Amount: math.NewInt(5), Proof: [][]byte{make([]byte, 32)}}
+	for name, edit := range map[string]func(it *types.ClaimItem){
+		"bad date":               func(it *types.ClaimItem) { it.Date = "2026-11-31" },
+		"bad recipient":          func(it *types.ClaimItem) { it.Recipient = "x" },
+		"reward type not an id":  func(it *types.ClaimItem) { it.RewardType = "Network Node" },
+		"distribution type text": func(it *types.ClaimItem) { it.DistributionType = "Net,work" },
+	} {
+		second := item
+		edit(&second)
+		m := types.MsgClaim{Claimer: sample.AccAddress(), Items: []types.ClaimItem{item, second}}
+		err := m.ValidateBasic()
+		require.Error(t, err, name)
+		require.True(t, strings.HasPrefix(err.Error(), "item 1: "), "%s: %v", name, err)
+	}
 }
 
 // aunts is n aunts of 32 bytes.

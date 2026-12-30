@@ -35,7 +35,7 @@ func (r *misbehavingRules) AllocationThroughDay(day uint32) (math.Int, error) {
 }
 
 // Whatever an app's rules return, genesis import refuses an answer the
-// module cannot use on a type's first date, with ErrInvalidTypeConfig, a
+// module cannot use on a type's first date, with ErrInvalidConfig, a
 // restart logs it, and once the chain runs, the same answer makes the
 // limits unavailable (ErrLimitUnavailable, reason error) without stopping a
 // block.
@@ -51,14 +51,14 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			{Id: "staking.a"}}}
 		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}
-		f := keepertest.NewFixtureWithRules(t, rules)
+		f := newFixtureWithRules(t, rules)
 		f.SetTypes(network, staking)
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
-		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidTypeConfig)
+		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidConfig)
 
 		// A restart that adds the types logs it, and the block runs.
-		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f = configuredWith(t, newFixtureWithRules(t, rules))
 		f.SetTypes(network, staking)
 		f.Logs.Reset()
 		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
@@ -68,7 +68,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		// Added while the rules were good, then changed: the next block
 		// runs, and the limits are unavailable.
 		rules = &misbehavingRules{}
-		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f = configuredWith(t, newFixtureWithRules(t, rules))
 		f.SetTypes(network, staking)
 		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
 		rules.bad = bad

@@ -127,8 +127,8 @@ func metricsChain(t *testing.T, on bool) {
 			totals[tr.types[i]] = totals[tr.types[i]].Add(a)
 		}
 		m := votetest.New(voter.agent.addr.String(), "network", tr.date, 1, 1, f.snapshotHeight(t, tr.date), "metrics",
-			distrotypes.RewardTypeAmount{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
-			distrotypes.RewardTypeAmount{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
+			distrotypes.RewardTypeTotal{RewardType: "network.node.lite", Amount: totals["network.node.lite"]},
+			distrotypes.RewardTypeTotal{RewardType: "network.node.trust", Amount: totals["network.node.trust"]})
 		m.RewardsRoot = tr.root.Bytes()
 		m.Summary.RewardCount = uint64(len(tr.amounts))
 		res := f.zeroFee(t, voter.agent, votetest.Seal(f.inAppDenom(m), testChainID, 3))

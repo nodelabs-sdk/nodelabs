@@ -171,7 +171,8 @@ func TestRulingSucceedsWhenNoTimeMoves(t *testing.T) {
 }
 
 // challenge_closed has the challenge's id, distribution and round, the
-// signer and returned_amount, and no other field; a close that moves the
+// signer, returned_amount and the ruling's resolution_summary and
+// resolution_uri, and no other field; a close that moves the
 // end also emits challenge_period_extended with cause close, after it.
 func TestChallengeClosedEventFields(t *testing.T) {
 	cf := newChallengeFixture(t)
@@ -186,6 +187,7 @@ func TestChallengeClosedEventFields(t *testing.T) {
 	requireAttrs(t, closed[0], [][2]string{
 		{types.AttributeKeyChallengeID, idText}, {types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, date},
 		{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, cf.reviewer}, {types.AttributeKeyReturnedAmount, "1000stake"},
+		{types.AttributeKeyResolutionSummary, "a duplicate"}, {types.AttributeKeyResolutionURI, "ipfs://" + cidV0},
 	})
 	extended := eventsOf(ctx, types.EventTypeChallengePeriodExtended)
 	require.Len(t, extended, 1)
@@ -237,6 +239,7 @@ func TestChallengeRejectedSlashFields(t *testing.T) {
 					{types.AttributeKeyDate, date}, {types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, cf.reviewer},
 					{types.AttributeKeySlashedAmount, slashed}, {types.AttributeKeySlashDestination, destination},
 					{types.AttributeKeySlashRecipient, to}, {types.AttributeKeyReturnedAmount, returned},
+					{types.AttributeKeyResolutionSummary, "the tree is correct"}, {types.AttributeKeyResolutionURI, ""},
 				})
 				require.NotContains(t, attr(t, ev[0], types.AttributeKeySlashDestination), ":", "the name alone")
 				requireNoRetiredEvents(t, ctx)

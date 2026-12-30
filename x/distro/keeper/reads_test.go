@@ -177,6 +177,8 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	first := day(t, "2027-11-10") - 6
 	d := distributionOf(t, f, "network", types.DateFromDay(first+1))
 	d.Status = types.StatusApproved
+	approvedRoot := bytes.Repeat([]byte{7}, 32)
+	d.Root = approvedRoot
 	setDistribution(t, f, d)
 	d = distributionOf(t, f, "staking", types.DateFromDay(first+3))
 	d.Status = types.StatusWaiting
@@ -225,6 +227,12 @@ func TestUnfinalizedDistributionsReadsNoFinalizedDate(t *testing.T) {
 	}
 	require.Equal(t, "network", res.Distributions[0].DistributionType)
 	require.Equal(t, types.StatusApproved, res.Distributions[1].Status)
+	require.Equal(t, approvedRoot, res.Distributions[1].Root, "the APPROVED date's stored root")
+	for i, u := range res.Distributions {
+		if i != 1 {
+			require.Empty(t, u.Root, "no root on a date not APPROVED: %s %s", u.DistributionType, u.Date)
+		}
+	}
 	require.Equal(t, "staking", res.Distributions[6].DistributionType)
 	require.Equal(t, types.StatusWaiting, res.Distributions[9].Status)
 

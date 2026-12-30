@@ -121,9 +121,9 @@ func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format ui
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	totals := make([]types.RewardTypeAmount, len(ids))
+	totals := make([]types.RewardTypeTotal, len(ids))
 	for i, id := range ids {
-		totals[i] = types.RewardTypeAmount{RewardType: id, Amount: byType[id]}
+		totals[i] = types.RewardTypeTotal{RewardType: id, Amount: byType[id]}
 	}
 	m := votetest.New(agent, tr.typ, tr.date, round, tr.algorithm, height, "tree/"+tr.date, totals...)
 	m.Summary.RewardDenom = keepertest.TestRewardDenom

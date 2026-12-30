@@ -222,8 +222,9 @@ func CmdClaim() *cobra.Command {
 			"claimer is the --from address. Every item is paid, or the claim fails. A reward that can't be paid has its " +
 			"reasons: claim.already_paid, or one of the network's own. It is skipped instead, paying " +
 			"nothing, only if every one of its reasons is named in skip (--skip replaces the file's); the response gives " +
-			"each item's result and reasons. An invalid item, a paused date or a recipient the chain can't pay always " +
-			"fails the claim. A claim pays the normal fee; where the network makes claims for the sender's own rewards " +
+			"each item's result and reasons. An invalid item, a paused date, a recipient the chain can't pay or a failure " +
+			"of the network's claim check always fails the claim; an error about one item starts with its position, " +
+			"\"item i: \", counting from 0. A claim pays the normal fee; where the network makes claims for the sender's own rewards " +
 			"fee-exempt (fee_exemptions.self_claims), a claim whose every item pays the --from address may be sent with no " +
 			"fee, alone in its transaction, if it would pay at least one reward.",
 		Example: `nodelabsd tx distro claim claim.json --from dev0 --gas auto --gas-adjustment 1.5 --gas-prices 10000000anodelabs

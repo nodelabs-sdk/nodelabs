@@ -47,7 +47,7 @@ type liveChain struct {
 	// totals, when set, gives the reward-type totals the voters state for a
 	// network date without a tree; otherwise network.node.trust 700 and
 	// network.node.lite 300.
-	totals func(date string) []types.RewardTypeAmount
+	totals func(date string) []types.RewardTypeTotal
 	// format, when set, is the SDK Tree Format version the voters' summaries
 	// state; otherwise version 1.
 	format uint32
@@ -146,7 +146,7 @@ func (lc *liveChain) run(t testing.TB, from, to time.Time, step time.Duration, e
 func (lc *liveChain) tx(t testing.TB, when string) sdk.Context {
 	t.Helper()
 	lc.height++
-	ctx := lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, when)).WithEventManager(sdk.NewEventManager())
+	ctx := lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, when)).WithEventManager(checkedEvents(t))
 	lc.Ctx = ctx
 	return ctx
 }
@@ -176,7 +176,7 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 			if tr := lc.trees[date]; tr != nil {
 				m = tr.voteIn(v.agent, d.Round, s.Height, lc.formatVersion())
 			} else {
-				totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+				totals := []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 				if lc.totals != nil {
 					totals = lc.totals(date)
 				}

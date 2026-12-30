@@ -24,7 +24,8 @@ option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 // algorithms and SDK Tree Format versions in the network's code; voting
 // agents, votes, candidate roots and tallies; challenges and their
 // supporters; params, the coded config and the trusted operators; the
-// allocations and totals of emission and supply; access; and the audit.
+// allocations and totals of emission and supply; access; a finalization
+// preview; and the module and distribution audits.
 //
 // A paged query returns at most the node's largest page,
 // distro.queries.max-page-size in its app.toml (1,000 unless the node's
@@ -149,6 +150,16 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/unfinalized_distributions";
   }
 
+  // FinalizationPreview queries what would stop an APPROVED distribution
+  // from being finalized if it were checked now: finalization's own checks
+  // on the node's state, without the checks of whether it is due (its
+  // challenge period, its open challenges, a pause and the time since the
+  // previous finalization). It saves, emits and logs nothing, and does not
+  // change finalization_blocked. It is always on.
+  rpc FinalizationPreview(QueryFinalizationPreviewRequest) returns (QueryFinalizationPreviewResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/finalization_preview";
+  }
+
   // DistributionRounds queries every round of a distribution, in round
   // order: each round's record (D-80).
   rpc DistributionRounds(QueryDistributionRoundsRequest) returns (QueryDistributionRoundsResponse) {
@@ -262,13 +273,23 @@ service Query {
     option (google.api.http).get = "/nodelabs/distro/challenges/{challenge_id}/support";
   }
 
-  // Audit runs the module's audit, the one an upgrade runs last, on the
-  // node's state at the height asked for, and returns how many problems it
-  // found and the first 100. It is off by default: a node answers it only
-  // with distro.queries.audit on in its app.toml, and fails with
+  // ModuleAudit runs the module's audit, the one an upgrade runs last, on
+  // the node's state at the height asked for, and returns how many problems
+  // it found and the first 100. It is off by default: a node answers it only
+  // with distro.queries.module-audit on in its app.toml, and fails with
   // ErrQueryDisabled otherwise.
-  rpc Audit(QueryAuditRequest) returns (QueryAuditResponse) {
+  rpc ModuleAudit(QueryModuleAuditRequest) returns (QueryModuleAuditResponse) {
     option (google.api.http).get = "/nodelabs/distro/audit";
+  }
+
+  // DistributionAudit runs the audit's checks for one distribution, the
+  // same ones ModuleAudit makes for it, and returns how many problems it
+  // found and the first 100, how many records of each kind it has, and its
+  // pruning record. It is off by default: a node answers it only with
+  // distro.queries.distribution-audit on in its app.toml, and fails with
+  // ErrQueryDisabled otherwise.
+  rpc DistributionAudit(QueryDistributionAuditRequest) returns (QueryDistributionAuditResponse) {
+    option (google.api.http).get = "/nodelabs/distro/distributions/{distribution_type}/{date}/audit";
   }
 
   // WalletHold and WalletHolds, with their request and response types, are
@@ -815,6 +836,44 @@ message QueryUnfinalizedDistributionsResponse {
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
 }
 
+// QueryFinalizationPreviewRequest is the request type for
+// Query/FinalizationPreview.
+message QueryFinalizationPreviewRequest {
+  // distribution_type is the distribution type.
+  string distribution_type = 1;
+  // date is the date, YYYY-MM-DD.
+  string date = 2;
+}
+
+// QueryFinalizationPreviewResponse is the response type for
+// Query/FinalizationPreview.
+message QueryFinalizationPreviewResponse {
+  // height is the height of the state it checked.
+  int64 height = 1;
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
+  // round is its current round.
+  uint32 round = 4;
+  // problems are everything that would stop it now, one for each reason,
+  // in the order finalization_blocked lists them. Empty if every check
+  // passes, which does not mean it is due.
+  repeated FinalizationProblem problems = 5 [(gogoproto.nullable) = false];
+}
+
+// FinalizationProblem is one reason a distribution would not be finalized
+// now. It is never stored.
+message FinalizationProblem {
+  // reason is what the problem is, the name finalization_blocked gives it.
+  string reason = 1;
+  // detail is what explains it, in words: the amounts compared, the record
+  // that is wrong, or an error's message. The same text is in the line the
+  // node writes to its log. The wording can change: reason tells problems
+  // apart.
+  string detail = 2;
+}
+
 // DistributionRoundView is a round's record with its date as text. It is
 // never stored.
 message DistributionRoundView {
@@ -1169,7 +1228,8 @@ message TallyView {
   // was not approved; null if none.
   bytes blocked_root = 9;
   // blocked_reasons are why blocked_root was not approved, or
-  // voter_groups_invalid.
+  // invalid_voter_groups; the network's summary check's own reasons are
+  // among them (Tally.blocked_reasons).
   repeated string blocked_reasons = 10;
 }
 
@@ -1301,7 +1361,8 @@ message QueryTallyPreviewResponse {
   // blocked_root is the root that meets every threshold but fails another
   // check; null if there is none.
   bytes blocked_root = 7;
-  // blocked_reasons are why blocked_root fails, or voter_groups_invalid.
+  // blocked_reasons are why blocked_root fails, or invalid_voter_groups, as
+  // Tally.blocked_reasons gives them.
   repeated string blocked_reasons = 8;
   // root_tallies are each root's vote count and weights now, by vote_count,
   // highest first, then by root in byte order. A root whose votes have no
@@ -1472,11 +1533,11 @@ message QueryChallengeSupportResponse {
   string trusted_operator_weight = 10 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
-// QueryAuditRequest is the request type for Query/Audit.
-message QueryAuditRequest {}
+// QueryModuleAuditRequest is the request type for Query/ModuleAudit.
+message QueryModuleAuditRequest {}
 
-// QueryAuditResponse is the response type for Query/Audit.
-message QueryAuditResponse {
+// QueryModuleAuditResponse is the response type for Query/ModuleAudit.
+message QueryModuleAuditResponse {
   // height is the height of the state it checked.
   int64 height = 1;
   // problem_count is how many problems it found; 0 if everything agrees.
@@ -1484,6 +1545,71 @@ message QueryAuditResponse {
   // problems are the first 100 problems, sorted by code and then detail;
   // empty if there are none.
   repeated AuditProblem problems = 3 [(gogoproto.nullable) = false];
+}
+
+// QueryDistributionAuditRequest is the request type for
+// Query/DistributionAudit.
+message QueryDistributionAuditRequest {
+  // distribution_type is the distribution type.
+  string distribution_type = 1;
+  // date is the date, YYYY-MM-DD.
+  string date = 2;
+}
+
+// QueryDistributionAuditResponse is the response type for
+// Query/DistributionAudit.
+message QueryDistributionAuditResponse {
+  // height is the height of the state it checked.
+  int64 height = 1;
+  // distribution_type is the distribution's type.
+  string distribution_type = 2;
+  // date is its date, YYYY-MM-DD.
+  string date = 3;
+  // problem_count is how many problems it found; 0 if everything agrees.
+  uint64 problem_count = 4;
+  // problems are the first 100 problems, sorted by code and then detail;
+  // empty if there are none.
+  repeated AuditProblem problems = 5 [(gogoproto.nullable) = false];
+  // record_counts are how many records of each kind it has now, counted
+  // from the stored records for this request.
+  DistributionRecordCounts record_counts = 6 [(gogoproto.nullable) = false];
+  // pruning is its stored DistributionPruning record's progress, unchanged:
+  // each part null if pruning that kind has not started.
+  DistributionPruningProgress pruning = 7 [(gogoproto.nullable) = false];
+}
+
+// DistributionRecordCounts is how many records of each kind are stored for a
+// distribution now, in every round. It is never stored.
+message DistributionRecordCounts {
+  // round_count is its rounds.
+  uint64 round_count = 1;
+  // candidate_root_count is the roots voted for in each round.
+  uint64 candidate_root_count = 2;
+  // vote_count is its votes, which can be pruned.
+  uint64 vote_count = 3;
+  // vote_counter_count is its vote counters, which can be pruned.
+  uint64 vote_counter_count = 4;
+  // tally_count is its tallies, one for each round tallied.
+  uint64 tally_count = 5;
+  // root_tally_count is the totals for each root, from each round's latest
+  // tally.
+  uint64 root_tally_count = 6;
+  // challenge_count is its challenges.
+  uint64 challenge_count = 7;
+  // claim_chunk_count is its claim chunks, which can be pruned.
+  uint64 claim_chunk_count = 8;
+}
+
+// DistributionPruningProgress is how far pruning a distribution's records
+// has got: each part is the stored DistributionPruning record's, unchanged,
+// and null if pruning that kind has not started.
+message DistributionPruningProgress {
+  // votes is the pruning of its votes, in every round.
+  PruningProgress votes = 1;
+  // vote_counters is the pruning of its vote counters, in every round.
+  PruningProgress vote_counters = 2;
+  // claim_chunks is the pruning of its claim chunks.
+  PruningProgress claim_chunks = 3;
 }
 
 // AuditProblem is one problem the audit found in the module's state

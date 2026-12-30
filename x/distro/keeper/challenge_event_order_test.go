@@ -75,14 +75,15 @@ func requireEventOrder(t *testing.T, ctx sdk.Context, order ...string) {
 
 // No event is emitted under a name or with a field this module no longer
 // uses: the single ruling event, the packed stale list and the amount and
-// time fields it had, and the minimum end.
+// time fields it had, and the minimum end. The ruling's explanation is in
+// each ruling's event, as resolution_summary and resolution_uri.
 func requireNoRetiredEvents(t *testing.T, ctx sdk.Context) {
 	t.Helper()
 	for _, e := range ctx.EventManager().Events() {
 		require.NotContains(t, []string{"challenge_resolved", "distributions_marked_stale"}, e.Type)
 		for _, a := range e.Attributes {
 			require.NotContains(t, []string{"outcome", "amount_returned", "stale_distributions", "min_remaining",
-				"min_challenge_period_end_time", "slash_fraction", "resolution_summary", "resolution_uri"}, a.Key, e.Type)
+				"min_challenge_period_end_time", "slash_fraction"}, a.Key, e.Type)
 		}
 	}
 }

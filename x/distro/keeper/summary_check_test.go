@@ -1,8 +1,10 @@
 package keeper_test
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -152,12 +154,14 @@ func TestVoteSummaryCheckOutOfGasPropagates(t *testing.T) {
 
 // At the approving tally the summary check is asked only about the root
 // that meets every enabled group, after its allocation check and whatever
-// that gives: a reason
-// means the root does not qualify and nothing is approved (limit_check
-// summary_check), and the date is tallied again after the interval; a
-// failing check approves nothing, emits EventLimitUnavailable with source
-// summary_check, and the date is tallied again after the interval. Once the
-// check passes, the root is approved.
+// that gives: its reasons mean the root does not qualify and nothing is
+// approved, the reasons themselves are listed
+// in blocked_reasons, in the stored tally, the event and the query, in the
+// order the check gave them, and the date is tallied again after the
+// interval; a failing check approves nothing, gives
+// summary_check_unavailable, writes its error to the node's log and emits
+// no event of its own, and the date is tallied again after the interval.
+// Once the check passes, the root is approved.
 func TestTallySummaryCheck(t *testing.T) {
 	newChain := func(t *testing.T) (*liveChain, []byte) {
 		lc := newLiveChain(t, "2026-11-14", 4)
@@ -178,7 +182,23 @@ func TestTallySummaryCheck(t *testing.T) {
 	}
 	tallyAt := func(t *testing.T, lc *liveChain) sdk.Context {
 		lc.run(t, at(t, "2026-11-15T01:00:02Z"), at(t, "2026-11-18T00:00:02Z"), time.Hour, nil)
+		lc.Logs.Reset()
 		return lc.blockAtString(t, "2026-11-18T00:00:02Z")
+	}
+	// requireBlockedReasons checks the tally's blocked_reasons in the event
+	// of ctx's tally, the stored tally and the Tally query.
+	requireBlockedReasons := func(t *testing.T, lc *liveChain, ctx sdk.Context, want []string) {
+		t.Helper()
+		runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-11-14")
+		require.Len(t, runs, 1)
+		require.Equal(t, strings.Join(want, ","), attr(t, runs[0], types.AttributeKeyBlockedReasons))
+		tally, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-14"), uint32(1)))
+		require.NoError(t, err)
+		require.Equal(t, want, tally.BlockedReasons)
+		res, err := queryServer(lc.Fixture).Tally(lc.Ctx, &types.QueryTallyRequest{DistributionType: "network", Date: "2026-11-14", Round: 1})
+		require.NoError(t, err)
+		require.Equal(t, want, res.Tally.BlockedReasons)
+		require.Empty(t, eventsOf(ctx, removedLimitUnavailableEvent))
 	}
 
 	t.Run("a reason", func(t *testing.T) {
@@ -191,13 +211,12 @@ func TestTallySummaryCheck(t *testing.T) {
 		require.Equal(t, "network", lc.Summary.Calls[0].DistributionType)
 		require.Equal(t, day(t, "2026-11-14"), lc.Summary.Calls[0].Day)
 		require.Equal(t, totalsOf(7, 3), lc.Summary.Calls[0].Summary.RewardTypeTotals, "root A's summary")
-		runs := eventsFor(t, ctx, types.EventTypeTallyRun, "2026-11-14")
+		runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-11-14")
 		require.Len(t, runs, 1)
 		require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
-		require.Equal(t, types.LimitCheckSummaryCheck, attr(t, runs[0], types.AttributeKeyLimitCheck))
 		require.Equal(t, fmt.Sprintf("%x", root), attr(t, runs[0], types.AttributeKeyBlockedRoot))
-		require.Equal(t, types.TallySummaryCheck, attr(t, runs[0], types.AttributeKeyBlockedReasons))
-		require.Empty(t, eventsOf(ctx, types.EventTypeLimitUnavailable))
+		requireBlockedReasons(t, lc, ctx, []string{"example.summary.other"})
+		require.Empty(t, tallyFaultLogs(t, lc.Fixture))
 		d := lc.dist(t, "2026-11-14")
 		require.Equal(t, types.StatusVoting, d.Status)
 		requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
@@ -207,25 +226,36 @@ func TestTallySummaryCheck(t *testing.T) {
 		approved := eventsFor(t, ctx, types.EventTypeDistributionApproved, "2026-11-14")
 		require.Len(t, approved, 1)
 		require.Equal(t, fmt.Sprintf("%x", root), attr(t, approved[0], types.AttributeKeyRoot))
-		require.Equal(t, units(10).String(), attr(t, approved[0], types.AttributeKeyDistributionTypeAllocation))
+		requireKeys(t, approved[0], approvedKeys...)
+	})
+
+	// Several reasons: each is listed, in the order the check gave them,
+	// which need not be the order it lists them in.
+	t.Run("several reasons", func(t *testing.T) {
+		lc, _ := newChain(t)
+		withSummaryCheck(lc, func(string, uint32, *types.DistributionSummary) ([]string, error) {
+			return []string{summaryReasons[1], summaryReasons[0]}, nil
+		})
+		ctx := tallyAt(t, lc)
+		requireBlockedReasons(t, lc, ctx, []string{summaryReasons[1], summaryReasons[0]})
+		require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-14").Status)
 	})
 
 	// Every check that can be run is run, so the tally lists each reason:
-	// a root over the allocation is still put to the summary check.
+	// a root over the allocation is still put to the summary check, and the
+	// module's reason comes before the network's.
 	t.Run("over the allocation: asked too", func(t *testing.T) {
 		lc, root := newChain(t)
 		withSummaryCheck(lc, refuseAll)
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		ctx := tallyAt(t, lc)
 		require.Len(t, lc.Summary.Calls, 1)
-		runs := eventsFor(t, ctx, types.EventTypeTallyRun, "2026-11-14")
+		runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-11-14")
 		require.Len(t, runs, 1)
-		require.Equal(t, types.LimitCheckOver, attr(t, runs[0], types.AttributeKeyLimitCheck))
 		require.Equal(t, fmt.Sprintf("%x", root), attr(t, runs[0], types.AttributeKeyBlockedRoot))
-		require.Equal(t, types.TallyOverAllocation+","+types.TallySummaryCheck, attr(t, runs[0], types.AttributeKeyBlockedReasons))
+		requireBlockedReasons(t, lc, ctx, append([]string{types.TallyAllocationExceeded}, summaryReasons...))
 		tally, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-14"), uint32(1)))
 		require.NoError(t, err)
-		require.Equal(t, []string{types.TallyOverAllocation, types.TallySummaryCheck}, tally.BlockedReasons)
 		require.Equal(t, root, tally.BlockedRoot)
 		require.False(t, tally.Approved)
 		require.Empty(t, tally.ApprovedRoot)
@@ -236,46 +266,98 @@ func TestTallySummaryCheck(t *testing.T) {
 			lc, _ := newChain(t)
 			withSummaryCheck(lc, c.check)
 			ctx := tallyAt(t, lc)
-			runs := eventsFor(t, ctx, types.EventTypeTallyRun, "2026-11-14")
+			runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-11-14")
 			require.Len(t, runs, 1)
 			require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
-			require.Equal(t, types.LimitCheckUnavailable, attr(t, runs[0], types.AttributeKeyLimitCheck))
-			unavailable := eventsFor(t, ctx, types.EventTypeLimitUnavailable, "2026-11-14")
-			require.Len(t, unavailable, 1)
-			require.Equal(t, types.LimitSourceSummaryCheck, attr(t, unavailable[0], types.AttributeKeySource))
-			require.Equal(t, c.reason, attr(t, unavailable[0], types.AttributeKeyReason))
-			require.Equal(t, c.detail, attr(t, unavailable[0], types.AttributeKeyDetail))
+			requireBlockedReasons(t, lc, ctx, []string{"summary_check_unavailable"})
+			logged := tallyFaultLogs(t, lc.Fixture)
+			require.Len(t, logged, 1)
+			requireTallyFaultLog(t, logged[0], types.TallySummaryCheckUnavailable, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail))
+			require.NotContains(t, lc.Logs.String(), "secret")
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
 			requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
 
-			lc.Summary.Check = nil
+			// Logged again at every tally where it happens.
+			lc.Logs.Reset()
 			lc.blockAtString(t, "2026-11-18T01:00:02Z")
+			require.Len(t, tallyFaultLogs(t, lc.Fixture), 1, "logged again at the next tally")
+
+			lc.Summary.Check = nil
+			lc.Logs.Reset()
+			lc.blockAtString(t, "2026-11-18T02:00:02Z")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
+			require.Empty(t, tallyFaultLogs(t, lc.Fixture))
 		})
+	}
+
+	// The limit rules and the summary check both failing at one tally, each
+	// by an error or a panic: both reasons are listed, the limit rules'
+	// first, each failure is logged, and nothing emits limit_unavailable.
+	for _, rules := range []string{"error", "panic"} {
+		for _, check := range []string{"error", "panic"} {
+			t.Run("limit rules "+rules+" and summary check "+check, func(t *testing.T) {
+				lc, _ := newChain(t)
+				c := failingChecks()[check]
+				withSummaryCheck(lc, c.check)
+				ruleFault := failWith(errors.New("rules broken"))
+				if rules == "panic" {
+					ruleFault = panicWith("secret from the rules")
+				}
+				// The vote that sets the chain up is already in; the rules
+				// fail from here on.
+				lc.Rules.Before = ruleFault
+				ctx := tallyAt(t, lc)
+				runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-11-14")
+				require.Len(t, runs, 1)
+				require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
+				requireBlockedReasons(t, lc, ctx, []string{"limit_unavailable", "summary_check_unavailable"})
+				// One line, with both reasons and both failures.
+				logged := tallyFaultLogs(t, lc.Fixture)
+				require.Len(t, logged, 1)
+				ruleText := tallyFaultText(types.LimitSourceRules, types.LimitReasonError, "rules broken")
+				if rules == "panic" {
+					ruleText = tallyFaultText(types.LimitSourceRules, types.LimitReasonPanic, "")
+				}
+				requireTallyFaultLog(t, logged[0], "limit_unavailable,summary_check_unavailable",
+					ruleText, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail))
+				require.Less(t, strings.Index(logged[0].Detail, ruleText),
+					strings.Index(logged[0].Detail, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail)), "the limit rules' first")
+				require.NotContains(t, lc.Logs.String(), "secret")
+				d := lc.dist(t, "2026-11-14")
+				require.Equal(t, types.StatusVoting, d.Status)
+				requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
+			})
+		}
 	}
 }
 
 // At finalization the summary check is asked about the approved summary,
 // after the allocation check (D-198): reasons block the date once, with
-// reason summary_check and the reasons, and it finalizes in a later block
+// the network's own reasons in reasons, in the order the check gave them,
+// each explained in the node's log, and it finalizes in a later block
 // once the check gives none, with no reset. A failing check blocks it with
-// limit_unavailable from the summary check, and it is tried again.
+// summary_check_unavailable, and it is tried again.
 func TestFinalizationSummaryCheck(t *testing.T) {
 	t.Run("reasons", func(t *testing.T) {
 		lc := approvedLimitChain(t)
 		withSummaryCheck(lc, refuseAll)
 		blocked := lc.runCollect(t, "2026-11-18T01:00:02Z", "2026-11-21T06:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 		require.Len(t, blocked, 1, "reported once")
-		require.Equal(t, types.BlockedSummaryCheck, attr(t, blocked[0], types.AttributeKeyReason))
-		require.Equal(t, strings.Join(summaryReasons, ","), attr(t, blocked[0], types.AttributeKeySummaryCheckReasons))
-		require.Equal(t, units(10).String(), attr(t, blocked[0], types.AttributeKeyRewardTotal))
-		require.Equal(t, units(10).String(), attr(t, blocked[0], types.AttributeKeyDistributionTypeAllocation))
-		_, hasForDay := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
-		require.True(t, hasForDay)
+		require.Equal(t, strings.Join(summaryReasons, ","), attr(t, blocked[0], types.AttributeKeyReasons))
+		require.Equal(t, coinOf(units(10)), attr(t, blocked[0], types.AttributeKeyRewardTotal))
+		requireBlockedKeys(t, blocked[0])
+		require.Equal(t, []string{strings.Join(summaryReasonDetails(summaryReasons), "; ")},
+			blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-11-14"))
 		d := lc.dist(t, "2026-11-14")
 		require.Equal(t, types.StatusApproved, d.Status)
 		require.True(t, d.FinalizationBlocked)
+		// The three roots are the round's approved root and the
+		// distribution's two halves, each from its own field.
+		requireDistinctRoots(t, d)
+		requireValues(t, blocked[0], "root", hex.EncodeToString(lc.round(t, "2026-11-14", d.Round).ApprovedRoot),
+			"summary_root", hex.EncodeToString(d.SummaryRoot), "rewards_root", hex.EncodeToString(d.RewardsRoot),
+			"reward_count", strconv.FormatUint(d.Summary.RewardCount, 10))
 		last := lc.Summary.Calls[len(lc.Summary.Calls)-1]
 		require.Equal(t, keepertest.SummaryCheckCall{DistributionType: "network", Day: d.Day, Summary: *d.Summary}, last)
 
@@ -294,9 +376,8 @@ func TestFinalizationSummaryCheck(t *testing.T) {
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		blocked := lc.runCollect(t, "2026-11-18T01:00:02Z", "2026-11-21T06:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 		require.Len(t, blocked, 1)
-		require.Equal(t, types.BlockedAllocationExceeded, attr(t, blocked[0], types.AttributeKeyReason))
-		_, hasReasons := blocked[0].GetAttribute(types.AttributeKeySummaryCheckReasons)
-		require.False(t, hasReasons)
+		require.Equal(t, types.BlockedAllocationExceeded, attr(t, blocked[0], types.AttributeKeyReasons))
+		requireBlockedKeys(t, blocked[0])
 		require.Empty(t, lc.Summary.Calls)
 	})
 
@@ -306,10 +387,10 @@ func TestFinalizationSummaryCheck(t *testing.T) {
 			withSummaryCheck(lc, c.check)
 			blocked := lc.runCollect(t, "2026-11-18T01:00:02Z", "2026-11-21T06:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 			require.Len(t, blocked, 1, "reported once")
-			require.Equal(t, types.BlockedLimitUnavailable, attr(t, blocked[0], types.AttributeKeyReason))
-			require.Equal(t, types.LimitSourceSummaryCheck, attr(t, blocked[0], types.AttributeKeyLimitSource))
-			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyLimitReason))
-			require.Equal(t, c.detail, attr(t, blocked[0], types.AttributeKeyLimitDetail))
+			require.Equal(t, "summary_check_unavailable", attr(t, blocked[0], types.AttributeKeyReasons))
+			requireBlockedKeys(t, blocked[0])
+			require.Equal(t, []string{tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail)},
+				blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-11-14"))
 			calls := len(lc.Summary.Calls)
 			require.Greater(t, calls, 1, "tried again in later blocks")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
@@ -347,7 +428,7 @@ func (badReasons) CheckSummary(string, uint32, types.DistributionSummary) ([]str
 // NewKeeper refuses to build without the network's parts: no algorithm, no
 // limit rules, no summary check, no tree formats, or a summary check whose
 // reasons break the rules (badly named, too long, starting with "claim",
-// listed twice). Each refusal is ErrInvalidTypeConfig, but tree formats',
+// listed twice). Each refusal is ErrInvalidConfig, but tree formats',
 // which keep their own text.
 func TestNewKeeperRefusesMissingParts(t *testing.T) {
 	type parts struct {
@@ -397,6 +478,6 @@ func TestNewKeeperRefusesMissingParts(t *testing.T) {
 		}
 		err, ok := r.(error)
 		require.True(t, ok, name)
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 	}
 }

@@ -13,23 +13,41 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// distro_tally_run's result is the tally's own name: approved; the first of
-// its blocked reasons in the Technical reference's order, whatever order
-// the tally lists them in; or no_root when no root has enough support.
+// distro_tally_run's result keeps the names the tally's reasons had before
+// they were renamed: approved; the first of its blocked reasons in the
+// metric's order, whatever order the tally lists them in, each under its
+// metric name, a network's own reasons as summary_check and both
+// unavailable reasons as limits_unavailable; or no_root when no root has
+// enough support.
 func TestMetricsTallyResultNames(t *testing.T) {
-	order := []string{types.TallyVoterGroupsInvalid, types.TallyCandidateRootMismatch, types.TallySnapshotMismatch,
-		types.TallyTreeFormatMismatch, types.TallyAlgorithmMismatch, types.TallyOverAllocation, types.TallySummaryCheck,
-		types.TallyLimitsUnavailable}
+	// Each reason a tally gives, in the metric's order, with its metric name.
+	order := []struct{ reason, result string }{
+		{types.TallyInvalidVoterGroups, "voter_groups_invalid"},
+		{types.TallyCandidateRootMismatch, "candidate_root_mismatch"},
+		{types.TallyWrongSnapshotHeight, "snapshot_mismatch"},
+		{types.TallyWrongTreeFormat, "tree_format_mismatch"},
+		{types.TallyWrongAlgorithm, "algorithm_mismatch"},
+		{types.TallyAllocationExceeded, "over_allocation"},
+		{"example.summary.over_limit", "summary_check"},
+		{types.TallyLimitUnavailable, "limits_unavailable"},
+	}
 	require.Equal(t, keeper.TallyApproved, keeper.TallyOutcomeForTest(true, nil))
 	require.Equal(t, keeper.TallyNoRoot, keeper.TallyOutcomeForTest(false, nil))
 	for i, r := range order {
-		require.Equal(t, r, keeper.TallyOutcomeForTest(false, []string{r}), "alone")
+		require.Equal(t, r.result, keeper.TallyOutcomeForTest(false, []string{r.reason}), "alone")
 		// With every later reason, listed first: the earlier one wins.
-		reasons := append(append([]string(nil), order[i+1:]...), r)
-		require.Equal(t, r, keeper.TallyOutcomeForTest(false, reasons), "first in the reference's order")
+		var reasons []string
+		for _, later := range order[i+1:] {
+			reasons = append(reasons, later.reason)
+		}
+		reasons = append(reasons, r.reason)
+		require.Equal(t, r.result, keeper.TallyOutcomeForTest(false, reasons), "first in the metric's order")
 	}
-	require.Equal(t, types.TallySummaryCheck,
-		keeper.TallyOutcomeForTest(false, []string{types.TallyLimitsUnavailable, types.TallySummaryCheck}))
+	require.Equal(t, "limits_unavailable", keeper.TallyOutcomeForTest(false, []string{types.TallySummaryCheckUnavailable}))
+	require.Equal(t, "limits_unavailable",
+		keeper.TallyOutcomeForTest(false, []string{types.TallyLimitUnavailable, types.TallySummaryCheckUnavailable}))
+	require.Equal(t, "summary_check",
+		keeper.TallyOutcomeForTest(false, []string{types.TallyLimitUnavailable, "example.summary.a", "example.summary.b"}))
 }
 
 // distro_distribution_closed counts a distribution when it closes, at the
@@ -58,7 +76,8 @@ func TestMetricsClosedAtEndOfBlock(t *testing.T) {
 }
 
 // distro_closing_blocked counts a distribution whose rewards are all
-// claimed but that can't close once for each reason closing_blocked gives,
+// claimed but that can't close once for each check that fails, under the
+// check's own label (the event may give one reason for several),
 // and it is not counted as closed.
 func TestMetricsClosingBlocked(t *testing.T) {
 	breaks := closingBreaks()
@@ -77,16 +96,46 @@ func TestMetricsClosingBlocked(t *testing.T) {
 		require.NoError(t, lc.Keeper.EndBlock(ctx))
 		require.Len(t, eventsOf(ctx, types.EventTypeClosingBlocked), 1)
 		for _, b := range chosen {
-			requireCounter(t, sink, 1, keeper.MetricClosingBlocked, with(keeper.LabelReason, b.reason)...)
+			requireCounter(t, sink, 1, keeper.MetricClosingBlocked, with(keeper.LabelReason, b.check)...)
 		}
 		require.Len(t, keysWithPrefix(sink, metricKey(keeper.MetricClosingBlocked)+";"), len(chosen))
 		requireCounter(t, sink, 0, keeper.MetricDistributionClosed, net...)
 	}
 }
 
-// distro_claim_chunks_kept counts each claim_chunks_kept event: a closed
-// distribution whose claim chunks a pruning block keeps because a check
-// failed. A distribution pruned normally is not counted.
+// A date queued for closing whose distribution record is gone from the
+// store fails the first closing check alone: closing_blocked gives the
+// reason record_mismatch and nothing else, and distro_closing_blocked counts
+// it once, under the check's own name, not_finalized.
+func TestClosingBlockedMissingDistribution(t *testing.T) {
+	r := sample.AccAddress()
+	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 5))
+	inBlockExecution(lc.Fixture)
+	sink := useMetricsSink(t)
+	ctx := lc.tx(t, "2026-11-22T10:00:00Z")
+	_, err := plainClaim(lc, ctx, tr.claim(r, 0, 1, 2))
+	require.NoError(t, err)
+	lc.Ctx = ctx
+	require.NoError(t, lc.Keeper.Distributions.Remove(ctx, collections.Join("network", day(t, "2026-11-14"))))
+	require.NoError(t, lc.Keeper.EndBlock(ctx))
+	blocked := eventsOf(ctx, types.EventTypeClosingBlocked)
+	require.Len(t, blocked, 1)
+	require.Equal(t, "network", attr(t, blocked[0], types.AttributeKeyDistributionType))
+	require.Equal(t, "2026-11-14", attr(t, blocked[0], types.AttributeKeyDate))
+	require.Equal(t, "record_mismatch", attr(t, blocked[0], types.AttributeKeyReasons))
+	// With no distribution nothing past it is read: every count and total
+	// is empty, never 0, and its round reads 0.
+	requireValues(t, blocked[0], types.AttributeKeyRound, "0", types.AttributeKeyRewardCount, "", types.AttributeKeyRewardTotal, "",
+		types.AttributeKeyClaimedRewardCount, "", types.AttributeKeyClaimedRewardTotal, "")
+	requireCounter(t, sink, 1, keeper.MetricClosingBlocked, with(keeper.LabelReason, "not_finalized")...)
+	require.Len(t, keysWithPrefix(sink, metricKey(keeper.MetricClosingBlocked)+";"), 1)
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))
+	requireCounter(t, sink, 0, keeper.MetricDistributionClosed, net...)
+}
+
+// distro_claim_chunks_kept counts a closed distribution whose claim chunks a
+// pruning block keeps because a check failed, once, with the line in the
+// node's log. A distribution pruned normally is not counted.
 func TestMetricsClaimChunksKept(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
@@ -99,9 +148,11 @@ func TestMetricsClaimChunksKept(t *testing.T) {
 	c.ClaimedRewardTotal = c.ClaimedRewardTotal.Sub(math.OneInt())
 	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", day(t, "2026-11-14")), c))
 
-	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 3)
-	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 1)
+	lc.Logs.Reset()
+	runBlocks(t, lc, "2026-11-22T10:01:00Z", 3)
+	require.Len(t, mismatchLogs(t, lc.Fixture), 1)
 	requireCounter(t, sink, 1, keeper.MetricClaimChunksKept, net...)
+	requireCounter(t, sink, 0, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "distribution_claims")...)
 	require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"))
 
 	// A date pruned normally counts nothing.

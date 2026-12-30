@@ -31,7 +31,7 @@ const (
 // only as JSON. The bond is an argument the person types: the command never
 // reads challenges.bond to fill it in, so the amount sent is always one the
 // person has seen. If it is not the network's current bond, the message
-// fails with ErrChallengeBondMismatch, whose text gives the current one.
+// fails with ErrWrongChallengeBond, whose text gives the current one.
 //
 // Every command about a challenge takes the challenged distribution's type
 // and date after the challenge id. The commands never read them from the

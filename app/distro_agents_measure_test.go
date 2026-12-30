@@ -251,6 +251,6 @@ func TestDistroAgentsMeasure(t *testing.T) {
 	// The limit holds for zero-fee changes too: refused at admission.
 	msg := o.authorize()
 	res = f.nextBlock(t, f.signTx(t, o.operator, f.gasLimit(t, msg), nil, msg))[0]
-	requireCode(t, distrotypes.ErrVotingAgentChangeLimit, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrVotingAgentChangeLimitReached, res.Code, res.Codespace, res.Log)
 	require.Equal(t, uint32(1000), changes())
 }

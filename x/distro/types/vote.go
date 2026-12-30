@@ -78,10 +78,10 @@ func validUint256(a math.Int) bool {
 // holds (D-146); these errors wrap ErrInvalidVote. A summary_leaf_count of 0
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
-// handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
+// handler's check (ErrWrongRewardDenom), and so is whether the algorithm
 // is the one the code gives the date (ErrWrongAlgorithm), and
 // whether the tree format version is the date's under the running code
-// (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
+// (ErrWrongTreeFormat) and supported (ErrUnsupportedTreeFormat).
 // Whether the totals add up, and whether each reward type is one of the
 // distribution type's in code, are CheckSummaryAmounts's checks.
 func ValidateDistributionSummary(s DistributionSummary) error {
@@ -251,7 +251,7 @@ func (m *MsgVote) Words() (root, rewardsRoot merkle.Word, aunts []merkle.Word) {
 
 // SumTotals returns the sum of reward-type totals. It is a big.Int because
 // the sum of totals each below 2^256 can pass math.Int's 256 bits.
-func SumTotals(totals []RewardTypeAmount) *big.Int {
+func SumTotals(totals []RewardTypeTotal) *big.Int {
 	sum := new(big.Int)
 	for _, t := range totals {
 		sum.Add(sum, t.Amount.BigInt())
@@ -273,7 +273,7 @@ func ImplementationVersion(i Implementation) string {
 // starts with the type's. The allocation is a separate check
 // (CheckAllocation), against what the network's code gives now, and so is
 // the network's summary check (RunSummaryCheck).
-func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeAmount,
+func CheckSummaryAmounts(distributionType string, total math.Int, totals []RewardTypeTotal,
 	usable func(rewardType string) (bool, error),
 ) error {
 	if sum := SumTotals(totals); sum.Cmp(total.BigInt()) != 0 {

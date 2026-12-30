@@ -17,8 +17,8 @@ import (
 // The module reads a date's version from it:
 //
 //   - at each vote, whose summary must state that version
-//     (ErrWrongFormatVersion) and the running code must support
-//     (ErrUnsupportedFormatVersion);
+//     (ErrWrongTreeFormat) and the running code must support
+//     (ErrUnsupportedTreeFormat);
 //   - at each tally, where a root whose summary states another version
 //     never qualifies, so after an upgrade that changes a date's version
 //     apps vote again in the new one;

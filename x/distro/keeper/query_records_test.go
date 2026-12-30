@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"cosmossdk.io/collections"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -11,7 +12,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -199,7 +199,7 @@ func TestRecordQueries(t *testing.T) {
 // in date order, paged as the SDK's collection pagination pages, forward
 // and in reverse, with count_total counting the whole range.
 func TestSnapshotsRangePaging(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	first := day(t, "2026-11-01")
 	for i := uint32(0); i < 10; i++ {
 		require.NoError(t, f.Keeper.Snapshots.Set(f.Ctx, first+i, types.Snapshot{Day: first + i, Height: int64(100 + i)}))
@@ -278,4 +278,73 @@ func TestSnapshotsRangePaging(t *testing.T) {
 		require.NoError(t, err)
 	})
 	require.LessOrEqual(t, r.Entries, 3, "the two dates in range, and at most one key past it")
+}
+
+// A known type that has not started, with no type record yet: Distributions
+// and UnfinalizedDistributions give empty lists, not an error, whether the
+// type is named or not.
+func TestQueriesOfATypeNotStarted(t *testing.T) {
+	f := typedFixture(t, "2026-11-20")
+	_, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
+	require.ErrorIs(t, err, collections.ErrNotFound)
+	q := queryServer(f)
+	for _, typ := range []string{"network", ""} {
+		ds, err := q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: typ})
+		require.NoError(t, err, typ)
+		require.Empty(t, ds.Distributions, typ)
+		ud, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: typ})
+		require.NoError(t, err, typ)
+		require.Empty(t, ud.Distributions, typ)
+	}
+}
+
+// UnfinalizedDistributions with nothing unfinalized: types started, with a
+// last_finalized_day and no distribution after it, give an empty list.
+func TestUnfinalizedDistributionsNothingUnfinalized(t *testing.T) {
+	f := typedFixture(t, "2026-11-20")
+	for _, typ := range []string{"network", "staking"} {
+		require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, typ, types.DistributionType{Id: typ, LastFinalizedDay: day(t, "2026-11-19")}))
+	}
+	q := queryServer(f)
+	for _, typ := range []string{"network", ""} {
+		ud, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: typ})
+		require.NoError(t, err, typ)
+		require.Empty(t, ud.Distributions, typ)
+	}
+}
+
+// UnfinalizedDistributions gives a date in round 0 with no round opened,
+// and a date in a later round with that round's opened height and time,
+// not its first round's.
+func TestUnfinalizedDistributionsRounds(t *testing.T) {
+	lc := recordsChain(t)
+	ctx := lc.tx(t, "2026-12-08T10:00:05Z")
+	lc.uphold(t, ctx, lc.file(t, ctx, "2026-12-03"))
+	resetAndReopen(t, lc, at(t, "2026-12-08T11:00:00Z"))
+	// Dec 7 is put back to round 0, never opened.
+	d7 := lc.dist(t, "2026-12-07")
+	d7.Status, d7.Round, d7.NextTallyTime = types.StatusWaiting, 0, nil
+	setDistribution(t, lc.Fixture, d7)
+
+	ud, err := queryServer(lc.Fixture).UnfinalizedDistributions(lc.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
+	require.NoError(t, err)
+	byDate := map[string]types.UnfinalizedDistribution{}
+	for _, u := range ud.Distributions {
+		byDate[u.Date] = u
+	}
+	r1, r2 := lc.round(t, "2026-12-03", 1), lc.round(t, "2026-12-03", 2)
+	require.NotEqual(t, r1.OpenedHeight, r2.OpenedHeight)
+	later := byDate["2026-12-03"]
+	require.Equal(t, uint32(2), later.Round)
+	require.Equal(t, types.StatusVoting, later.Status)
+	require.Equal(t, r2.OpenedHeight, later.RoundOpenedHeight)
+	require.NotNil(t, later.RoundOpenedTime)
+	require.Equal(t, r2.OpenedTime, *later.RoundOpenedTime)
+
+	waiting, ok := byDate["2026-12-07"]
+	require.True(t, ok)
+	require.Equal(t, types.StatusWaiting, waiting.Status)
+	require.Zero(t, waiting.Round)
+	require.Zero(t, waiting.RoundOpenedHeight)
+	require.Nil(t, waiting.RoundOpenedTime)
 }

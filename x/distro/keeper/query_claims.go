@@ -10,8 +10,8 @@ import (
 )
 
 // ClaimedRewards returns which of a distribution's rewards are claimed, one
-// bit per reward for the whole date (Technical reference 9; Query reference
-// 3.10), with its status, reward count and claimed reward count. bits has
+// bit per reward for the whole date (Technical reference 9; the Query reference's
+// ClaimedRewards section), with its status, reward count and claimed reward count. bits has
 // ceil(R / 8) bytes, R being the reward count of its approved summary:
 // reward i is bit i % 8, counting from the lowest, of byte i / 8.
 //

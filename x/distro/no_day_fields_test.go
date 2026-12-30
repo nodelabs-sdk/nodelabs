@@ -73,6 +73,6 @@ func TestNoFieldNamedDay(t *testing.T) {
 			}
 		}
 	}
-	require.Greater(t, keys, 50, "attribute keys not read")
+	require.Greater(t, keys, 40, "attribute keys not read")
 	require.Empty(t, found, "event attributes named day")
 }

@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"cosmossdk.io/collections"
 
@@ -34,7 +35,7 @@ import (
 //     (types.ClaimChunksPrunable): its chunks are pruned only if it is
 //     CLOSED, claimed_reward_count is R and claimed_reward_total is its
 //     summary's reward_total. Otherwise they are kept for good: it leaves
-//     ClaimChunksToPrune and EventClaimChunksKept says why. A CLOSED
+//     ClaimChunksToPrune, and one line in the node's log says why. A CLOSED
 //     distribution never changes status again, a claim on it reports every
 //     item already paid without reading a chunk, and the queries answer from
 //     its DistributionPruning record, so nothing reads a pruned chunk.
@@ -243,14 +244,18 @@ func (p *pruner) planChunks(ctx context.Context, key collections.Pair[string, ui
 
 // claimChunksPrunable reads a distribution in ClaimChunksToPrune and its
 // claims record again and reports whether its chunks may be pruned
-// (types.ClaimChunksPrunable). If not, it emits EventClaimChunksKept, which
-// says why. A distribution or claims record missing, or stored under another
-// key, is never prunable.
+// (types.ClaimChunksPrunable). If not, the chunks are kept: one line in the
+// node's log names the record that is wrong, its key and its fields
+// (pruneFault), and distro_claim_chunks_kept counts it. The caller takes the
+// distribution out of ClaimChunksToPrune, so the line is not written again.
+// A distribution or claims record missing, or stored under another key, is
+// never prunable.
 func (k Keeper) claimChunksPrunable(ctx context.Context, key collections.Pair[string, uint32]) (bool, error) {
 	d, err := k.Distributions.Get(ctx, key)
+	missing := false
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
-		d = types.Distribution{DistributionType: key.K1(), Day: key.K2()}
+		d, missing = types.Distribution{DistributionType: key.K1(), Day: key.K2()}, true
 	case err != nil:
 		return false, err
 	}
@@ -262,18 +267,53 @@ func (k Keeper) claimChunksPrunable(ctx context.Context, key collections.Pair[st
 	if fault == "" {
 		c = &claims
 	}
-	if distributionKeyMismatch(key, d) == "" && types.ClaimChunksPrunable(d, c) {
+	if !missing && distributionKeyMismatch(key, d) == "" && types.ClaimChunksPrunable(d, c) {
 		return true, nil
 	}
-	// The event names the key, even when the record stored under it carries
+	// The line names the key, even when the record stored under it carries
 	// another type or date.
 	named := d
 	named.DistributionType, named.Day = key.K1(), key.K2()
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClaimChunksKept, append(append(distributionAttrs(named),
-		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.ShortName())),
-		claimedAttrs(d, c)...)...))
+	k.logRecordFault(LogStepPruning, named, pruneFault(key, d, missing, c, fault))
 	countType(ctx, MetricClaimChunksKept, key.K1(), 1)
 	return false, nil
+}
+
+// pruneFault names what keeps a distribution's claim chunks from being
+// pruned (types.ClaimChunksPrunable): the first record that is wrong, the
+// distribution record before its claims record, with the key it is stored
+// under and every field of it that is wrong. d is the distribution stored
+// under key, missing if there is none; c its claims record, nil when
+// claimsFault says it is missing or under another key.
+func pruneFault(key collections.Pair[string, uint32], d types.Distribution, missing bool, c *types.DistributionClaims, claimsFault string) recordFault {
+	where := distributionKeyString(key)
+	var fields []string
+	switch {
+	case missing:
+		fields = []string{faultMissing}
+	case distributionKeyMismatch(key, d) != "":
+		fields = []string{distributionKeyMismatch(key, d)}
+	default:
+		if d.Status != types.StatusClosed {
+			fields = append(fields, "status")
+		}
+		if d.Summary == nil || d.Summary.RewardTotal.IsNil() {
+			fields = append(fields, "summary")
+		}
+	}
+	if len(fields) > 0 {
+		return recordFault{"distribution", where, strings.Join(fields, ",")}
+	}
+	if c == nil {
+		return recordFault{"distribution_claims", where, claimsFault}
+	}
+	if c.ClaimedRewardCount != d.Summary.RewardCount {
+		fields = append(fields, "claimed_reward_count")
+	}
+	if c.ClaimedRewardTotal.IsNil() || !c.ClaimedRewardTotal.Equal(d.Summary.RewardTotal) {
+		fields = append(fields, "claimed_reward_total")
+	}
+	return recordFault{"distribution_claims", where, strings.Join(fields, ",")}
 }
 
 // record is the pruning record of a distribution as this block changes it:

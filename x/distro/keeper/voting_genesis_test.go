@@ -143,7 +143,7 @@ func TestGenesisVotingValidation(t *testing.T) {
 		gs.CandidateRoots = append([]types.CandidateRoot{}, base.CandidateRoots...)
 		for i := range gs.CandidateRoots {
 			s := gs.CandidateRoots[i].Summary
-			s.RewardTypeTotals = append([]types.RewardTypeAmount{}, s.RewardTypeTotals...)
+			s.RewardTypeTotals = append([]types.RewardTypeTotal{}, s.RewardTypeTotals...)
 			gs.CandidateRoots[i].Summary = s
 		}
 		gs.VoteCounters = append([]types.VoteCounter{}, base.VoteCounters...)

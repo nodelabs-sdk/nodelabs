@@ -46,8 +46,8 @@ var rulingEvents = map[string]string{
 
 // Each ruling takes an optional resolution summary and URI, each without the
 // other, both or neither (D-126). The record keeps them and the Challenge
-// query returns them; the ruling's event names the signer but carries
-// neither; and who ruled is not on the record. A summary or
+// query returns them; the ruling's event names the signer and carries both,
+// last, each empty when not given; and who ruled is not on the record. A summary or
 // URI too long for the configured limits, a URI that isn't IPFS and one
 // with an invalid CID fail with ErrInvalidResolution and change nothing.
 func TestRulingResolutionIsOptional(t *testing.T) {
@@ -78,9 +78,11 @@ func TestRulingResolutionIsOptional(t *testing.T) {
 				ev := eventsOf(ctx, rulingEvents[kind])
 				require.Len(t, ev, 1)
 				require.Equal(t, cf.reviewer, attr(t, ev[0], types.AttributeKeySigner), "the event names who ruled")
-				for _, a := range ev[0].Attributes {
-					require.NotContains(t, []string{"resolution_summary", "resolution_uri"}, a.Key, "the explanation is not in the event")
-				}
+				n := len(ev[0].Attributes)
+				require.Equal(t, types.AttributeKeyResolutionSummary, ev[0].Attributes[n-2].Key)
+				require.Equal(t, e.summary, ev[0].Attributes[n-2].Value)
+				require.Equal(t, types.AttributeKeyResolutionURI, ev[0].Attributes[n-1].Key)
+				require.Equal(t, e.uri, ev[0].Attributes[n-1].Value)
 				requireNoRetiredEvents(t, ctx)
 				js, err := codec.ProtoMarshalJSON(&c, nil)
 				require.NoError(t, err)

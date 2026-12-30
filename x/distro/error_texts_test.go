@@ -20,11 +20,13 @@ import (
 var errorTextFault = regexp.MustCompile(`(?i)aunt|\b(D|Q|P|FB)-[0-9]+`)
 
 // errorTextCalls are the calls whose string arguments are texts the module
-// returns in an error or a start-up refusal: registered errors, wrapped
-// errors, fmt.Errorf and errors.New, a limit failure's detail, and panics.
+// returns in an error or a start-up refusal, or writes to the node's log or
+// a FinalizationPreview or audit problem: registered errors, wrapped errors,
+// fmt.Errorf and errors.New, a limit failure's detail, panics, and texts
+// built with fmt.Sprintf.
 var errorTextCalls = map[string]bool{
 	"Register": true, "RegisterWithGRPCCode": true, "Wrap": true, "Wrapf": true,
-	"Errorf": true, "New": true, "NewLimitError": true, "panic": true,
+	"Errorf": true, "New": true, "NewLimitError": true, "panic": true, "Sprintf": true,
 }
 
 // TestNoFaultsInErrorTexts reads the module's source, outside tests, test

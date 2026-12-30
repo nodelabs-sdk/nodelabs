@@ -1,7 +1,6 @@
 package keeper_test
 
 import (
-	"strconv"
 	"testing"
 	"time"
 
@@ -59,7 +58,7 @@ func backfillChain(t *testing.T, snapshots []types.Snapshot) (*liveChain, *types
 		store.Set(k, []byte("from the earlier module"))
 	}
 	lc.height = backfillHeight
-	ctx := lc.Ctx.WithBlockHeight(backfillHeight).WithBlockTime(at(t, backfillU+"T10:00:00Z")).WithEventManager(sdk.NewEventManager())
+	ctx := lc.Ctx.WithBlockHeight(backfillHeight).WithBlockTime(at(t, backfillU+"T10:00:00Z")).WithEventManager(checkedEvents(t))
 	return lc, gs, ctx
 }
 
@@ -97,19 +96,17 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 
 	backlog := dates(t, backfillFirst, backfillYesterday)
 	require.Len(t, backlog, 8)
-	ev := eventsOf(ctx, types.EventTypeSnapshotSeeded)
-	require.Len(t, ev, 8)
+	requireNoUpgradeEvents(t, ctx)
 	for i, s := range seeded {
-		require.Equal(t, backlog[i], attr(t, ev[i], types.AttributeKeyDate))
-		require.Equal(t, strconv.FormatInt(s.Height, 10), attr(t, ev[i], types.AttributeKeySnapshotHeight))
 		require.Equal(t, s, snapshotOf(t, lc.Fixture, backlog[i]), "the seeded height is the date's snapshot")
 	}
 	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), "every ended date was seeded")
-	var added []string
-	for _, e := range eventsOf(ctx, types.EventTypeDistributionTypeAdded) {
-		added = append(added, attr(t, e, types.AttributeKeyID)+" from "+attr(t, e, types.AttributeKeyStartDate))
+	// Each type's record is added, from the first date, with no event.
+	for _, typ := range []string{"network", "staking"} {
+		s, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, typ)
+		require.NoError(t, err, typ)
+		require.Equal(t, day(t, backfillFirst)-1, s.LastFinalizedDay, typ)
 	}
-	require.Equal(t, []string{"network from " + backfillFirst, "staking from " + backfillFirst}, added)
 	created, opened := byType(t, ctx, types.EventTypeDistributionCreated), byType(t, ctx, types.EventTypeDistributionOpened)
 	for _, typ := range []string{"network", "staking"} {
 		require.Equal(t, backlog, created[typ], typ+" created in date order")
@@ -131,7 +128,7 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 	_, err := lc.Keeper.Snapshots.Get(lc.Ctx, day(t, backfillU))
 	require.ErrorIs(t, err, collections.ErrNotFound, "no snapshot for the upgrade day")
 	require.Equal(t, 16, countDistributions(t, lc.Fixture))
-	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied))
 	require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
 	for _, kv := range rawStore(t, lc.Fixture, lc.Ctx) {
 		require.NotEqual(t, []byte("from the earlier module"), kv[1], "the earlier module's keys are gone")
@@ -163,8 +160,8 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 }
 
 // ReplaceEarlierModule refuses a genesis whose snapshots would not pay the
-// backlog at the right heights: a date missing from the run (genesis
-// validation), and, with ErrInvalidSeededSnapshot, a run that stops before
+// backlog at the right heights, each with ErrInvalidSnapshot: a date
+// missing from the run (genesis validation), a run that stops before
 // yesterday (the next BeginBlock would record the rest at the previous
 // block's height), a height at or above the upgrade block's, heights going
 // down, and a snapshot for the upgrade day or later. Each is refused before
@@ -203,9 +200,7 @@ func TestReplaceEarlierModuleBackfillRefusals(t *testing.T) {
 			var err error
 			r := storeReads(t, lc.Fixture, func() { err = lc.Keeper.ReplaceEarlierModule(ctx, gs) })
 			require.ErrorContains(t, err, tc.want)
-			if name != "a missing day" {
-				require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
-			}
+			require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 			require.Zero(t, r.Entries, "no walk of the old store")
 			require.Equal(t, before, rawStore(t, lc.Fixture, lc.Ctx), "the store is unchanged")
 			require.Empty(t, ctx.EventManager().Events(), "nothing emitted")
@@ -225,7 +220,7 @@ func TestReplaceEarlierModuleBackfillNeedsFirstDate(t *testing.T) {
 			lc, gs, ctx := backfillChain(t, snapshots)
 			before := rawStore(t, lc.Fixture, lc.Ctx)
 			err := lc.Keeper.ReplaceEarlierModule(ctx, gs)
-			require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+			require.ErrorIs(t, err, types.ErrInvalidConfig)
 			require.ErrorContains(t, err, `distribution type "network" starts on 2026-11-15, which has ended`)
 			require.Equal(t, before, rawStore(t, lc.Fixture, lc.Ctx), "the store is unchanged")
 			require.Empty(t, ctx.EventManager().Events(), "nothing emitted")

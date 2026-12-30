@@ -39,7 +39,7 @@ import (
 //
 // When the module's state is first set up (InitGenesis, and so
 // ReplaceEarlierModule) it asks each type's allocation on its first date not
-// yet finalized, and refuses, with ErrInvalidTypeConfig, rules that fail
+// yet finalized, and refuses, with ErrInvalidConfig, rules that fail
 // there. At the first block after any later start it asks the same and only
 // logs a failure, writing no state and emitting no event, since only that
 // node runs the check: the chain meets the failure where every node does, in
@@ -74,7 +74,7 @@ type LimitRules interface {
 // rules.
 type SummaryCheck interface {
 	// Reasons returns every reason CheckSummary can give. NewKeeper reads it
-	// once and refuses, with ErrInvalidTypeConfig, a reason that breaks the
+	// once and refuses, with ErrInvalidConfig, a reason that breaks the
 	// rules a claim check's reasons follow (ValidateSummaryCheckReasons).
 	// Each should start with the network's name, for example
 	// "example.summary.staking_standard_over".
@@ -113,14 +113,10 @@ const (
 	MaxDistributionTypes = 32
 )
 
-// Type-definition list maximums. The design gives no numbers; these are
-// this plan's choice.
-const (
-	// MaxAttributeFields bounds a reward type's attribute fields.
-	MaxAttributeFields = 16
-	// MaxNameBytes bounds an attribute field name.
-	MaxNameBytes = 64
-)
+// MaxAttributeFields bounds a reward type's attribute fields. The design
+// gives no number; this is this plan's choice. An attribute field's name is
+// bounded by its form, [a-z0-9_]{1,64} (attributeNamePattern).
+const MaxAttributeFields = 16
 
 // MaxShortRewardTypeIDBytes is the longest reward type id a network may
 // define unless its config sets limits.allow_long_reward_type_ids (FB-4): an
@@ -133,6 +129,10 @@ const MaxShortRewardTypeIDBytes = 32
 var (
 	rewardTypeIDPattern       = regexp.MustCompile(`^[a-z0-9._]{1,64}$`)
 	distributionTypeIDPattern = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+	// attributeNamePattern is the form of an attribute field's name: no
+	// comma or equals sign, so that reward_claimed's name=value list reads
+	// back unambiguously.
+	attributeNamePattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 )
 
 // ValidateDistributionTypeID checks [a-z0-9_]{1,32}. A malformed id names no

@@ -41,8 +41,8 @@ func passOutOfGas(ctx context.Context) bool {
 
 // readAllocation reads a distribution type's allocation for day now
 // (DistributionTypeAllocationForDay, D-148, D-197). The vote handler, the
-// approving tally, finalization, the start-up checks and the Limits query
-// all read it here, so they agree.
+// approving tally, finalization, the start-up checks and the Allocations
+// query all read it here, so they agree.
 func (k Keeper) readAllocation(ctx context.Context, typeID string, day uint32) (sdkmath.Int, error) {
 	return types.ReadDistributionTypeAllocation(k.limitRules, typeID, day, passOutOfGas(ctx))
 }
@@ -142,10 +142,4 @@ func (k Keeper) scheduleSince(ctx context.Context, startDay uint32, through *sch
 			"the allocation from "+types.DateFromDay(startDay))
 	}
 	return to.Sub(before), nil
-}
-
-// allocationAttr is the distribution type's allocation an approval or a
-// finalization was checked against, as its event records it (D-148).
-func allocationAttr(allocation sdkmath.Int) sdk.Attribute {
-	return sdk.NewAttribute(types.AttributeKeyDistributionTypeAllocation, allocation.String())
 }

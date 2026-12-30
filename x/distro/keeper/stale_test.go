@@ -105,7 +105,7 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrDistributionNotVoting)
 
 	lc.run(t, at(t, "2026-11-12T11:00:02Z"), at(t, "2026-11-13T16:00:00Z"), time.Hour, func(ctx sdk.Context) {
-		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 			require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType), "no network tally while Nov 1 is stale")
 		}
 		if ctx.BlockTime().Equal(at(t, "2026-11-13T00:00:02Z")) {
@@ -140,11 +140,12 @@ func TestScenarioUpheldChallengeMakesNov1To11Stale(t *testing.T) {
 	require.NoError(t, err, "round 1's tally record is kept")
 	resets := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, resets, 11)
-	// Each event has the four fields only, whether the round was approved (Nov
-	// 1) or never was (Nov 11); the round record keeps its approved root.
+	// Each event has the five fields only, whether the round was approved
+	// (Nov 1) or never was (Nov 11); the round record keeps its approved
+	// root. Its status is the stored one.
 	for i, date := range dates(t, "2026-11-01", "2026-11-11") {
 		requireAttrs(t, resets[i], [][2]string{{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, date},
-			{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, lc.owner}})
+			{types.AttributeKeyRound, "1"}, {types.AttributeKeyStatus, lc.dist(t, date).Status.String()}, {types.AttributeKeySigner, lc.owner}})
 	}
 	require.Empty(t, lc.round(t, "2026-11-11", 1).ApprovedRoot, "Nov 11 was never approved")
 	require.Equal(t, types.ChallengeUpheld, challengeOf(t, lc.Fixture, hana).Status, "a reset never changes a challenge")
@@ -391,6 +392,7 @@ func TestUpholdEmitsOneStaleEventPerDate(t *testing.T) {
 		for i, e := range ms {
 			requireAttrs(t, e, [][2]string{
 				{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, want[i]}, {types.AttributeKeyRound, "1"},
+				{types.AttributeKeyStatus, statusOf(t, cf.Fixture, "network", want[i]).String()},
 				{types.AttributeKeyChallengeID, strconv.FormatUint(id, 10)},
 			})
 		}

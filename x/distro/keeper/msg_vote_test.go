@@ -104,7 +104,7 @@ func (v voter) vote(label string) *types.MsgVote {
 // own error. A revoke deletes the voting agent.
 func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf := newVotingFixture(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 	operator, other := sample.AccAddress(), sample.AccAddress()
 	nodes := make([]string, 4)
 	for i := range nodes {
@@ -131,7 +131,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	require.ErrorIs(t, authorize(inactive), types.ErrNodeNotActive)
 
 	require.NoError(t, authorize(nodes[0]))
-	require.ErrorIs(t, authorize(nodes[0]), types.ErrAgentAlreadyAuthorized)
+	require.ErrorIs(t, authorize(nodes[0]), types.ErrVotingAgentAlreadyAuthorized)
 	require.NoError(t, authorize(nodes[1]))
 	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents)
 
@@ -171,7 +171,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 // voting.agents.max_changes_per_day, 5 by default (D-142). An operator
 // makes more than 5 paid changes in a day without its count moving; its
 // sixth zero-fee change of the UTC day fails at admission with
-// ErrVotingAgentChangeLimit, and the same change with a fee then works; a
+// ErrVotingAgentChangeLimitReached, and the same change with a fee then works; a
 // zero-fee change that passes admission but fails at handling still uses
 // one; and the count starts again the next UTC day.
 func TestAgentChangeDailyLimit(t *testing.T) {
@@ -232,8 +232,8 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 	require.Equal(t, uint32(5), used(vf.Ctx))
 	// The sixth fails at admission, uses nothing, and changes nothing; the
 	// same change with a fee works, and is not counted.
-	require.ErrorIs(t, zeroFee(vf.Ctx, revoke), types.ErrVotingAgentChangeLimit)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(vf.Ctx, revoke), types.ErrVotingAgentChangeLimitReached)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimitReached)
 	has, err := vf.Keeper.VotingAgents.Has(vf.Ctx, nodes[0])
 	require.NoError(t, err)
 	require.True(t, has, "the refused revoke changed nothing")
@@ -243,8 +243,8 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 	require.Equal(t, uint32(5), used(vf.Ctx))
 	// A change refused for another reason at admission uses nothing.
 	late := vf.Ctx.WithBlockTime(at(t, "2026-11-15T23:59:59Z"))
-	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrAgentAlreadyAuthorized)
-	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimit,
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentAlreadyAuthorized)
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimitReached,
 		"still refused late the same UTC day")
 
 	// The next UTC day starts again. A zero-fee change that passes
@@ -293,7 +293,7 @@ func TestDeactivatedAgentCountsTowardLimit(t *testing.T) {
 func TestVoteRecorded(t *testing.T) {
 	vf := newVotingFixture(t)
 	a, b := vf.newVoter(t), vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 
 	first := a.vote("one")
 	_, err := vf.ms.Vote(ctx, first)
@@ -315,19 +315,19 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its candidate root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
-	// EventVote has the distribution, the operator, the agent and the root,
+	// EventVoteRecorded has the distribution, the operator, the agent and the root,
 	// and no other field: the algorithm is in the candidate root's summary
 	// and the implementation in the stored vote, both checked above.
-	votes := eventsOf(ctx, types.EventTypeVote)
+	votes := eventsOf(ctx, types.EventTypeVoteRecorded)
 	require.Len(t, votes, 2)
-	require.Len(t, ctx.EventManager().Events(), 2, "only EventVote")
+	require.Len(t, ctx.EventManager().Events(), 2, "only EventVoteRecorded")
 	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, first.Root))
 	requireAttrs(t, votes[1], voteEventAttrs(voteDate, 1, b.operator, b.agent, first.Root))
 
 	// A changed vote replaces the first. Its event has the same fields, and
-	// does not name the root it replaced: the operator's earlier EventVote
+	// does not name the root it replaced: the operator's earlier EventVoteRecorded
 	// does.
-	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	ctx = ctx.WithEventManager(checkedEvents(t))
 	second := a.vote("two")
 	_, err = vf.ms.Vote(ctx, second)
 	require.NoError(t, err)
@@ -336,7 +336,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, second.Root, got.Root)
 	require.Equal(t, *second.Implementation, got.Implementation, "the implementation is in the stored vote")
 	require.Len(t, ctx.EventManager().Events(), 1)
-	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, second.Root))
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVoteRecorded)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, second.Root))
 	replaced, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), second.Root))
 	require.NoError(t, err)
 	require.Equal(t, second.Summary.Algorithm, replaced.Summary.Algorithm, "the algorithm is in the root's summary")
@@ -382,7 +382,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
-// A vote stating another snapshot height is recorded, with EventVote and
+// A vote stating another snapshot height is recorded, with EventVoteRecorded and
 // no other event. The height it states is in the root's stored summary, and
 // distro_vote_snapshot_mismatch counts the vote (D-5).
 func TestVoteSnapshotHeightMismatch(t *testing.T) {
@@ -390,7 +390,7 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	inBlockExecution(vf.Fixture)
 	sink := useMetricsSink(t)
 	a := vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 	m := votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot-1, "x",
 		votetest.Total("network.node.trust", 1)), voteChain, 0)
 	_, err := vf.ms.Vote(ctx, m)
@@ -398,8 +398,8 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	has, err := vf.Keeper.Votes.Has(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.True(t, has)
-	require.Len(t, ctx.EventManager().Events(), 1, "only EventVote")
-	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, m.Root))
+	require.Len(t, ctx.EventManager().Events(), 1, "only EventVoteRecorded")
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVoteRecorded)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, m.Root))
 	stored, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), m.Root))
 	require.NoError(t, err)
 	require.Equal(t, int64(9_399_999), stored.Summary.SnapshotHeight, "the stored summary states the vote's height")
@@ -407,7 +407,7 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	requireCounter(t, sink, 1, keeper.MetricVoteSnapshotMismatch, net...)
 }
 
-// voteEventAttrs is EventVote's every field, in order.
+// voteEventAttrs is EventVoteRecorded's every field, in order.
 func voteEventAttrs(date string, round uint32, operator, agent string, root []byte) [][2]string {
 	return [][2]string{
 		{types.AttributeKeyDistributionType, "network"},
@@ -442,7 +442,7 @@ func TestVoteRules(t *testing.T) {
 	}
 	staking := func(standard, extended math.Int) *types.MsgVote {
 		m := votetest.New(a.agent, "staking", voteDate, 1, 1, voteSnapshot, "s",
-			types.RewardTypeAmount{RewardType: "staking.standard", Amount: standard}, types.RewardTypeAmount{RewardType: "staking.extended", Amount: extended})
+			types.RewardTypeTotal{RewardType: "staking.standard", Amount: standard}, types.RewardTypeTotal{RewardType: "staking.extended", Amount: extended})
 		return votetest.Seal(m, voteChain, 1)
 	}
 	stakingAlloc := allocationNow(t, vf.Fixture, "staking", voteDate)
@@ -493,8 +493,8 @@ func TestVoteRules(t *testing.T) {
 		"undefined algorithm": {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 2 }), types.ErrUnsupportedAlgorithm},
 		"algorithm 0":         {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 0 }), types.ErrUnsupportedAlgorithm},
 		"leaf count changed":  {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 3 }), types.ErrRootMismatch},
-		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrRewardDenomMismatch},
-		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrRewardDenomMismatch},
+		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrWrongRewardDenom},
+		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrWrongRewardDenom},
 		"tampered aunt":       {sealedThen(func(m *types.MsgVote) { m.SummaryProof[0] = votetest.Word("other") }), types.ErrRootMismatch},
 		"tampered summary":    {sealedThen(func(m *types.MsgVote) { m.Summary.RewardCount++ }), types.ErrRootMismatch},
 		"other chain":         {votetest.Seal(a.vote("c"), "other-chain", 3), types.ErrRootMismatch},
@@ -502,7 +502,7 @@ func TestVoteRules(t *testing.T) {
 		"unknown reward type": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.none" }), types.ErrUnknownRewardType},
 		"other type's reward": {resealed(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "staking.standard" }), types.ErrUnknownRewardType},
 		"over allocation": {resealed(func(m *types.MsgVote) {
-			m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
+			m.Summary.RewardTypeTotals = []types.RewardTypeTotal{{RewardType: "network.node.trust", Amount: networkAlloc.AddRaw(1)}}
 			m.Summary.RewardTotal = networkAlloc.AddRaw(1)
 		}), types.ErrAllocationExceeded},
 		"over the staking allocation": {staking(half.AddRaw(1), stakingAlloc.Sub(half)), types.ErrAllocationExceeded},
@@ -529,7 +529,7 @@ func TestVoteRules(t *testing.T) {
 	require.NoError(t, err)
 	ctx, _ = vf.Ctx.CacheContext()
 	_, err = vf.ms.Vote(ctx, resealed(func(m *types.MsgVote) {
-		m.Summary.RewardTypeTotals = []types.RewardTypeAmount{{RewardType: "network.node.trust", Amount: networkAlloc}}
+		m.Summary.RewardTypeTotals = []types.RewardTypeTotal{{RewardType: "network.node.trust", Amount: networkAlloc}}
 		m.Summary.RewardTotal = networkAlloc
 	}))
 	require.NoError(t, err)
@@ -706,7 +706,7 @@ func TestAgentChangeGasIndependentOfEarlierAgents(t *testing.T) {
 func TestVoteImplementationOptional(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 
 	m := a.vote("none")
 	m.Implementation = nil
@@ -716,7 +716,7 @@ func TestVoteImplementationOptional(t *testing.T) {
 	got, err := vf.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.Equal(t, types.Implementation{}, got.Implementation)
-	votes := eventsOf(ctx, types.EventTypeVote)
+	votes := eventsOf(ctx, types.EventTypeVoteRecorded)
 	require.Len(t, votes, 1)
 	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, noneRoot))
 	// The record exports and validates as genesis.

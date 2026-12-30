@@ -13,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -113,11 +114,11 @@ func TestTallyRootWithoutWeightRemoved(t *testing.T) {
 }
 
 // A root that meets every group but states another snapshot height is the
-// tally's blocked root, with snapshot_mismatch; a root whose candidate root
+// tally's blocked root, with wrong_snapshot_height; a root whose candidate root
 // record no longer matches is blocked with candidate_root_mismatch alone, and
 // the tally reports the record.
 func TestTallyBlockedReasons(t *testing.T) {
-	t.Run("snapshot_mismatch", func(t *testing.T) {
+	t.Run("wrong_snapshot_height", func(t *testing.T) {
 		tf := newTallyFixture(t)
 		a := tf.voterWith(t, 1000, 1000)
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot+1, "R",
@@ -126,39 +127,49 @@ func TestTallyBlockedReasons(t *testing.T) {
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.Len(t, rec.BlockedRoot, 32)
-		require.Equal(t, []string{types.TallySnapshotMismatch}, rec.BlockedReasons)
-		runs := eventsFor(t, ctx, types.EventTypeTallyRun, voteDate)
+		require.Equal(t, []string{"wrong_snapshot_height"}, rec.BlockedReasons)
+		runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, voteDate)
 		require.NotEmpty(t, runs)
 		for _, r := range runs {
 			if attr(t, r, types.AttributeKeyDistributionType) == "network" {
-				require.Equal(t, types.TallySnapshotMismatch, attr(t, r, types.AttributeKeyBlockedReasons))
-				require.Empty(t, attr(t, r, types.AttributeKeyRoot))
+				require.Equal(t, "wrong_snapshot_height", attr(t, r, types.AttributeKeyBlockedReasons))
+				require.Empty(t, attr(t, r, types.AttributeKeyApprovedRoot))
 			}
 		}
 		require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 		require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 	})
 
-	t.Run("candidate_root_mismatch", func(t *testing.T) {
-		tf := newTallyFixture(t)
-		a := tf.voterWith(t, 1000, 1000)
-		tf.cast(t, a, "R")
-		key := collections.Join4("network", day(t, voteDate), uint32(1), rootOf(a, "R"))
-		vr, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, key)
-		require.NoError(t, err)
-		vr.SummaryRoot = votetest.Word("another summary root")
-		require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
-		ctx := tf.blockAt(t, firstTally)
-		rec := tf.record(t, "network", voteDate, 1)
-		require.False(t, rec.Approved, "nothing is approved")
-		require.Equal(t, rootOf(a, "R"), rec.BlockedRoot)
-		require.Equal(t, []string{types.TallyCandidateRootMismatch}, rec.BlockedReasons, "given alone")
-		require.NotEmpty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
-		d := distributionOf(t, tf.Fixture, "network", voteDate)
-		require.Equal(t, types.StatusVoting, d.Status)
-		require.Empty(t, d.Root)
-		require.Nil(t, d.Summary)
-	})
+	// Either half of the candidate root changed: its halves no longer give
+	// its root.
+	for half, change := range map[string]func(vr *types.CandidateRoot){
+		"summary_root": func(vr *types.CandidateRoot) { vr.SummaryRoot = votetest.Word("another summary root") },
+		"rewards_root": func(vr *types.CandidateRoot) { vr.RewardsRoot = votetest.Word("another rewards root") },
+	} {
+		t.Run("candidate_root_mismatch: "+half, func(t *testing.T) {
+			tf := newTallyFixture(t)
+			a := tf.voterWith(t, 1000, 1000)
+			tf.cast(t, a, "R")
+			key := collections.Join4("network", day(t, voteDate), uint32(1), rootOf(a, "R"))
+			vr, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, key)
+			require.NoError(t, err)
+			change(&vr)
+			require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
+			tf.Logs.Reset()
+			ctx := tf.blockAt(t, firstTally)
+			rec := tf.record(t, "network", voteDate, 1)
+			require.False(t, rec.Approved, "nothing is approved")
+			require.Equal(t, rootOf(a, "R"), rec.BlockedRoot)
+			require.Equal(t, []string{types.TallyCandidateRootMismatch}, rec.BlockedReasons, "given alone")
+			require.NotEmpty(t, eventsFor(t, ctx, types.EventTypeDistributionTallied, voteDate))
+			require.Empty(t, mismatchLogs(t, tf.Fixture), "a blocked reason, in the tally's line")
+			require.NotEmpty(t, blockedLogsAt(t, tf.Fixture, keeper.LogStepTally))
+			d := distributionOf(t, tf.Fixture, "network", voteDate)
+			require.Equal(t, types.StatusVoting, d.Status)
+			require.Empty(t, d.Root)
+			require.Nil(t, d.Summary)
+		})
+	}
 }
 
 // bystander is an account address that holds weight and does not vote.

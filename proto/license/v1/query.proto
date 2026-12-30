@@ -6,6 +6,7 @@ import "cosmos/base/query/v1beta1/pagination.proto";
 import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
+import "google/protobuf/wrappers.proto";
 import "license/v1/license.proto";
 import "license/v1/license_type.proto";
 
@@ -18,9 +19,10 @@ service Query {
     option (google.api.http).get = "/nodelabs/license/params";
   }
 
-  // Actions queries the action vocabulary this module recognises. It is
-  // compiled into the binary rather than stored, so the answer is the same for
-  // every node running this version.
+  // Actions queries the action vocabulary this module recognises, with the
+  // type of scope each action's grants name. It is compiled into the binary
+  // rather than stored, so the answer is the same for every node running this
+  // version.
   rpc Actions(QueryActionsRequest) returns (QueryActionsResponse) {
     option (google.api.http).get = "/nodelabs/license/actions";
   }
@@ -102,11 +104,22 @@ message QueryActionsRequest {}
 // The vocabulary is compiled in rather than stored, so this query is not
 // paginated.
 message QueryActionsResponse {
-  // actions is the full vocabulary, in ascending order.
-  repeated string actions = 1;
-  // unscoped is the subset of actions granted module-wide, whose grants must
-  // carry an empty scope. Every other action must name a license type.
-  repeated string unscoped = 2;
+  // 1 held the action names, and 2 unscoped, the actions granted
+  // module-wide.
+  reserved 1, 2;
+  reserved "unscoped";
+  // actions is every action that can be granted, in ascending order of id.
+  repeated Action actions = 3 [(gogoproto.nullable) = false];
+}
+
+// Action is an action that can be granted. It is never stored.
+message Action {
+  // id is the action's name, as a grant's action gives it.
+  string id = 1;
+  // scope_type is what a grant's scope has to name: license_type for an
+  // action granted per license type (issue, revoke). Unset (null) for an
+  // action that takes no scope and covers the whole module (type.create).
+  google.protobuf.StringValue scope_type = 2 [(gogoproto.wktpointer) = true];
 }
 
 // QueryGrantsRequest is the request type for the Query/Grants RPC method.

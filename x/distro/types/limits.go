@@ -24,7 +24,7 @@ func CheckAllocation(total, allocation math.Int) error {
 }
 
 // The two pieces of a network's code whose failure is a limit failure
-// (D-150), on EventLimitUnavailable and EventFinalizationBlocked.
+// (D-150): the metrics' source label and the node's log.
 const (
 	// LimitSourceRules: the network's limit rules (LimitRules).
 	LimitSourceRules = "limit_rules"
@@ -209,11 +209,11 @@ func readAmount(what string, passOutOfGas bool, ask func() (math.Int, error)) (m
 type SummaryCheckReasons map[string]struct{}
 
 // NewSummaryCheckReasons reads check's reasons and checks them
-// (ValidateSummaryCheckReasons). A nil check is ErrInvalidTypeConfig: every
+// (ValidateSummaryCheckReasons). A nil check is ErrInvalidConfig: every
 // network supplies one, NoSummaryCheck if it has no rules (D-198).
 func NewSummaryCheckReasons(check SummaryCheck) (SummaryCheckReasons, error) {
 	if check == nil {
-		return nil, ErrInvalidTypeConfig.Wrap("no summary check is given: a network with no rules of its own passes types.NoSummaryCheck{}")
+		return nil, ErrInvalidConfig.Wrap("no summary check is given: a network with no rules of its own passes types.NoSummaryCheck{}")
 	}
 	listed := check.Reasons()
 	if err := ValidateSummaryCheckReasons(listed); err != nil {
@@ -282,9 +282,9 @@ func CloneSummary(s DistributionSummary) DistributionSummary {
 	out := s
 	out.RewardTotal = cloneInt(s.RewardTotal)
 	if s.RewardTypeTotals != nil {
-		out.RewardTypeTotals = make([]RewardTypeAmount, len(s.RewardTypeTotals))
+		out.RewardTypeTotals = make([]RewardTypeTotal, len(s.RewardTypeTotals))
 		for i, t := range s.RewardTypeTotals {
-			out.RewardTypeTotals[i] = RewardTypeAmount{RewardType: t.RewardType, Amount: cloneInt(t.Amount)}
+			out.RewardTypeTotals[i] = RewardTypeTotal{RewardType: t.RewardType, Amount: cloneInt(t.Amount)}
 		}
 	}
 	return out

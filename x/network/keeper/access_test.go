@@ -413,7 +413,7 @@ func TestQueryActionsAndGrants(t *testing.T) {
 
 	actions, err := q.Actions(f.Ctx, &types.QueryActionsRequest{})
 	require.NoError(t, err)
-	require.Equal(t, []string{types.ActionNodeTypeCreate, types.ActionWalletCreate}, actions.Actions)
+	require.Equal(t, []types.Action{{Id: "nodetype.create"}, {Id: "wallet.create"}}, actions.Actions)
 
 	all, err := q.Grants(f.Ctx, &types.QueryGrantsRequest{})
 	require.NoError(t, err)

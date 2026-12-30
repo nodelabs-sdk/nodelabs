@@ -2,10 +2,7 @@ package types
 
 import (
 	"bytes"
-	"encoding/hex"
-	"fmt"
 	"math/big"
-	"sort"
 	"strings"
 
 	"cosmossdk.io/math"
@@ -24,34 +21,44 @@ type EligibleTotals struct {
 }
 
 // The reasons a tally lists in blocked_reasons (Technical reference 3,
-// Tally): why the root that met every enabled group's threshold was not
-// approved, or that the voter groups were invalid.
+// Tally; Error reference 4): why the root that met every enabled group's
+// threshold was not approved, or that the voter groups were invalid. Besides
+// these, blocked_reasons holds the reasons the network's summary check gave,
+// which have at least two parts separated by dots and should start with the
+// network's name (D-198). A reason and an error for the same problem have
+// the same name: "wrong" is a value that differs from one the module knows
+// is right.
 const (
-	// TallyVoterGroupsInvalid: the voter groups in coded configuration break
-	// the voter-group rule (D-121). No root is blocked by name.
-	TallyVoterGroupsInvalid = "voter_groups_invalid"
+	// TallyInvalidVoterGroups: the voter groups in coded configuration break
+	// the voter-group rule (D-121). No root is blocked by name. Renamed from
+	// voter_groups_invalid.
+	TallyInvalidVoterGroups = "invalid_voter_groups"
 	// TallyCandidateRootMismatch: the root's CandidateRoots record is missing, or
 	// does not match its key, the current round or the root. Given alone,
 	// since the record's summary cannot be trusted.
 	TallyCandidateRootMismatch = "candidate_root_mismatch"
-	// TallySnapshotMismatch: the root's summary states a snapshot height
-	// other than the recorded one (D-5).
-	TallySnapshotMismatch = "snapshot_mismatch"
-	// TallyTreeFormatMismatch: its summary states an SDK Tree Format version
+	// TallyWrongSnapshotHeight: the root's summary states a snapshot height
+	// other than the recorded one (D-5). Renamed from snapshot_mismatch.
+	TallyWrongSnapshotHeight = "wrong_snapshot_height"
+	// TallyWrongTreeFormat: its summary states an SDK Tree Format version
 	// other than the date's under the running code, or the date has none the
-	// running code supports (D-173).
-	TallyTreeFormatMismatch = "tree_format_mismatch"
-	// TallyAlgorithmMismatch: its summary names an algorithm other than the
-	// code's for the date (D-194).
-	TallyAlgorithmMismatch = "algorithm_mismatch"
-	// TallyOverAllocation: its total is over the distribution type's
-	// allocation for the date (D-148).
-	TallyOverAllocation = "over_allocation"
-	// TallySummaryCheck: the network's summary check gave a reason (D-198).
-	TallySummaryCheck = "summary_check"
-	// TallyLimitsUnavailable: the limit rules or the summary check failed
-	// (D-150).
-	TallyLimitsUnavailable = "limits_unavailable"
+	// running code supports (D-173). Renamed from tree_format_mismatch.
+	TallyWrongTreeFormat = "wrong_tree_format"
+	// TallyWrongAlgorithm: its summary names an algorithm other than the
+	// code's for the date (D-194). Renamed from algorithm_mismatch.
+	TallyWrongAlgorithm = "wrong_algorithm"
+	// TallyAllocationExceeded: its total is over the distribution type's
+	// allocation for the date (D-148), as ErrAllocationExceeded. Renamed from
+	// over_allocation.
+	TallyAllocationExceeded = "allocation_exceeded"
+	// TallyLimitUnavailable: the network's limit rules failed or panicked, so
+	// there is no allocation to compare with (D-150).
+	TallyLimitUnavailable = "limit_unavailable"
+	// TallySummaryCheckUnavailable: the network's summary check failed,
+	// panicked or gave a reason it does not list, so the root could not be
+	// checked (D-150). With TallyLimitUnavailable, both are listed when both
+	// fail.
+	TallySummaryCheckUnavailable = "summary_check_unavailable"
 )
 
 // NewTallyVoterGroups is what a tally stores of the voter groups it used:
@@ -165,88 +172,6 @@ func scaledMeets(total, eligible *big.Int, threshold math.LegacyDec) bool {
 	lhs := new(big.Int).Mul(total, decimalScale)
 	rhs := new(big.Int).Mul(threshold.BigInt(), eligible)
 	return lhs.Cmp(rhs) >= 0
-}
-
-// GroupSetting is a group's setting as an event shows it: its threshold
-// when enabled, "disabled" otherwise, and "undefined" for a group left out,
-// which a checked configuration never has (D-202).
-func GroupSetting(g *VoterGroup) string {
-	if g == nil {
-		return "undefined"
-	}
-	if !g.Enabled {
-		return "disabled"
-	}
-	if g.Threshold.IsNil() {
-		return "enabled"
-	}
-	return g.Threshold.String()
-}
-
-// LicenseWeightsSetting is the license group's weights and cap as an event
-// shows them: "type=weight" pairs in the configured order, separated by
-// ",", then ";cap=" and the cap (0 for no cap); "undefined" for a group
-// left out (D-202).
-func LicenseWeightsSetting(g *LicenseVoterGroup) string {
-	if g == nil {
-		return "undefined"
-	}
-	parts := make([]string, 0, len(g.Weights))
-	for _, w := range g.Weights {
-		parts = append(parts, w.LicenseType+"="+decString(w.Weight))
-	}
-	return strings.Join(parts, ",") + ";cap=" + decString(g.MaxWeightPerHolder)
-}
-
-// decString is a decimal as text, 0 when nil.
-func decString(d math.LegacyDec) string {
-	if d.IsNil() {
-		return math.LegacyZeroDec().String()
-	}
-	return d.String()
-}
-
-// MaxEventRoots is how many roots a tally or approval event lists by name;
-// the rest are summed (D-81).
-const MaxEventRoots = 10
-
-// RootTotalsString is one root's totals as an event shows them.
-func RootTotalsString(rt RootTally) string {
-	return fmt.Sprintf("%s:vote_count=%d,license_weight=%s,validator_weight=%s,stakeholder_weight=%s,trusted_operator_weight=%s",
-		hex.EncodeToString(rt.Root), rt.VoteCount, decOrZero(rt.LicenseWeight), intOrZero(rt.ValidatorWeight), intOrZero(rt.StakeholderWeight),
-		intOrZero(rt.TrustedOperatorWeight))
-}
-
-// TopRoots orders roots by vote count, most first, then by root bytes, and
-// returns the first MaxEventRoots as text, separated by ";", and the rest
-// summed in the same form with the root "others" (empty when there are
-// none).
-func TopRoots(tallies []RootTally) (top, others string) {
-	s := append([]RootTally(nil), tallies...)
-	sort.SliceStable(s, func(i, j int) bool {
-		if s[i].VoteCount != s[j].VoteCount {
-			return s[i].VoteCount > s[j].VoteCount
-		}
-		return string(s[i].Root) < string(s[j].Root)
-	})
-	parts := make([]string, 0, min(len(s), MaxEventRoots))
-	for i := 0; i < len(s) && i < MaxEventRoots; i++ {
-		parts = append(parts, RootTotalsString(s[i]))
-	}
-	if len(s) <= MaxEventRoots {
-		return strings.Join(parts, ";"), ""
-	}
-	var votes uint64
-	license, validator, stake, trusted := math.LegacyZeroDec(), math.ZeroInt(), math.ZeroInt(), math.ZeroInt()
-	for _, r := range s[MaxEventRoots:] {
-		votes += uint64(r.VoteCount)
-		license = license.Add(decOrZero(r.LicenseWeight))
-		validator = validator.Add(intOrZero(r.ValidatorWeight))
-		stake = stake.Add(intOrZero(r.StakeholderWeight))
-		trusted = trusted.Add(intOrZero(r.TrustedOperatorWeight))
-	}
-	return strings.Join(parts, ";"), fmt.Sprintf("others(%d):vote_count=%d,license_weight=%s,validator_weight=%s,stakeholder_weight=%s,trusted_operator_weight=%s",
-		len(s)-MaxEventRoots, votes, license, validator, stake, trusted)
 }
 
 // JoinsTo reports whether summaryRoot and rewardsRoot are 32-byte words whose

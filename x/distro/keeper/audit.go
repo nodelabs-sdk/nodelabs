@@ -15,24 +15,37 @@ import (
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
-// Audit checks every invariant of the Technical reference (13) over
-// everything the module has stored, every type and date, closed
-// distributions included, and returns every problem it finds, each with its
-// code and the record and what does not agree. It only reads: it writes
-// nothing and emits nothing. It is the call an upgrade handler makes last,
-// through UpgradeAudit, and the one the Audit query is to make; no block step
-// or message calls it.
+// Audit is the module audit. It checks every invariant of the Technical
+// reference (13) over everything the module has stored, every type and date,
+// closed distributions included, and returns every problem it finds, each
+// with its code and the record and what does not agree. It only reads: it
+// writes nothing, emits nothing and logs nothing. It is the call an upgrade
+// handler makes last, through UpgradeAudit, and the one the ModuleAudit query
+// makes; no block step or message calls it.
+//
+// The checks of one distribution and the records stored under its type and
+// date are written once (auditDistribution) and are the same as the
+// DistributionAudit query's. The module audit adds what needs more than one
+// distribution: the order of a type's dates, its finalized run, the module
+// totals, the type records, snapshots and voting agents, the challenges
+// themselves and their supports, the bonds held, and checkOrphans' checks of
+// the records stored under a type and date with no distribution: the keys of
+// its rounds, candidate roots, votes, vote counters, root tallies, tallies,
+// claims records and pruning records, an approved round's tally, and that a
+// tally, claims record, pruning record, entry in ClaimChunksToPrune or
+// challenge index entry has no distribution. Such a round, candidate root,
+// vote, vote counter or root tally is not reported for that alone, and the
+// keys of claim chunks are not checked.
 //
 // It stops, with the context's error, when ctx is cancelled or its deadline
 // passes, checked every auditTick records read. Its work grows with the whole
-// state: it reads each type record, snapshot, distribution, claims record,
-// pruning record and round record once, every claim chunk of every finalized
-// distribution whose chunks are not being pruned, each tally and root tally,
-// every vote, candidate root and counter once for their keys, each challenge and
-// support, and the voting agents and their index. It does not validate the
-// state as genesis: between an upgrade's handler and the next block the
-// state can rightly fail genesis validation, as when a backfilling upgrade
-// leaves the dates to its first BeginBlock.
+// state: it reads each record the module stores, and a distribution's
+// rounds, candidate roots, votes, vote counters, root tallies, tallies,
+// claims record, pruning record and index entries twice, once for that
+// distribution and once by key to find those with no distribution. It does not validate the state as genesis:
+// between an upgrade's handler and the next block the state can rightly fail
+// genesis validation, as when a backfilling upgrade leaves the dates to its
+// first BeginBlock.
 //
 // A distribution that stayed FINALIZED because a closing check failed is not
 // a problem by itself (Technical reference 8.7): EventClosingBlocked
@@ -43,18 +56,32 @@ import (
 // The problems are sorted by code and then detail, so a report reads the same
 // on every node and every run.
 func (k Keeper) Audit(ctx context.Context) ([]types.AuditProblem, error) {
-	a := &auditor{k: k, ctx: ctx}
+	a := &auditor{
+		k: k, ctx: ctx,
+		minted: new(big.Int), finalized: new(big.Int),
+		dists: map[dayKey]bool{}, indexed: map[challengeKey]bool{},
+	}
 	if err := a.run(); err != nil {
 		return nil, err
 	}
-	sort.SliceStable(a.problems, func(i, j int) bool {
-		x, y := a.problems[i], a.problems[j]
-		if x.Code != y.Code {
-			return x.Code < y.Code
-		}
-		return x.Detail < y.Detail
-	})
-	return a.problems, nil
+	return a.sorted(), nil
+}
+
+// AuditDistribution checks everything stored for the distribution under key
+// (auditDistribution: the module audit's checks of one distribution), and
+// returns its problems, sorted as Audit's, and how many records of each kind
+// are stored under its type and date. It only reads. The distribution must
+// exist: the caller reads it first. It stops as Audit does.
+func (k Keeper) AuditDistribution(ctx context.Context, key collections.Pair[string, uint32], d types.Distribution) ([]types.AuditProblem, types.DistributionRecordCounts, error) {
+	a := &auditor{k: k, ctx: ctx}
+	if err := ctx.Err(); err != nil {
+		return nil, types.DistributionRecordCounts{}, err
+	}
+	counts, err := a.auditDistribution(key, d)
+	if err != nil {
+		return nil, counts, err
+	}
+	return a.sorted(), counts, nil
 }
 
 // UpgradeAudit is the audit as the last step of an upgrade that changes the
@@ -74,16 +101,43 @@ func (k Keeper) UpgradeAudit(ctx context.Context) error {
 // context.
 const auditTick = 256
 
-// auditor is one run of the audit.
+// auditor is one run of the module audit or of one distribution's.
 type auditor struct {
 	k        Keeper
 	ctx      context.Context
 	read     int
 	problems []types.AuditProblem
+
+	// Set only for the module audit: the distributions' claimed totals and
+	// finalized reward_totals, the type and date of every distribution, and
+	// every challenge index entry read under a distribution.
+	minted, finalized *big.Int
+	dists             map[dayKey]bool
+	indexed           map[challengeKey]bool
 }
 
 func (a *auditor) add(code, format string, args ...any) {
 	a.problems = append(a.problems, types.AuditProblem{Code: code, Detail: fmt.Sprintf(format, args...)})
+}
+
+// mismatch adds a record stored under the wrong key (one of the ...KeyFault
+// functions' words), with CheckRecordKeys' wording; "" adds nothing.
+func (a *auditor) mismatch(fault string) {
+	if fault != "" {
+		a.add(types.AuditRecordMismatch, "%s", types.ErrRecordMismatch.Wrap(fault))
+	}
+}
+
+// sorted returns the problems sorted by code and then detail.
+func (a *auditor) sorted() []types.AuditProblem {
+	sort.SliceStable(a.problems, func(i, j int) bool {
+		x, y := a.problems[i], a.problems[j]
+		if x.Code != y.Code {
+			return x.Code < y.Code
+		}
+		return x.Detail < y.Detail
+	})
+	return a.problems
 }
 
 // tick counts a record read and returns the context's error every auditTick
@@ -118,16 +172,24 @@ func (a *auditor) run() error {
 	}
 	// The voter groups in coded configuration (D-121, D-155, D-156).
 	if err := types.ValidateVoterGroups(k.config.Voting.Groups); err != nil {
-		a.add(types.AuditVoterGroupsInvalid, "the coded voter groups: %s", err)
+		a.add(types.AuditInvalidVoterGroups, "the coded voter groups: %s", err)
 	} else if err := types.ValidateVoterGroupSettings(k.config.Voting.Groups); err != nil {
-		a.add(types.AuditVoterGroupsInvalid, "the coded voter groups: %s", err)
+		a.add(types.AuditInvalidVoterGroups, "the coded voter groups: %s", err)
 	}
-	// Every record's key fields against its key, and the agent index.
-	keysErr := k.CheckRecordKeys(ctx)
-	if keysErr != nil && !errors.Is(keysErr, types.ErrRecordMismatch) {
-		return keysErr
+	// The records no distribution holds: type records, snapshots, voting
+	// agents and their index.
+	if err := k.Snapshots.Walk(ctx, nil, func(day uint32, s types.Snapshot) (bool, error) {
+		a.mismatch(snapshotKeyFault(day, s))
+		return false, a.tick()
+	}); err != nil {
+		return err
 	}
-	a.addErrors(types.AuditRecordMismatch, keysErr)
+	if err := k.VotingAgents.Walk(ctx, nil, func(agent string, g types.VotingAgent) (bool, error) {
+		a.mismatch(agentKeyFault(agent, g))
+		return false, a.tick()
+	}); err != nil {
+		return err
+	}
 	indexErr := k.CheckVotingIndexes(ctx)
 	if indexErr != nil {
 		var joined interface{ Unwrap() []error }
@@ -142,12 +204,12 @@ func (a *auditor) run() error {
 
 	states := map[string]types.DistributionType{}
 	if err := k.DistributionTypes.Walk(ctx, nil, func(id string, s types.DistributionType) (bool, error) {
+		a.mismatch(typeKeyFault(id, s))
 		states[id] = s
 		return false, a.tick()
 	}); err != nil {
 		return err
 	}
-	minted, finalized := new(big.Int), new(big.Int)
 	var cur string
 	var seenStale bool
 	var finalizedCount uint64
@@ -166,8 +228,12 @@ func (a *auditor) run() error {
 			endType()
 			cur, seenStale, finalizedCount, prev = key.K1(), false, 0, nil
 		}
+		a.dists[dayKeyOf(key)] = true
+		if _, err := a.auditDistribution(key, d); err != nil {
+			return true, err
+		}
 		if distributionKeyMismatch(key, d) != "" {
-			// CheckRecordKeys reported it; its fields cannot be trusted.
+			// Reported; its fields cannot be trusted.
 			return false, nil
 		}
 		where := claimWhere(key)
@@ -199,25 +265,16 @@ func (a *auditor) run() error {
 		}
 		dd := d
 		prev = &dd
-		if err := a.checkDistribution(key, d, minted, finalized); err != nil {
-			return true, err
-		}
 		return false, nil
 	}); err != nil {
 		return err
 	}
 	endType()
 
-	if err := a.checkTotals(minted, finalized); err != nil {
+	if err := a.checkTotals(a.minted, a.finalized); err != nil {
 		return err
 	}
-	if err := a.checkClaimsRecords(); err != nil {
-		return err
-	}
-	if err := a.checkPruning(); err != nil {
-		return err
-	}
-	if err := a.checkTallies(); err != nil {
+	if err := a.checkOrphans(); err != nil {
 		return err
 	}
 	return a.checkChallenges()
@@ -238,10 +295,38 @@ func (a *auditor) checkFinalizedRun(typ string, states map[string]types.Distribu
 	}
 }
 
+// auditDistribution makes every check of the distribution stored under key
+// and of the records stored under its type and date, and counts those
+// records. The module audit and the DistributionAudit query both call it, so
+// their checks of one distribution are the same. A distribution stored under
+// another type or date is reported, and then only its records' keys are
+// checked: its own fields cannot be trusted.
+func (a *auditor) auditDistribution(key collections.Pair[string, uint32], d types.Distribution) (types.DistributionRecordCounts, error) {
+	var n types.DistributionRecordCounts
+	fault := distributionKeyFault(key, d)
+	a.mismatch(fault)
+	ok := fault == ""
+	if ok {
+		if err := a.checkDistribution(key, d); err != nil {
+			return n, err
+		}
+	} else if err := a.checkClaimsKey(key); err != nil {
+		return n, err
+	}
+	for _, check := range []func(collections.Pair[string, uint32], types.Distribution, bool, *types.DistributionRecordCounts) error{
+		a.checkRounds, a.checkVoting, a.checkTallies, a.checkChallengeIndex, a.checkPruning,
+	} {
+		if err := check(key, d, ok, &n); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
 // checkDistribution makes the checks of one distribution stored under its
-// own key, and adds its claimed total to minted and, when it is finalized,
-// its reward_total to finalized.
-func (a *auditor) checkDistribution(key collections.Pair[string, uint32], d types.Distribution, minted, finalized *big.Int) error {
+// own key, and, in the module audit, adds its claimed total to minted and,
+// when it is finalized, its reward_total to finalized.
+func (a *auditor) checkDistribution(key collections.Pair[string, uint32], d types.Distribution) error {
 	k, ctx := a.k, a.ctx
 	where := claimWhere(key)
 	fin := types.IsFinalized(d)
@@ -306,19 +391,19 @@ func (a *auditor) checkDistribution(key collections.Pair[string, uint32], d type
 		if f != "" {
 			a.add(types.AuditApprovedRootMismatch, "%s does not match its approved root: %s", where, f)
 		}
-		if d.Summary != nil && fin {
-			addAmount(finalized, d.Summary.RewardTotal)
+		if d.Summary != nil && fin && a.finalized != nil {
+			addAmount(a.finalized, d.Summary.RewardTotal)
 		}
 	} else if !d.HasNoApprovedRoot() {
 		a.add(types.AuditApprovedRootMismatch, "%s is %s, but has a root, summary_root, rewards_root or summary", where, d.Status.ShortName())
 	}
-	return a.checkClaims(key, d, minted)
+	return a.checkClaims(key, d)
 }
 
 // checkClaims makes the claim checks of one distribution (D-67, D-222):
 // its claims record, its claim chunks against the record, and its status
 // against what has been paid.
-func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Distribution, minted *big.Int) error {
+func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Distribution) error {
 	k, ctx := a.k, a.ctx
 	where := claimWhere(key)
 	fin := types.IsFinalized(d)
@@ -327,6 +412,10 @@ func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Dist
 		return err
 	}
 	has := fault != "missing"
+	if has && fault != "" {
+		// Its fields cannot be trusted; it is reported whatever the status.
+		a.add(types.AuditRecordMismatch, "the claims record under %s does not match its key (%s)", where, fault)
+	}
 	if !fin {
 		if has {
 			a.add(types.AuditClaimsAlreadyRecorded, "%s is %s, but has a claims record", where, d.Status.ShortName())
@@ -345,13 +434,15 @@ func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Dist
 		return nil
 	}
 	if fault != "" {
-		return nil // CheckRecordKeys does not walk claims records: checkClaimsRecords reports it
+		return nil // reported above
 	}
 	if claims.ClaimedRewardTotal.IsNil() || claims.ClaimedRewardTotal.IsNegative() {
 		a.add(types.AuditClaimedTotalMismatch, "%s: its claims record's claimed_reward_total is unset or negative", where)
 		return nil
 	}
-	addAmount(minted, claims.ClaimedRewardTotal)
+	if a.minted != nil {
+		addAmount(a.minted, claims.ClaimedRewardTotal)
+	}
 	if d.Summary == nil {
 		return nil // reported as approved_root_mismatch
 	}
@@ -398,11 +489,279 @@ func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Dist
 		if err != nil {
 			return err
 		}
-		if len(c.reasons) == 0 {
+		if len(c.failed) == 0 {
 			a.add(types.AuditClosingMissed, "%s is FINALIZED with every reward claimed, and every closing check holds", where)
 		}
 	}
 	return nil
+}
+
+// checkClaimsKey reports a claims record stored under key whose own type
+// or date is not the key's, for a distribution whose own fields cannot be
+// trusted, so that checkClaims is not made.
+func (a *auditor) checkClaimsKey(key collections.Pair[string, uint32]) error {
+	_, fault, err := a.k.getClaims(a.ctx, key)
+	if err == nil && fault != "" && fault != "missing" {
+		a.add(types.AuditRecordMismatch, "the claims record under %s does not match its key (%s)", claimWhere(key), fault)
+	}
+	return err
+}
+
+// walkRange walks the records of m in rng, counting each as a read, and
+// returns how many there are.
+func walkRange[K, V any](a *auditor, m collections.Map[K, V], rng collections.Ranger[K], each func(K, V) error) (uint64, error) {
+	var n uint64
+	err := m.Walk(a.ctx, rng, func(key K, v V) (bool, error) {
+		if err := a.tick(); err != nil {
+			return true, err
+		}
+		n++
+		return false, each(key, v)
+	})
+	return n, err
+}
+
+// checkRounds checks each round record of a distribution: it is stored
+// under its own key, and an approved round has its tally and root tally
+// (D-6, D-22): the tally approved it, with the round's root, height and
+// time; the root has a root tally; and it meets every threshold of the
+// tally.
+func (a *auditor) checkRounds(key collections.Pair[string, uint32], _ types.Distribution, ok bool, n *types.DistributionRecordCounts) error {
+	var err error
+	n.RoundCount, err = walkRange(a, a.k.DistributionRounds, collections.NewSuperPrefixedTripleRange[string, uint32, uint32](key.K1(), key.K2()),
+		func(rk collections.Triple[string, uint32, uint32], r types.DistributionRound) error {
+			a.mismatch(roundKeyFault(rk, r))
+			if !ok || len(r.ApprovedRoot) == 0 {
+				return nil
+			}
+			return a.checkApprovedRound(rk, r)
+		})
+	return err
+}
+
+func (a *auditor) checkApprovedRound(key collections.Triple[string, uint32, uint32], r types.DistributionRound) error {
+	k, ctx := a.k, a.ctx
+	where := fmt.Sprintf("approved round %d of %s", key.K3(), claimWhere(collections.Join(key.K1(), key.K2())))
+	t, err := k.Tallies.Get(ctx, key)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		a.add(types.AuditTallyMismatch, "%s has no tally", where)
+		return nil
+	case err != nil:
+		return err
+	}
+	if !t.Approved || !bytes.Equal(t.ApprovedRoot, r.ApprovedRoot) || t.Height != r.ApprovedHeight ||
+		r.ApprovedTime == nil || !t.Time.Equal(*r.ApprovedTime) {
+		a.add(types.AuditTallyMismatch, "%s: its tally is not its approval", where)
+		return nil
+	}
+	rt, err := k.RootTallies.Get(ctx, collections.Join4(key.K1(), key.K2(), key.K3(), r.ApprovedRoot))
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		a.add(types.AuditTallyMismatch, "%s has no root tally for its approved root", where)
+		return nil
+	case err != nil:
+		return err
+	}
+	if !t.VoterGroups.RootMeets(rt) {
+		a.add(types.AuditTallyMismatch, "%s: its approved root's tally does not meet every threshold of its tally", where)
+	}
+	return nil
+}
+
+// checkVoting checks that each candidate root, vote, vote counter and root
+// tally of a distribution is stored under its own key, and counts them.
+func (a *auditor) checkVoting(key collections.Pair[string, uint32], _ types.Distribution, _ bool, n *types.DistributionRecordCounts) error {
+	k := a.k
+	var err error
+	if n.CandidateRootCount, err = walkRange(a, k.CandidateRoots, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, []byte](key.K1(), key.K2()),
+		func(rk collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) error {
+			a.mismatch(candidateRootKeyFault(rk, r))
+			return nil
+		}); err != nil {
+		return err
+	}
+	if n.VoteCount, err = walkRange(a, k.Votes, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string](key.K1(), key.K2()),
+		func(vk collections.Quad[string, uint32, uint32, string], v types.Vote) error {
+			a.mismatch(voteKeyFault(vk, v))
+			return nil
+		}); err != nil {
+		return err
+	}
+	if n.VoteCounterCount, err = walkRange(a, k.VoteCounters, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string](key.K1(), key.K2()),
+		func(ck collections.Quad[string, uint32, uint32, string], c types.VoteCounter) error {
+			a.mismatch(counterKeyFault(ck, c))
+			return nil
+		}); err != nil {
+		return err
+	}
+	n.RootTallyCount, err = walkRange(a, k.RootTallies, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, []byte](key.K1(), key.K2()),
+		func(tk collections.Quad[string, uint32, uint32, []byte], t types.RootTally) error {
+			a.mismatch(rootTallyKeyFault(tk, t))
+			return nil
+		})
+	return err
+}
+
+// checkTallies checks each tally of a distribution: it is stored under its
+// own key, it is of a round the distribution has opened, and it agrees with
+// the distribution and its round (types.CheckTally).
+func (a *auditor) checkTallies(key collections.Pair[string, uint32], d types.Distribution, ok bool, n *types.DistributionRecordCounts) error {
+	k, ctx := a.k, a.ctx
+	var err error
+	n.TallyCount, err = walkRange(a, k.Tallies, collections.NewSuperPrefixedTripleRange[string, uint32, uint32](key.K1(), key.K2()),
+		func(tk collections.Triple[string, uint32, uint32], t types.Tally) error {
+			a.mismatch(tallyKeyFault(tk, t))
+			if !ok {
+				return nil
+			}
+			where := fmt.Sprintf("tally of %s round %d", claimWhere(key), tk.K3())
+			if tk.K3() == 0 || tk.K3() > d.Round {
+				a.add(types.AuditTallyMismatch, "%s: the distribution is in round %d", where, d.Round)
+				return nil
+			}
+			round, err := k.DistributionRounds.Get(ctx, tk)
+			switch {
+			case errors.Is(err, collections.ErrNotFound):
+				return nil // round_record_missing
+			case err != nil:
+				return err
+			}
+			if err := types.CheckTally(t, d, round); err != nil {
+				a.add(types.AuditTallyMismatch, "%s: %s", where, err)
+			}
+			return nil
+		})
+	return err
+}
+
+// checkChallengeIndex checks a distribution's challenges, as its entries in
+// ChallengesByDistribution name them (D-49): each entry has its challenge,
+// no finalized date has one OPEN or UNDER_REVIEW, and open_challenge_count is
+// the number OPEN or UNDER_REVIEW. A challenge missing from the index needs
+// every challenge read: the module audit reports it (checkChallenges).
+func (a *auditor) checkChallengeIndex(key collections.Pair[string, uint32], d types.Distribution, ok bool, n *types.DistributionRecordCounts) error {
+	var open uint64
+	var err error
+	n.ChallengeCount, err = walkRange(a, collections.Map[collections.Triple[string, uint32, uint64], collections.NoValue](a.k.ChallengesByDistribution), collections.NewSuperPrefixedTripleRange[string, uint32, uint64](key.K1(), key.K2()),
+		func(ik collections.Triple[string, uint32, uint64], _ collections.NoValue) error {
+			c, found, err := a.indexedChallenge(ik)
+			if err != nil || !found {
+				return err
+			}
+			if !types.IsUnresolved(c.Status) {
+				return nil
+			}
+			open++
+			if ok && types.IsFinalized(d) {
+				a.add(types.AuditChallengeStillOpen, "challenge %d on %s is %s, but the date is %s", ik.K3(), claimWhere(key), c.Status.ShortName(), d.Status.ShortName())
+			}
+			return nil
+		})
+	if err != nil {
+		return err
+	}
+	if ok && uint64(d.OpenChallengeCount) != open {
+		a.add(types.AuditOpenChallengeMismatch, "%s has open_challenge_count %d, and %d challenges OPEN or UNDER_REVIEW", claimWhere(key), d.OpenChallengeCount, open)
+	}
+	return nil
+}
+
+// indexedChallenge reads the challenge a ChallengesByDistribution entry
+// names, and reports the entry when there is no such challenge on its type
+// and date. The module audit notes each entry, to find the challenges
+// missing from the index.
+func (a *auditor) indexedChallenge(ik collections.Triple[string, uint32, uint64]) (types.Challenge, bool, error) {
+	if a.indexed != nil {
+		a.indexed[challengeKey{ik.K1(), ik.K2(), ik.K3()}] = true
+	}
+	c, err := a.k.Challenges.Get(a.ctx, ik.K3())
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+	case err != nil:
+		return c, false, err
+	case c.DistributionType == ik.K1() && c.Day == ik.K2():
+		return c, true, nil
+	}
+	a.add(types.AuditRecordMismatch, "the challenge index entry %s/%d has no matching challenge", claimWhere(collections.Join(ik.K1(), ik.K2())), ik.K3())
+	return c, false, nil
+}
+
+// checkPruning counts a distribution's claim chunks, and checks its pruning
+// record (D-169, D-188, D-222) and its place in ClaimChunksToPrune, which
+// holds exactly the CLOSED distributions with a claim chunk left whose chunks
+// may be pruned.
+func (a *auditor) checkPruning(key collections.Pair[string, uint32], d types.Distribution, ok bool, n *types.DistributionRecordCounts) error {
+	k, ctx := a.k, a.ctx
+	where := claimWhere(key)
+	var err error
+	if n.ClaimChunkCount, err = walkRange(a, k.ClaimChunks, collections.NewSuperPrefixedTripleRange[string, uint32, uint64](key.K1(), key.K2()),
+		func(collections.Triple[string, uint32, uint64], types.ClaimChunk) error { return nil }); err != nil {
+		return err
+	}
+	p, err := k.DistributionPruning.Get(ctx, key)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+	case err != nil:
+		return err
+	default:
+		if f := types.PruningKeyMismatch(key.K1(), key.K2(), p); f != "" {
+			a.add(types.AuditRecordMismatch, "the pruning record under %s does not match its key (%s)", where, f)
+		} else if ok {
+			a.checkPruningRecord(where, d, p, n)
+		}
+	}
+	inSet, err := k.ClaimChunksToPrune.Has(ctx, key)
+	if err != nil || !ok {
+		return err
+	}
+	chunk := n.ClaimChunkCount > 0
+	if inSet && (d.Status != types.StatusClosed || !chunk) {
+		a.add(types.AuditPruningMismatch, "%s is in ClaimChunksToPrune, but is not a CLOSED distribution with a claim chunk", where)
+	}
+	if inSet || d.Status != types.StatusClosed || !chunk {
+		return nil
+	}
+	c, fault, err := k.getClaims(ctx, key)
+	if err != nil || fault != "" || !types.ClaimChunksPrunable(d, &c) {
+		return err // a faulty one is reported by the claim checks; pruning keeps its chunks
+	}
+	a.add(types.AuditPruningMismatch, "%s is CLOSED with claim chunks left, but is not in ClaimChunksToPrune", where)
+	return nil
+}
+
+// checkPruningRecord checks a pruning record stored under its own key
+// against its distribution and what is left of each kind it prunes.
+func (a *auditor) checkPruningRecord(where string, d types.Distribution, p types.DistributionPruning, n *types.DistributionRecordCounts) {
+	if p.Votes == nil && p.VoteCounters == nil && p.ClaimChunks == nil {
+		a.add(types.AuditPruningMismatch, "%s has a pruning record with no kind set", where)
+	}
+	if (p.Votes != nil || p.VoteCounters != nil) && !types.IsFinalized(d) {
+		a.add(types.AuditPruningMismatch, "%s is %s, but its votes or vote counters are being pruned", where, d.Status.ShortName())
+	}
+	if p.ClaimChunks != nil && d.Status != types.StatusClosed {
+		a.add(types.AuditPruningMismatch, "%s is %s, but its claim chunks are being pruned", where, d.Status.ShortName())
+	}
+	for _, kind := range []struct {
+		name string
+		pr   *types.PruningProgress
+		left bool
+	}{
+		{"votes", p.Votes, n.VoteCount > 0},
+		{"vote_counters", p.VoteCounters, n.VoteCounterCount > 0},
+		{"claim_chunks", p.ClaimChunks, n.ClaimChunkCount > 0},
+	} {
+		if kind.pr == nil {
+			continue
+		}
+		if err := types.ValidatePruningProgress(kind.pr); err != nil {
+			a.add(types.AuditPruningMismatch, "%s: its %s pruning: %s", where, kind.name, err)
+			continue
+		}
+		if (kind.pr.FinishedHeight > 0) == kind.left {
+			a.add(types.AuditPruningMismatch, "%s: its %s pruning has finished_height %d, and some are left: %t", where, kind.name, kind.pr.FinishedHeight, kind.left)
+		}
+	}
 }
 
 // checkTotals compares the module totals with the sums over the
@@ -424,232 +783,123 @@ func (a *auditor) checkTotals(minted, finalized *big.Int) error {
 	return nil
 }
 
-// checkClaimsRecords reports a claims record stored under another key, or
-// with no distribution.
-func (a *auditor) checkClaimsRecords() error {
-	k, ctx := a.k, a.ctx
-	return k.DistributionClaims.Walk(ctx, nil, func(key collections.Pair[string, uint32], c types.DistributionClaims) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
+// checkOrphans checks the records stored under a type and date that has no
+// distribution: auditDistribution checked all the others. Each round,
+// candidate root, vote, vote counter, root tally, tally, claims record and
+// pruning record is checked against its key; a round with an approved root
+// has its tally and root tally checked (checkApprovedRound); and a tally,
+// claims record, pruning record, entry in ClaimChunksToPrune or challenge
+// index entry is reported for having no distribution. A round, candidate
+// root, vote, vote counter or root tally is not reported for having none,
+// and claim chunks are not read. Their keys alone tell whether there is a
+// distribution, so the walks read each record of the module's distributions
+// again.
+func (a *auditor) checkOrphans() error {
+	k := a.k
+	orphan := func(typ string, day uint32) bool { return !a.dists[dayKey{typ, day}] }
+	if _, err := walkRange(a, k.DistributionRounds, nil, func(key collections.Triple[string, uint32, uint32], r types.DistributionRound) error {
+		if !orphan(key.K1(), key.K2()) {
+			return nil
+		}
+		a.mismatch(roundKeyFault(key, r))
+		if len(r.ApprovedRoot) == 0 {
+			return nil
+		}
+		return a.checkApprovedRound(key, r)
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.CandidateRoots, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) error {
+		if orphan(key.K1(), key.K2()) {
+			a.mismatch(candidateRootKeyFault(key, r))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.Votes, nil, func(key collections.Quad[string, uint32, uint32, string], v types.Vote) error {
+		if orphan(key.K1(), key.K2()) {
+			a.mismatch(voteKeyFault(key, v))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.VoteCounters, nil, func(key collections.Quad[string, uint32, uint32, string], c types.VoteCounter) error {
+		if orphan(key.K1(), key.K2()) {
+			a.mismatch(counterKeyFault(key, c))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.RootTallies, nil, func(key collections.Quad[string, uint32, uint32, []byte], t types.RootTally) error {
+		if orphan(key.K1(), key.K2()) {
+			a.mismatch(rootTallyKeyFault(key, t))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.Tallies, nil, func(key collections.Triple[string, uint32, uint32], t types.Tally) error {
+		if orphan(key.K1(), key.K2()) {
+			a.mismatch(tallyKeyFault(key, t))
+			a.add(types.AuditTallyMismatch, "tally of %s round %d: no distribution", claimWhere(collections.Join(key.K1(), key.K2())), key.K3())
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, k.DistributionClaims, nil, func(key collections.Pair[string, uint32], c types.DistributionClaims) error {
+		if !orphan(key.K1(), key.K2()) {
+			return nil
 		}
 		if f := types.ClaimsKeyMismatch(key.K1(), key.K2(), c); f != "" {
 			a.add(types.AuditRecordMismatch, "the claims record under %s does not match its key (%s)", claimWhere(key), f)
 		}
-		has, err := k.Distributions.Has(ctx, key)
-		if err != nil {
-			return true, err
-		}
-		if !has {
-			a.add(types.AuditClaimsAlreadyRecorded, "%s has a claims record, but no distribution", claimWhere(key))
-		}
-		return false, nil
-	})
-}
-
-// checkPruning checks each pruning record (D-169, D-188, D-222) and
-// ClaimChunksToPrune.
-func (a *auditor) checkPruning() error {
-	k, ctx := a.k, a.ctx
-	err := k.DistributionPruning.Walk(ctx, nil, func(key collections.Pair[string, uint32], p types.DistributionPruning) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
-		}
-		where := claimWhere(key)
-		if f := types.PruningKeyMismatch(key.K1(), key.K2(), p); f != "" {
-			a.add(types.AuditRecordMismatch, "the pruning record under %s does not match its key (%s)", where, f)
-			return false, nil
-		}
-		d, err := k.Distributions.Get(ctx, key)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			a.add(types.AuditPruningMismatch, "%s has a pruning record, but no distribution", where)
-			return false, nil
-		case err != nil:
-			return true, err
-		}
-		if p.Votes == nil && p.VoteCounters == nil && p.ClaimChunks == nil {
-			a.add(types.AuditPruningMismatch, "%s has a pruning record with no kind set", where)
-		}
-		if (p.Votes != nil || p.VoteCounters != nil) && !types.IsFinalized(d) {
-			a.add(types.AuditPruningMismatch, "%s is %s, but its votes or vote counters are being pruned", where, d.Status.ShortName())
-		}
-		if p.ClaimChunks != nil && d.Status != types.StatusClosed {
-			a.add(types.AuditPruningMismatch, "%s is %s, but its claim chunks are being pruned", where, d.Status.ShortName())
-		}
-		kinds := []struct {
-			name string
-			pr   *types.PruningProgress
-			left func() (bool, error)
-		}{
-			{"votes", p.Votes, func() (bool, error) {
-				return anyKey(ctx, k.Votes, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string](key.K1(), key.K2()))
-			}},
-			{"vote_counters", p.VoteCounters, func() (bool, error) {
-				return anyKey(ctx, k.VoteCounters, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string](key.K1(), key.K2()))
-			}},
-			{"claim_chunks", p.ClaimChunks, func() (bool, error) { return k.hasClaimChunk(ctx, key.K1(), key.K2()) }},
-		}
-		for _, kind := range kinds {
-			if kind.pr == nil {
-				continue
-			}
-			if err := types.ValidatePruningProgress(kind.pr); err != nil {
-				a.add(types.AuditPruningMismatch, "%s: its %s pruning: %s", where, kind.name, err)
-				continue
-			}
-			left, err := kind.left()
-			if err != nil {
-				return true, err
-			}
-			if (kind.pr.FinishedHeight > 0) == left {
-				a.add(types.AuditPruningMismatch, "%s: its %s pruning has finished_height %d, and some are left: %t", where, kind.name, kind.pr.FinishedHeight, left)
-			}
-		}
-		return false, nil
-	})
-	if err != nil {
+		a.add(types.AuditClaimsAlreadyRecorded, "%s has a claims record, but no distribution", claimWhere(key))
+		return nil
+	}); err != nil {
 		return err
 	}
-	// ClaimChunksToPrune holds exactly the CLOSED distributions with a claim
-	// chunk left whose chunks may be pruned.
-	inSet := map[dayKey]bool{}
-	if err := k.ClaimChunksToPrune.Walk(ctx, nil, func(key collections.Pair[string, uint32]) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
+	if _, err := walkRange(a, k.DistributionPruning, nil, func(key collections.Pair[string, uint32], p types.DistributionPruning) error {
+		if !orphan(key.K1(), key.K2()) {
+			return nil
 		}
-		inSet[dayKeyOf(key)] = true
-		d, err := k.Distributions.Get(ctx, key)
-		if err != nil && !errors.Is(err, collections.ErrNotFound) {
-			return true, err
+		if f := types.PruningKeyMismatch(key.K1(), key.K2(), p); f != "" {
+			a.add(types.AuditRecordMismatch, "the pruning record under %s does not match its key (%s)", claimWhere(key), f)
+			return nil
 		}
-		chunk, cerr := k.hasClaimChunk(ctx, key.K1(), key.K2())
-		if cerr != nil {
-			return true, cerr
-		}
-		if err != nil || d.Status != types.StatusClosed || !chunk {
+		a.add(types.AuditPruningMismatch, "%s has a pruning record, but no distribution", claimWhere(key))
+		return nil
+	}); err != nil {
+		return err
+	}
+	if _, err := walkRange(a, collections.Map[collections.Pair[string, uint32], collections.NoValue](k.ClaimChunksToPrune), nil, func(key collections.Pair[string, uint32], _ collections.NoValue) error {
+		if orphan(key.K1(), key.K2()) {
 			a.add(types.AuditPruningMismatch, "%s is in ClaimChunksToPrune, but is not a CLOSED distribution with a claim chunk", claimWhere(key))
 		}
-		return false, nil
+		return nil
 	}); err != nil {
 		return err
 	}
-	return k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
+	_, err := walkRange(a, collections.Map[collections.Triple[string, uint32, uint64], collections.NoValue](k.ChallengesByDistribution), nil, func(key collections.Triple[string, uint32, uint64], _ collections.NoValue) error {
+		if !orphan(key.K1(), key.K2()) {
+			return nil
 		}
-		if d.Status != types.StatusClosed || inSet[dayKeyOf(key)] {
-			return false, nil
-		}
-		c, fault, err := k.getClaims(ctx, key)
-		if err != nil || fault != "" {
-			return err != nil, err
-		}
-		if !types.ClaimChunksPrunable(d, &c) {
-			return false, nil // reported by the claim checks; pruning keeps its chunks
-		}
-		chunk, err := k.hasClaimChunk(ctx, key.K1(), key.K2())
-		if err != nil {
-			return true, err
-		}
-		if chunk {
-			a.add(types.AuditPruningMismatch, "%s is CLOSED with claim chunks left, but is not in ClaimChunksToPrune", claimWhere(key))
-		}
-		return false, nil
-	})
-}
-
-// anyKey reports whether a map has a key under prefix, reading at most one.
-func anyKey[K, V any](ctx context.Context, m collections.Map[K, V], prefix collections.Ranger[K]) (bool, error) {
-	it, err := m.Iterate(ctx, prefix)
-	if err != nil {
-		return false, err
-	}
-	defer it.Close()
-	return it.Valid(), nil
-}
-
-// checkTallies checks each tally against its distribution and round
-// (types.CheckTally), and each approved round's tally and root tally (D-6,
-// D-22): the tally approved it, with the round's root, height and time; the
-// root has a root tally; and it meets every threshold of the tally.
-func (a *auditor) checkTallies() error {
-	k, ctx := a.k, a.ctx
-	if err := k.Tallies.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], t types.Tally) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
-		}
-		where := fmt.Sprintf("tally of %s round %d", claimWhere(collections.Join(key.K1(), key.K2())), key.K3())
-		d, err := k.Distributions.Get(ctx, collections.Join(key.K1(), key.K2()))
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			a.add(types.AuditTallyMismatch, "%s: no distribution", where)
-			return false, nil
-		case err != nil:
-			return true, err
-		}
-		if key.K3() == 0 || key.K3() > d.Round {
-			a.add(types.AuditTallyMismatch, "%s: the distribution is in round %d", where, d.Round)
-			return false, nil
-		}
-		round, err := k.DistributionRounds.Get(ctx, key)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			return false, nil // round_record_missing
-		case err != nil:
-			return true, err
-		}
-		if err := types.CheckTally(t, d, round); err != nil {
-			a.add(types.AuditTallyMismatch, "%s: %s", where, err)
-		}
-		return false, nil
-	}); err != nil {
+		_, _, err := a.indexedChallenge(key)
 		return err
-	}
-	return k.DistributionRounds.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.DistributionRound) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
-		}
-		if len(r.ApprovedRoot) == 0 {
-			return false, nil
-		}
-		where := fmt.Sprintf("approved round %d of %s", key.K3(), claimWhere(collections.Join(key.K1(), key.K2())))
-		t, err := k.Tallies.Get(ctx, key)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			a.add(types.AuditTallyMismatch, "%s has no tally", where)
-			return false, nil
-		case err != nil:
-			return true, err
-		}
-		if !t.Approved || !bytes.Equal(t.ApprovedRoot, r.ApprovedRoot) || t.Height != r.ApprovedHeight ||
-			r.ApprovedTime == nil || !t.Time.Equal(*r.ApprovedTime) {
-			a.add(types.AuditTallyMismatch, "%s: its tally is not its approval", where)
-			return false, nil
-		}
-		rt, err := k.RootTallies.Get(ctx, collections.Join4(key.K1(), key.K2(), key.K3(), r.ApprovedRoot))
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-			a.add(types.AuditTallyMismatch, "%s has no root tally for its approved root", where)
-			return false, nil
-		case err != nil:
-			return true, err
-		}
-		if !t.VoterGroups.RootMeets(rt) {
-			a.add(types.AuditTallyMismatch, "%s: its approved root's tally does not meet every threshold of its tally", where)
-		}
-		return false, nil
 	})
+	return err
 }
 
-// checkChallenges checks the challenges (D-49): each is stored under its own
-// id, on a date that exists, and in ChallengesByDistribution; no finalized
-// date has one OPEN or UNDER_REVIEW; each date's open_challenge_count is the
-// number it has; each support's challenge exists; and the module account
-// holds the bonds of the OPEN and UNDER_REVIEW ones.
+// checkChallenges checks the challenges themselves (D-49): each is stored
+// under its own id, on a date that exists, and in ChallengesByDistribution;
+// each support's challenge exists; and the module account holds the bonds of
+// the OPEN and UNDER_REVIEW ones. The checks of each date's challenges are
+// auditDistribution's.
 func (a *auditor) checkChallenges() error {
 	k, ctx := a.k, a.ctx
-	open := map[dayKey]uint64{}
-	index := map[challengeKey]bool{}
 	held := sdk.NewCoins()
 	if err := k.Challenges.Walk(ctx, nil, func(id uint64, c types.Challenge) (bool, error) {
 		if err := a.tick(); err != nil {
@@ -658,56 +908,16 @@ func (a *auditor) checkChallenges() error {
 		if c.Id != id {
 			a.add(types.AuditRecordMismatch, "the challenge stored under %d has id %d", id, c.Id)
 		}
-		index[challengeKey{c.DistributionType, c.Day, id}] = true
 		key := collections.Join(c.DistributionType, c.Day)
-		d, err := k.Distributions.Get(ctx, key)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
+		if !a.indexed[challengeKey{c.DistributionType, c.Day, id}] {
+			a.add(types.AuditRecordMismatch, "challenge %d on %s is missing from the challenge index", id, claimWhere(key))
+		}
+		if !a.dists[dayKeyOf(key)] {
 			a.add(types.AuditRecordMismatch, "challenge %d is on %s, which has no distribution", id, claimWhere(key))
 			return false, nil
-		case err != nil:
-			return true, err
 		}
-		if !types.IsUnresolved(c.Status) {
-			return false, nil
-		}
-		if !c.Bond.Amount.IsNil() && c.Bond.Amount.IsPositive() && c.Bond.Validate() == nil {
+		if types.IsUnresolved(c.Status) && !c.Bond.Amount.IsNil() && c.Bond.Amount.IsPositive() && c.Bond.Validate() == nil {
 			held = held.Add(c.Bond)
-		}
-		if types.IsFinalized(d) {
-			a.add(types.AuditChallengeStillOpen, "challenge %d on %s is %s, but the date is %s", id, claimWhere(key), c.Status.ShortName(), d.Status.ShortName())
-		}
-		open[dayKeyOf(key)]++
-		return false, nil
-	}); err != nil {
-		return err
-	}
-	if err := k.ChallengesByDistribution.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint64]) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
-		}
-		ck := challengeKey{key.K1(), key.K2(), key.K3()}
-		if !index[ck] {
-			a.add(types.AuditRecordMismatch, "the challenge index entry %s/%d has no matching challenge", claimWhere(collections.Join(key.K1(), key.K2())), key.K3())
-		}
-		delete(index, ck)
-		return false, nil
-	}); err != nil {
-		return err
-	}
-	// The problems are sorted at the end, so the map's order does not
-	// matter.
-	for key := range index {
-		a.add(types.AuditRecordMismatch, "challenge %d on %s is missing from the challenge index", key.id, claimWhere(collections.Join(key.typ, key.day)))
-	}
-	// open_challenge_count, for every date: those with open challenges, and
-	// those whose count is above 0.
-	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if err := a.tick(); err != nil {
-			return true, err
-		}
-		if n := open[dayKeyOf(key)]; uint64(d.OpenChallengeCount) != n {
-			a.add(types.AuditOpenChallengeMismatch, "%s has open_challenge_count %d, and %d challenges OPEN or UNDER_REVIEW", claimWhere(key), d.OpenChallengeCount, n)
 		}
 		return false, nil
 	}); err != nil {

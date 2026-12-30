@@ -62,7 +62,7 @@ type Keeper struct {
 	// operator per round, replaced by its next vote in the same round
 	// (D-14, D-15); a new round leaves earlier rounds' votes in place. They
 	// are pruned, every round's, once the distribution is finalized, and
-	// never before (pruneVotes, D-169).
+	// never before (planVotes, D-169).
 	Votes collections.Map[collections.Quad[string, uint32, uint32, string], types.Vote]
 	// CandidateRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.
@@ -206,8 +206,8 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // SetQueryOptions gives the keeper the node's query options, the
 // distro.queries section of its app.toml (types.ReadQueryOptions reads them
 // from the app options the node's app constructor is given): the largest
-// page of a paged query, and whether the node answers Audit, TallyPreview
-// and ChallengeSupport. Without a call the keeper uses
+// page of a paged query, and whether the node answers ModuleAudit,
+// DistributionAudit, TallyPreview and ChallengeSupport. Without a call the keeper uses
 // types.DefaultQueryOptions. Options that fail Validate are refused, and the
 // node must not start with them. Call it once, when the app is built, before
 // the node serves queries.
@@ -256,27 +256,27 @@ func (k Keeper) QueryOptions() types.QueryOptions { return k.wiring.queries }
 //     with its number, its effective date, the distribution types it lists
 //     and their reward types, from which each type's first and last dates
 //     are worked out once, here (types.NewTypeDefinitions). NewKeeper
-//     panics, with ErrInvalidTypeConfig, on none or on an invalid one.
+//     panics, with ErrInvalidConfig, on none or on an invalid one.
 //     Nothing about the algorithms is stored; the checks against state run
 //     after genesis and at the first block after each start (D-194).
 //   - limitRules is its emission schedule and limit rules (D-61, D-199);
 //     required: NewKeeper panics without them.
 //   - summaryCheck is its summary check (D-198); required: a network with no
 //     rules of its own passes types.NoSummaryCheck{}. NewKeeper panics,
-//     with ErrInvalidTypeConfig, without one, or on a reason its Reasons
+//     with ErrInvalidConfig, without one, or on a reason its Reasons
 //     method lists that breaks the reason rules
 //     (types.ValidateSummaryCheckReasons).
 //   - claimCheck is its own claim check (D-179), or nil for none: it runs
 //     once for each valid reward of a claim that is not already paid, on a
 //     copy of state that is thrown away, and can only refuse; NewKeeper
-//     panics with ErrInvalidTypeConfig, naming the reason, if a reason its
+//     panics with ErrInvalidConfig, naming the reason, if a reason its
 //     Reasons method lists is badly named, starts with the claim category or
 //     is listed twice (types.ValidateClaimReasons).
 //   - networkActions are its own actions (D-182), or none: they join the
 //     module's vocabulary, module-wide like the module's own, and are
 //     granted, revoked, queried and checked like the module's own
 //     (RequireAction, HasAction); NewKeeper panics with
-//     ErrInvalidTypeConfig, naming the action, on one that is badly named,
+//     ErrInvalidConfig, naming the action, on one that is badly named,
 //     repeats another action or starts with a category the module uses
 //     (types.ValidateNetworkActions).
 //   - treeFormats is its list of SDK Tree Format versions, each with its
@@ -323,7 +323,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		panic(err)
 	}
 	if len(algorithms) == 0 {
-		panic(types.ErrInvalidTypeConfig.Wrap("no algorithm is given: a network defines at least one"))
+		panic(types.ErrInvalidConfig.Wrap("no algorithm is given: a network defines at least one"))
 	}
 	defs, err := types.NewTypeDefinitions(algorithms, config.Limits.AllowLongRewardTypeIds)
 	if err != nil {
@@ -351,7 +351,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		}
 	}
 	if limitRules == nil {
-		panic(types.ErrInvalidTypeConfig.Wrap("no limit rules are given: every network supplies its emission schedule and limit rules"))
+		panic(types.ErrInvalidConfig.Wrap("no limit rules are given: every network supplies its emission schedule and limit rules"))
 	}
 	// The summary check lists every reason it can give, read once; a badly
 	// named or repeated one stops the node, as a claim check's does.

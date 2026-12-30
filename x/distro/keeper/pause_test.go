@@ -110,7 +110,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 
 	ctx := lc.blockAtString(t, "2026-11-24T00:00:02Z")
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-20").Status, "not tallied: paused")
-	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
 	// Votes go on: another operator votes at 03:00.
@@ -137,8 +137,9 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	lc.blockAtString(t, "2026-11-24T15:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-20").Status)
 	requireTime(t, at(t, "2026-11-24T15:00:03Z"), lc.round(t, "2026-11-20", 1).ApprovedTime)
-	requireTime(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "Nov 20's approval + 12 h")
+	requireTime(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime, "an approval moves no other date")
 	lc.run(t, at(t, "2026-11-24T16:00:02Z"), at(t, "2026-11-25T03:00:00Z"), time.Hour, nil)
+	requireTime(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "held when due: Nov 20's approval + 12 h")
 	lc.blockAtString(t, "2026-11-25T03:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-21").Status)
 
@@ -159,7 +160,7 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 			// The APPROVED dates as the resume will find them, on a branch
 			// of the state at the resume's block.
 			branch, _ := lc.Ctx.CacheContext()
-			branch = branch.WithBlockHeight(lc.height + 1).WithBlockTime(at(t, "2026-11-28T08:00:00Z")).WithEventManager(sdk.NewEventManager())
+			branch = branch.WithBlockHeight(lc.height + 1).WithBlockTime(at(t, "2026-11-28T08:00:00Z")).WithEventManager(checkedEvents(t))
 			var approved []types.Distribution
 			require.NoError(t, lc.Keeper.Distributions.Walk(branch, collections.NewPrefixedPairRange[string, uint32]("network"),
 				func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
@@ -456,7 +457,7 @@ func TestPauseCoversItsDatesAndResumeExtendsOnce(t *testing.T) {
 	ctx = cf.block(t, "2026-11-10T02:00:00Z")
 	require.Equal(t, []string{"network/2026-11-01", "network/2026-11-02"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
 	require.Equal(t, types.StatusApproved, statusOf(t, cf.Fixture, "network", "2026-11-03"), "paused")
-	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
 	ctx = cf.block(t, "2026-11-11T00:00:05Z")

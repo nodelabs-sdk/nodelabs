@@ -26,12 +26,14 @@ import (
 // prefix byte, repeats included (prefixOps counts distinct keys).
 func rawReads(t testing.TB, f *keepertest.Fixture, fn func()) map[byte]int {
 	t.Helper()
-	var trace bytes.Buffer
-	f.Store.SetTracer(&trace)
-	fn()
-	f.Store.SetTracer(nil)
+	return countRawReads(t, storeTrace(f, fn))
+}
+
+// countRawReads is rawReads over a trace already taken.
+func countRawReads(t testing.TB, trace []byte) map[byte]int {
+	t.Helper()
 	out := map[byte]int{}
-	dec := json.NewDecoder(&trace)
+	dec := json.NewDecoder(bytes.NewReader(trace))
 	for dec.More() {
 		var o struct {
 			Operation string `json:"operation"`
@@ -242,7 +244,7 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 		bad.Summary = &summary
 		setDistribution(t, lc.Fixture, bad)
 		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
-		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
+		require.ErrorIs(t, err, types.ErrUnsupportedTreeFormat, "version %d", v)
 	}
 	setDistribution(t, lc.Fixture, d)
 

@@ -121,7 +121,7 @@ func TestBondAccountMovements(t *testing.T) {
 		ctx, id := filed(t, cf)
 		before, burned := balances(cf.Fixture)
 		c := challengeOf(t, cf.Fixture, id)
-		ctx = ctx.WithEventManager(sdk.NewEventManager())
+		ctx = ctx.WithEventManager(checkedEvents(t))
 		_, err := keeper.NewMsgServerImpl(cf.Keeper).RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
 			DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "fine"})
 		require.ErrorIs(t, err, types.ErrInvalidSlashFraction)
@@ -156,11 +156,11 @@ func TestBondAccountMovements(t *testing.T) {
 				c.unavailable(cf)
 				p, err := cf.Keeper.GetParams(ctx)
 				require.NoError(t, err)
-				require.ErrorIs(t, cf.reject(ctx.WithEventManager(sdk.NewEventManager()), id, "0.5", nil), types.ErrSlashDestinationUnavailable,
+				require.ErrorIs(t, cf.reject(ctx.WithEventManager(checkedEvents(t)), id, "0.5", nil), types.ErrSlashDestinationUnavailable,
 					"the destination is one a rejection that slashes can't use: %s", p.Challenges.Slashing.Destination)
 			}
 			before, burned := balances(cf.Fixture)
-			ctx = ctx.WithEventManager(sdk.NewEventManager())
+			ctx = ctx.WithEventManager(checkedEvents(t))
 			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
 			require.NoError(t, err)
 			moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
@@ -234,7 +234,7 @@ func TestGenesisTurnsAccountIntoBondAccount(t *testing.T) {
 		"distro_bonds, no permissions": authtypes.NewModuleAccount(base(), types.BondAccountName),
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := keepertest.NewFixture(t)
+			f := newFixture(t)
 			f.Accounts.Stored[addr.String()] = acc
 			f.Bank.Fund(addr.String(), stake(60))
 			require.NotPanics(t, func() { require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f))) })
@@ -253,7 +253,7 @@ func TestGenesisTurnsAccountIntoBondAccount(t *testing.T) {
 		})
 	}
 
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	require.Nil(t, f.Accounts.Stored[addr.String()])
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f)))
 	macc, ok := f.Accounts.Stored[addr.String()].(sdk.ModuleAccountI)
@@ -299,7 +299,7 @@ func TestBondsReadFromBondAccount(t *testing.T) {
 }
 
 // A filing's bond must be exactly challenges.bond: a higher, lower,
-// missing or other bond fails with ErrChallengeBondMismatch, giving the
+// missing or other bond fails with ErrWrongChallengeBond, giving the
 // current bond, and moves no coin; so does a message signed before
 // governance changed the bond. The exact bond is taken.
 func TestFileChallengeBondMismatch(t *testing.T) {
@@ -316,7 +316,7 @@ func TestFileChallengeBondMismatch(t *testing.T) {
 		seq, err := cf.Keeper.ChallengeSeq.Peek(cf.Ctx)
 		require.NoError(t, err)
 		err = file(ctx, bond)
-		require.ErrorIs(t, err, types.ErrChallengeBondMismatch, "%s", bond)
+		require.ErrorIs(t, err, types.ErrWrongChallengeBond, "%s", bond)
 		require.ErrorContains(t, err, "challenges.bond, is "+current)
 		require.Equal(t, before, cf.Bank.Balances)
 		require.Equal(t, burned, cf.Bank.Burned)
@@ -353,9 +353,11 @@ func TestFileChallengeBondMismatch(t *testing.T) {
 // Each of the seven messages about a challenge names the challenged
 // distribution, its type and date: right, the message goes through; a
 // wrong or missing type or a wrong date fails with
-// ErrChallengeDistributionMismatch, and a missing or malformed date with
-// ErrInvalidDate, changing nothing: no coin, no record, no event. The
-// check comes before the signer's grant.
+// ErrChallengeDistributionMismatch, whose text gives the challenge's own
+// type and date, and a missing or malformed date with ErrInvalidDate,
+// changing nothing: no coin, no record, no event. The check comes after the
+// challenge is read, so a missing type on a challenge that does not exist
+// is ErrChallengeNotFound, and before the signer's grant.
 func TestChallengeDistributionNamed(t *testing.T) {
 	type send func(ms types.MsgServer, ctx sdk.Context, cf *challengeFixture, id uint64, typ, date string) error
 	supporter := sample.AccAddress()
@@ -425,7 +427,9 @@ func TestChallengeDistributionNamed(t *testing.T) {
 				ctx := cf.tx(t, "2026-11-10T00:40:00Z")
 				err := m.send(ms, ctx, cf, id, w.typ, w.date)
 				require.ErrorIs(t, err, w.want, "%q %q", w.typ, w.date)
-				if w.want == types.ErrChallengeDistributionMismatch && w.typ != "" {
+				if w.want == types.ErrChallengeDistributionMismatch {
+					// The text gives the challenge's own type and date, a
+					// missing type included.
 					require.ErrorContains(t, err, "challenge "+strconv.FormatUint(id, 10)+" is on network 2026-11-02")
 				}
 				require.Equal(t, c, challengeOf(t, cf.Fixture, id))
@@ -434,6 +438,11 @@ func TestChallengeDistributionNamed(t *testing.T) {
 				require.Len(t, supportersOf(t, cf.Fixture, id), supporters)
 				require.Empty(t, ctx.EventManager().Events())
 			}
+			// A missing type on a challenge that does not exist: the
+			// challenge is read first.
+			err := m.send(ms, cf.tx(t, "2026-11-10T00:40:30Z"), cf, 999, "", "2026-11-02")
+			require.ErrorIs(t, err, types.ErrChallengeNotFound)
+			require.NotErrorIs(t, err, types.ErrChallengeDistributionMismatch)
 			require.NoError(t, m.send(ms, cf.tx(t, "2026-11-10T00:41:00Z"), cf, id, "network", "2026-11-02"))
 		})
 	}
@@ -567,7 +576,9 @@ func TestChallengeSummaryAndOptionalEvidence(t *testing.T) {
 // challenge_supported, then challenge_evidence_added with evidence_index
 // 0; filing without evidence emits no challenge_evidence_added. Evidence
 // added later takes the next index, given in the response, in the event,
-// and as its position in the query. No event carries a summary or a link.
+// and as its position in the query. challenge_filed has the challenge's own
+// summary and no link; each challenge_evidence_added, at filing or later,
+// has that entry's summary and link, the link empty when it has none.
 func TestEvidenceEventsAndIndex(t *testing.T) {
 	cf := newChallengeFixture(t)
 	types_ := func(ctx sdk.Context) []string {
@@ -581,18 +592,23 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 		t.Helper()
 		for _, e := range ctx.EventManager().Events() {
 			for _, a := range e.Attributes {
-				require.NotContains(t, []string{"summary", "evidence_uri", "uri", "reason", "entry"}, a.Key, e.Type)
+				require.NotContains(t, []string{"uri", "reason", "entry"}, a.Key, e.Type)
+			}
+			if e.Type == types.EventTypeChallengeFiled {
+				requireKeys(t, e, eventFields[types.EventTypeChallengeFiled]...)
 			}
 		}
 	}
-	add := func(id uint64, summary string) uint32 {
+	add := func(id uint64, summary, uri string) uint32 {
 		ctx := cf.tx(t, "2026-11-10T00:35:00Z")
 		res, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id,
-			Evidence: &types.EvidenceInput{Summary: summary}})
+			Evidence: &types.EvidenceInput{Summary: summary, Uri: uri}})
 		require.NoError(t, err)
 		ev := eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)
 		require.Len(t, ev, 1)
 		require.Equal(t, strconv.FormatUint(uint64(res.EvidenceIndex), 10), attr(t, ev[0], types.AttributeKeyEvidenceIndex))
+		require.Equal(t, summary, attr(t, ev[0], types.AttributeKeyEvidenceSummary))
+		require.Equal(t, uri, attr(t, ev[0], types.AttributeKeyEvidenceURI), "empty when the entry has no link")
 		require.Equal(t, summary, challengeOf(t, cf.Fixture, id).Evidence[res.EvidenceIndex].Summary)
 		got, err := queryServer(cf.Fixture).Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
 		require.NoError(t, err)
@@ -601,29 +617,51 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 		return res.EvidenceIndex
 	}
 
+	// Filed with evidence: the challenge's summary and the evidence's differ,
+	// so each event is seen to give its own.
 	ctx := cf.tx(t, "2026-11-10T00:30:00Z")
-	with := cf.file(t, ctx, "2026-11-02")
+	res, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
+		Summary: "the rewards tree double counts a node", Evidence: &types.EvidenceInput{Summary: "node 7 appears in leaves 3 and 9", Uri: "ipfs://" + cidV1}})
+	require.NoError(t, err)
+	with := res.ChallengeId
 	require.Equal(t, []string{types.EventTypeChallengeFiled, types.EventTypeChallengeSupported, types.EventTypeChallengeEvidenceAdded}, types_(ctx))
 	ev := eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)[0]
 	require.Equal(t, "0", attr(t, ev, types.AttributeKeyEvidenceIndex))
 	require.Equal(t, cf.challenger, attr(t, ev, types.AttributeKeyChallenger))
 	require.Equal(t, strconv.FormatUint(with, 10), attr(t, ev, types.AttributeKeyChallengeID))
-	require.Len(t, ev.Attributes, 6)
-	require.Len(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0].Attributes, 6, "the challenge's four, challenger and bond")
+	requireKeys(t, ev, eventFields[types.EventTypeChallengeEvidenceAdded]...)
+	require.Equal(t, "node 7 appears in leaves 3 and 9", attr(t, ev, types.AttributeKeyEvidenceSummary), "the evidence's summary")
+	require.Equal(t, "ipfs://"+cidV1, attr(t, ev, types.AttributeKeyEvidenceURI))
+	filed := eventsOf(ctx, types.EventTypeChallengeFiled)[0]
+	requireKeys(t, filed, eventFields[types.EventTypeChallengeFiled]...)
+	require.Equal(t, "the rewards tree double counts a node", attr(t, filed, types.AttributeKeySummary), "the challenge's own summary")
 	noText(t, ctx)
 
+	// Filed without evidence: the challenge's summary, and no evidence event.
 	ctx = cf.tx(t, "2026-11-10T00:30:00Z")
-	_, err := cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network",
+	res, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network",
 		Date: "2026-11-02", Summary: "no evidence yet"})
 	require.NoError(t, err)
-	bare := uint64(2)
+	bare := res.ChallengeId
 	require.Equal(t, []string{types.EventTypeChallengeFiled, types.EventTypeChallengeSupported}, types_(ctx))
+	require.Equal(t, "no evidence yet", attr(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0], types.AttributeKeySummary))
 	noText(t, ctx)
 
-	require.Equal(t, uint32(1), add(with, "second"))
-	require.Equal(t, uint32(2), add(with, "third"))
-	require.Equal(t, uint32(0), add(bare, "first"))
-	require.Equal(t, uint32(1), add(bare, "second"))
+	// Filed with evidence that has no link: evidence_uri is empty.
+	ctx = cf.tx(t, "2026-11-10T00:30:00Z")
+	_, err = cf.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: cf.challenger, DistributionType: "network", Date: "2026-11-02",
+		Summary: "a reward is missing", Evidence: &types.EvidenceInput{Summary: "operator 4 has no leaf"}})
+	require.NoError(t, err)
+	ev = eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)[0]
+	require.Equal(t, "a reward is missing", attr(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0], types.AttributeKeySummary))
+	require.Equal(t, "operator 4 has no leaf", attr(t, ev, types.AttributeKeyEvidenceSummary))
+	require.Equal(t, "", attr(t, ev, types.AttributeKeyEvidenceURI), "present, and empty")
+	noText(t, ctx)
+
+	require.Equal(t, uint32(1), add(with, "second", ""))
+	require.Equal(t, uint32(2), add(with, "third", "ipfs://"+cidV0))
+	require.Equal(t, uint32(0), add(bare, "first", ""))
+	require.Equal(t, uint32(1), add(bare, "second", "ipfs://"+cidV1+"/more.pdf"))
 }
 
 // A review takes no reason: it puts the challenge under review at the

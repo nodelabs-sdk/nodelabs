@@ -378,7 +378,7 @@ func (f *Fixture) KeeperWith(o types.QueryOptions) keeper.Keeper {
 // AllQueriesOn are query options with every query on and a largest page of
 // max.
 func AllQueriesOn(max uint64) types.QueryOptions {
-	return types.QueryOptions{MaxPageSize: max, Audit: true, TallyPreview: true, ChallengeSupport: true}
+	return types.QueryOptions{MaxPageSize: max, ModuleAudit: true, DistributionAudit: true, TallyPreview: true, ChallengeSupport: true}
 }
 
 // SetTreeFormats rebuilds the keeper over the same store with other tree

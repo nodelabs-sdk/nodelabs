@@ -30,7 +30,10 @@ var _ = time.Kitchen
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
 // AttributeKind is the kind of a reward type's attribute field (Tree format,
-// Attribute kinds).
+// Attribute kinds). A value of any kind, as text, has no comma and no equals
+// sign, and neither has a field's name ([a-z0-9_]{1,64}): reward_claimed
+// lists a claim's attributes as name=value, separated by commas. A kind
+// added later must keep to the same rule.
 type AttributeKind int32
 
 const (
@@ -72,7 +75,7 @@ func (AttributeKind) EnumDescriptor() ([]byte, []int) {
 
 // AttributeField is one attribute field of a reward type.
 type AttributeField struct {
-	// name is unique within the reward type.
+	// name is unique within the reward type, of the form [a-z0-9_]{1,64}.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// kind is the field's kind.
 	Kind AttributeKind `protobuf:"varint,2,opt,name=kind,proto3,enum=distro.v2.AttributeKind" json:"kind,omitempty"`

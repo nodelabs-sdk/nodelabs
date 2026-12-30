@@ -30,7 +30,7 @@ import (
 type ClaimCheck interface {
 	// Reasons returns every reason CheckClaim can give, so a claim can name
 	// them in skip (D-180). NewKeeper reads it once and refuses, with
-	// ErrInvalidTypeConfig, a reason that breaks the naming rule, is longer
+	// ErrInvalidConfig, a reason that breaks the naming rule, is longer
 	// than MaxSkipReasonBytes (ValidateClaimReasons) or is listed twice. Each
 	// should start with the network's name, for example
 	// "example.claim.not_released" (D-183).
@@ -39,7 +39,7 @@ type ClaimCheck interface {
 	// CheckClaim returns why the reward cannot be paid now, or none if it
 	// can. The module reports them as given, in the order given; a reason
 	// that Reasons did not list fails the message with
-	// ErrInvalidTypeConfig. An error means the check itself failed: the
+	// ErrInvalidConfig. An error means the check itself failed: the
 	// whole message fails with it, whatever the sender chose to skip, so
 	// the module never pays a reward it could not check.
 	CheckClaim(ctx context.Context, reward ClaimReward) (reasons []string, err error)
@@ -82,7 +82,7 @@ var ModuleClaimReasons = []string{ReasonAlreadyPaid}
 
 // ValidateClaimReasons checks the reasons a network's claim check lists
 // (Technical reference 7.7) by the reason rules (validateCheckReasons).
-// Every failure wraps ErrInvalidTypeConfig and names the reason; NewKeeper
+// Every failure wraps ErrInvalidConfig and names the reason; NewKeeper
 // panics with it.
 func ValidateClaimReasons(reasons []string) error {
 	return validateCheckReasons("claim check", reasons)
@@ -90,10 +90,19 @@ func ValidateClaimReasons(reasons []string) error {
 
 // ValidateSummaryCheckReasons checks the reasons a network's summary check
 // lists (D-198) by the same rules as a claim check's (validateCheckReasons).
-// Every failure wraps ErrInvalidTypeConfig and names the reason; NewKeeper
+// Every failure wraps ErrInvalidConfig and names the reason; NewKeeper
 // panics with it.
 func ValidateSummaryCheckReasons(reasons []string) error {
 	return validateCheckReasons("summary check", reasons)
+}
+
+// IsSummaryCheckReasonName reports whether reason has the form of a
+// reason a network's summary check may list (ValidateSummaryCheckReasons).
+// Genesis validation, which does not know the network's list, accepts such
+// a reason in a stored tally's blocked_reasons: the module's own reasons
+// have no dot, so the two never meet.
+func IsSummaryCheckReasonName(reason string) bool {
+	return ValidateSummaryCheckReasons([]string{reason}) == nil
 }
 
 // validateCheckReasons is the reason rules of a network's claim check and
@@ -109,14 +118,14 @@ func validateCheckReasons(what string, reasons []string) error {
 			return errorsmod.Wrapf(err, "%s reason %q", what, r)
 		}
 		if len(r) > MaxSkipReasonBytes {
-			return ErrInvalidTypeConfig.Wrapf("%s reason %q is %d bytes, more than %d",
+			return ErrInvalidConfig.Wrapf("%s reason %q is %d bytes, more than %d",
 				what, r, len(r), MaxSkipReasonBytes)
 		}
 		if r[:strings.IndexByte(r, '.')] == "claim" {
-			return ErrInvalidTypeConfig.Wrapf("%s reason %q starts with \"claim\", the module's own category", what, r)
+			return ErrInvalidConfig.Wrapf("%s reason %q starts with \"claim\", the module's own category", what, r)
 		}
 		if _, dup := seen[r]; dup {
-			return ErrInvalidTypeConfig.Wrapf("%s reason %q is listed twice", what, r)
+			return ErrInvalidConfig.Wrapf("%s reason %q is listed twice", what, r)
 		}
 		seen[r] = struct{}{}
 	}
@@ -147,17 +156,17 @@ var ModuleActionCategories = []string{"distribution", "challenge", "trusted", "c
 func ValidateActionName(name string) error {
 	parts := strings.Split(name, ".")
 	if len(parts) < 2 {
-		return ErrInvalidTypeConfig.Wrapf("action %q has fewer than two dot-separated parts", name)
+		return ErrInvalidConfig.Wrapf("action %q has fewer than two dot-separated parts", name)
 	}
 	for _, p := range parts {
 		if p == "" {
-			return ErrInvalidTypeConfig.Wrapf("action %q has an empty part", name)
+			return ErrInvalidConfig.Wrapf("action %q has an empty part", name)
 		}
 		for _, c := range p {
 			switch {
 			case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_', c == '-':
 			default:
-				return ErrInvalidTypeConfig.Wrapf("action %q has the character %q: only lowercase letters, digits, '_' and '-' are allowed in a part", name, c)
+				return ErrInvalidConfig.Wrapf("action %q has the character %q: only lowercase letters, digits, '_' and '-' are allowed in a part", name, c)
 			}
 		}
 	}
@@ -167,7 +176,7 @@ func ValidateActionName(name string) error {
 // ValidateNetworkActions checks a network's own actions (D-182, D-183):
 // each name well formed (ValidateActionName); its first part not one of
 // ModuleActionCategories; and no name repeating the module's own actions
-// or another of the network's. Every failure wraps ErrInvalidTypeConfig and
+// or another of the network's. Every failure wraps ErrInvalidConfig and
 // names the action; NewKeeper panics with it.
 func ValidateNetworkActions(actions []NetworkAction) error {
 	seen := make(map[string]struct{}, len(ValidActions)+len(actions))
@@ -181,11 +190,11 @@ func ValidateNetworkActions(actions []NetworkAction) error {
 		first := a.Name[:strings.IndexByte(a.Name, '.')]
 		for _, c := range ModuleActionCategories {
 			if first == c {
-				return ErrInvalidTypeConfig.Wrapf("network action %q starts with %q, a category the module uses", a.Name, c)
+				return ErrInvalidConfig.Wrapf("network action %q starts with %q, a category the module uses", a.Name, c)
 			}
 		}
 		if _, dup := seen[a.Name]; dup {
-			return ErrInvalidTypeConfig.Wrapf("network action %q repeats another action", a.Name)
+			return ErrInvalidConfig.Wrapf("network action %q repeats another action", a.Name)
 		}
 		seen[a.Name] = struct{}{}
 	}

@@ -73,8 +73,8 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 }
 
 // The reset's third check (Technical reference 7.5): a STALE date with a
-// claim chunk is refused with ErrClaimsPaid, though it has no claims
-// record. A finalized date can never be stale, so this is a second
+// claim chunk is refused with ErrRecordMismatch, though it has no claims
+// record, and nothing changes. A finalized date can never be stale, so this is a second
 // line of defence; the chunk is written by hand.
 func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	lc, second := staleFromApproved(t)
@@ -84,8 +84,9 @@ func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, key, types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-12-03"), Chunk: 7, Bits: bits}))
 	ctx := lc.tx(t, "2026-12-08T11:00:00Z")
 	err := lc.reset(ctx, "2026-12-03")
-	require.ErrorIs(t, err, types.ErrClaimsPaid)
-	require.ErrorContains(t, err, "has a claim chunk")
+	require.ErrorIs(t, err, types.ErrRecordMismatch)
+	require.ErrorContains(t, err, "network 2026-12-03 is STALE, but a claim chunk of it was found")
+	require.Equal(t, types.StatusStale, lc.dist(t, "2026-12-03").Status, "nothing changes")
 	require.NoError(t, lc.Keeper.ClaimChunks.Remove(lc.Ctx, key))
 	// Without it the next check, the open challenge, is reached.
 	require.ErrorIs(t, lc.reset(ctx, "2026-12-03"), types.ErrChallengesOpen)

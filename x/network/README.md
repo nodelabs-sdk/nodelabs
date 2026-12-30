@@ -372,6 +372,10 @@ nodelabsd query network grants-by-grantee nodelabs1admin...
 nodelabsd query network actions
 ```
 
+The `actions` query lists both actions in ascending order of id, each with
+`scope_type` unset (`null` over REST), since no action takes a scope:
+`{"actions": [{"id": "nodetype.create", "scope_type": null}, {"id": "wallet.create", "scope_type": null}]}`.
+
 Because grants here are always module-wide, the commands take no scope
 argument, and a message that carries one is **rejected** rather than ignored:
 the shared grant store would happily file it under that scope, where every
@@ -530,7 +534,7 @@ All queries are available via gRPC, REST, and CLI (auto-generated via autocli).
 | Query | Description | CLI |
 |-------|-------------|-----|
 | `Params` | Module parameters, including the owner | `nodelabsd q network params` |
-| `Actions` | The action vocabulary | `nodelabsd q network actions` |
+| `Actions` | The action vocabulary, with each action's scope type (none) | `nodelabsd q network actions` |
 | `Grants` | Every access grant (paginated) | `nodelabsd q network grants` |
 | `GrantsByGrantee` | Grants held by an address (paginated) | `nodelabsd q network grants-by-grantee nodelabs1...` |
 | `Can` | Whether a grantee holds an action grant | `nodelabsd q network can nodelabs1... wallet.create` |
@@ -881,6 +885,12 @@ The module uses Cosmos SDK's consensus versioning. The current version is `3`.
 The 1→2 migration replaces the `RecentNodeActivity` index with
 `RecentNodeCounts` windows built from the node records; the 2→3 migration
 drops the caps on a zero-fee transaction from the settings (see above).
+
+After `v0.4.3-alpha.12`, the `Actions` query's response is one list of
+`Action` (`id`, `scope_type`) as field 2, in place of the list of names
+(field 1, now reserved). Nothing stored changes, there is no migration, and
+the version stays 3.
+
 To add a state migration:
 
 1. Bump `ConsensusVersion` in `module.go`

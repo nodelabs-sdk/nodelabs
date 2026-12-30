@@ -151,7 +151,7 @@ func TestMetricsMsgCountedInBlockExecutionOnly(t *testing.T) {
 // is not a block's execution.
 func TestMetricsOnAnyContext(t *testing.T) {
 	useMetricsSink(t)
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	var none context.Context
 	require.False(t, keeper.MetricsOnForTest(none))                 // no context at all
 	require.False(t, keeper.MetricsOnForTest(context.Background())) // not an SDK context
@@ -165,7 +165,7 @@ func TestMetricsOnAnyContext(t *testing.T) {
 // finalizeBlock is block in sdk.ExecModeFinalize, as a node runs a block.
 func finalizeBlock(t *testing.T, f *keepertest.Fixture, height int64, when time.Time) sdk.Context {
 	t.Helper()
-	ctx := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager()).WithExecMode(sdk.ExecModeFinalize)
+	ctx := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(checkedEvents(t)).WithExecMode(sdk.ExecModeFinalize)
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	return ctx
 }
@@ -216,7 +216,7 @@ func TestMetricsBeginBlock(t *testing.T) {
 		gaugeIs(1, keeper.MetricFirstOpenStatus, append(tl, keeper.LabelStatus, "VOTING")...)
 	}
 	require.Equal(t, 4.0, counterValue(sink, metricKey(keeper.MetricSnapshotRecorded)))
-	require.Len(t, eventsOf(f.Ctx, types.EventTypeTallyRun), 2)
+	require.Len(t, eventsOf(f.Ctx, types.EventTypeDistributionTallied), 2)
 
 	// A pause shows on its type only.
 	s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")

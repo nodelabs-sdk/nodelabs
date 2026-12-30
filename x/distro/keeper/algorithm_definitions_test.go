@@ -80,18 +80,18 @@ func algorithmChain(t *testing.T, from string) *liveChain {
 		}
 		return 1
 	}
-	lc.totals = func(date string) []types.RewardTypeAmount {
+	lc.totals = func(date string) []types.RewardTypeTotal {
 		if day(t, date) >= day(t, from) {
-			return []types.RewardTypeAmount{votetest.Total("network.node.trust", 1000)}
+			return []types.RewardTypeTotal{votetest.Total("network.node.trust", 1000)}
 		}
-		return []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+		return []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 	}
 	return lc
 }
 
 // sealedVote is agent's vote on a network date in round 1, at the date's
 // snapshot height, stating algorithm and totals.
-func sealedVote(t *testing.T, lc *liveChain, agent, date string, algorithm uint32, totals ...types.RewardTypeAmount) *types.MsgVote {
+func sealedVote(t *testing.T, lc *liveChain, agent, date string, algorithm uint32, totals ...types.RewardTypeTotal) *types.MsgVote {
 	t.Helper()
 	s, err := lc.Keeper.Snapshots.Get(lc.Ctx, day(t, date))
 	require.NoError(t, err)
@@ -325,7 +325,7 @@ func TestTallySkipsARootUnderAnotherAlgorithm(t *testing.T) {
 
 // Finalization blocks an APPROVED date whose summary names an algorithm
 // other than the one the code gives its date, with the reason
-// algorithm_mismatch (D-194). It is a defensive check: the start-up checks
+// wrong_algorithm (D-194). It is a defensive check: the start-up checks
 // stop a node with such a date first, so the test marks them run.
 func TestFinalizationBlockedOnAlgorithmMismatch(t *testing.T) {
 	lc := algorithmChain(t, "2026-11-16")
@@ -350,13 +350,13 @@ func TestFinalizationBlockedOnAlgorithmMismatch(t *testing.T) {
 				continue
 			}
 			for _, a := range e.Attributes {
-				if a.Key == types.AttributeKeyReason {
+				if a.Key == types.AttributeKeyReasons {
 					blocked = strings.Split(a.Value, ",")
 				}
 			}
 		}
 	}
-	require.Contains(t, blocked, types.BlockedAlgorithmMismatch)
+	require.Contains(t, blocked, "wrong_algorithm")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-16").Status)
 	require.True(t, lc.dist(t, "2026-11-16").FinalizationBlocked)
 
@@ -414,7 +414,7 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 	}))
 	require.NotEmpty(t, voting, "a VOTING date")
 	for _, err := range []error{restart(a1), importWith(a1)} {
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+		require.ErrorIs(t, err, types.ErrInvalidConfig)
 		require.ErrorContains(t, err, "an approved summary under an algorithm the code does not give for them")
 		require.ErrorContains(t, err, "network 2026-11-16 (FINALIZED): summary names algorithm 2, which the code does not define")
 		require.ErrorContains(t, err, "network 2026-11-17 (APPROVED): summary names algorithm 2")
@@ -426,7 +426,7 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 	onlyA1, err := types.NewTypeDefinitions([]types.Algorithm{a1}, false)
 	require.NoError(t, err)
 	err = exported.ValidateWithTypes(onlyA1)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, "network 2026-11-16 (FINALIZED): summary names algorithm 2, which the code does not define")
 
 	// Code that moves algorithm 2 to 2026-11-17: only 2026-11-16 is under
@@ -434,12 +434,12 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 	moved := a2
 	moved.EffectiveDay = day(t, "2026-11-17")
 	err = restart(a1, moved)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, "network 2026-11-16 (FINALIZED): summary names algorithm 2, but the code gives algorithm 1 for the date")
 	require.NotContains(t, err.Error(), "2026-11-17")
 	// And in a later block after a restart: BeginBlock refuses.
 	lc.SetAlgorithms(a1, moved)
-	require.ErrorIs(t, lc.Keeper.BeginBlock(lc.Ctx.WithBlockHeight(lc.height+1).WithBlockTime(lc.Ctx.BlockTime().Add(time.Hour))), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, lc.Keeper.BeginBlock(lc.Ctx.WithBlockHeight(lc.height+1).WithBlockTime(lc.Ctx.BlockTime().Add(time.Hour))), types.ErrInvalidConfig)
 
 	// Once the finalized date is closed, it is not checked: the same code
 	// that refused above starts.
@@ -508,7 +508,7 @@ func TestRewardTypeIDLengthsEndToEnd(t *testing.T) {
 			ts[0].RewardTypes = network
 			if c.long {
 				// Refused while the limit is on.
-				f := keepertest.NewFixture(t)
+				f := newFixture(t)
 				require.Panics(t, func() { f.SetTypes(ts...) })
 				lc.setConfig(func(cfg *types.Config) { cfg.Limits.AllowLongRewardTypeIds = true })
 			}

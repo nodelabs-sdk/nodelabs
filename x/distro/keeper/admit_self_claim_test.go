@@ -175,7 +175,7 @@ func TestStartupFeeExemptionsMatchGate(t *testing.T) {
 			require.ErrorIs(t, err, types.ErrInvalidConfig)
 			require.ErrorContains(t, err, c.want)
 
-			g := keepertest.NewFixture(t)
+			g := newFixture(t)
 			g.SetFeeExempt(c.gate)
 			gc := g.Config
 			gc.FeeExemptions = c.fe

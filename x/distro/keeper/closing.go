@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -75,12 +76,12 @@ func (k Keeper) CloseDistribution(ctx context.Context, typ string, day uint32) (
 }
 
 // closingCheck is what the closing checks found for a distribution: the
-// reasons it cannot close, in the order of the Technical reference (8.7),
-// and what they read.
+// checks that keep it from closing, in the order of the Technical reference
+// (8.7), and what they read.
 type closingCheck struct {
-	reasons []string
-	d       types.Distribution
-	claims  *types.DistributionClaims
+	failed failedChecks
+	d      types.Distribution
+	claims *types.DistributionClaims
 	// bits is the number of bits set below R in its claim chunks, and
 	// chunks how many it has.
 	bits   uint64
@@ -90,69 +91,84 @@ type closingCheck struct {
 // closingChecks makes the six closing checks on the distribution stored
 // under key (Technical reference 8.7):
 //
-//  1. its status is FINALIZED (not_finalized), and it is the distribution of
-//     its key: a record of another type or date is not closed under this
-//     one;
-//  2. it has a claims record for its type and date (claims_record_missing);
+//  1. its status is FINALIZED, and it is the distribution of its key: a
+//     record of another type or date is not closed under this one
+//     (record_mismatch);
+//  2. it has a claims record for its type and date (record_mismatch);
 //  3. it matches its approved root, all three checks, with a usable current
 //     round record (approved_root_mismatch);
-//  4. claimed_reward_count is R (claimed_count_mismatch);
+//  4. claimed_reward_count is R (record_mismatch);
 //  5. its claim chunks have exactly R bits set, one for each reward: every
 //     chunk under the date's keys carries its key's fields and 32 bytes, and
-//     no bit at or past R is set (claim_chunks_mismatch);
+//     no bit at or past R is set (record_mismatch);
 //  6. claimed_reward_total is the summary's reward_total
 //     (claimed_total_mismatch).
 //
-// Every check that can be made is, so every reason that applies is listed.
-// Without a summary, R is unknown and checks 4 to 6 are not made: check 3
-// has already failed. The chunks are read here, once per distribution, one
-// read for each 256 rewards, since they can be pruned after it closes. A
-// missing distribution gives not_finalized alone. err is a failed store read.
+// Every check that can be made is, so every reason that applies is listed,
+// each once (failedChecks.reasons); the metric counts each failed check
+// under its own name. Without a summary, R is unknown and checks 4 to 6 are
+// not made: check 3 has already failed. The chunks are read here, once per
+// distribution, one read for each 256 rewards, since they can be pruned
+// after it closes. A missing distribution fails check 1 alone. err is a
+// failed store read.
 func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, uint32]) (closingCheck, error) {
 	var c closingCheck
+	where := distributionKeyString(key)
 	d, err := k.Distributions.Get(ctx, key)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
 		c.d = types.Distribution{DistributionType: key.K1(), Day: key.K2()}
-		c.reasons = append(c.reasons, types.ClosingNotFinalized)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized, recordFault{"distribution", where, faultMissing}.detail())
 		return c, nil
 	case err != nil:
 		return c, err
 	}
 	c.d = d
-	if d.Status != types.StatusFinalized || distributionKeyMismatch(key, d) != "" {
-		c.reasons = append(c.reasons, types.ClosingNotFinalized)
+	if fields := distributionKeyMismatch(key, d); fields != "" {
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized, recordFault{"distribution", where, fields}.detail())
+	} else if d.Status != types.StatusFinalized {
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized,
+			fmt.Sprintf("distribution %s: status is %s, not FINALIZED", where, d.Status.ShortName()))
 	}
 	claims, err := k.DistributionClaims.Get(ctx, key)
+	claimsFault := ""
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
+		claimsFault = faultMissing
 	case err != nil:
 		return c, err
-	case types.ClaimsKeyMismatch(key.K1(), key.K2(), claims) == "":
-		c.claims = &claims
+	default:
+		if claimsFault = types.ClaimsKeyMismatch(key.K1(), key.K2(), claims); claimsFault == "" {
+			c.claims = &claims
+		}
 	}
 	if c.claims == nil {
-		c.reasons = append(c.reasons, types.ClosingClaimsRecordMissing)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimsRecordMissing, recordFault{"distribution_claims", where, claimsFault}.detail())
 	}
 	round, roundFault, err := k.roundRecord(ctx, d)
 	if err != nil {
 		return c, err
 	}
-	rootFault := roundFault
-	if rootFault == "" {
-		if rootFault, err = k.approvedRootFault(ctx, d, round); err != nil {
+	if roundFault != "" {
+		c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch,
+			recordFault{"round", roundKeyString(collections.Join3(d.DistributionType, d.Day, d.Round)), roundFault}.detail())
+	} else {
+		rootFault, err := k.approvedRootFault(ctx, d, round)
+		if err != nil {
 			return c, err
 		}
-	}
-	if rootFault != "" {
-		c.reasons = append(c.reasons, types.ClosingApprovedRootMismatch)
+		if rootFault != "" {
+			c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch,
+				"it does not match its round's approved root: "+rootFault)
+		}
 	}
 	if d.Summary == nil {
 		return c, nil
 	}
 	r := d.Summary.RewardCount
 	if c.claims != nil && c.claims.ClaimedRewardCount != r {
-		c.reasons = append(c.reasons, types.ClosingClaimedCountMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimedCountMismatch,
+			fmt.Sprintf("distribution_claims %s: claimed_reward_count is %d, and it has %d rewards", where, c.claims.ClaimedRewardCount, r))
 	}
 	bits, chunks, chunkFault, err := k.countClaimedBits(ctx, key, r)
 	if err != nil {
@@ -160,11 +176,14 @@ func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, 
 	}
 	c.bits, c.chunks = bits, chunks
 	if chunkFault || bits != r {
-		c.reasons = append(c.reasons, types.ClosingClaimChunksMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimChunksMismatch,
+			fmt.Sprintf("claim chunks %s: %d bits set below its %d rewards, in %d chunks (a faulty chunk: %t)", where, bits, r, chunks, chunkFault))
 	}
 	if c.claims != nil && (c.claims.ClaimedRewardTotal.IsNil() || d.Summary.RewardTotal.IsNil() ||
 		!c.claims.ClaimedRewardTotal.Equal(d.Summary.RewardTotal)) {
-		c.reasons = append(c.reasons, types.ClosingClaimedTotalMismatch)
+		c.failed.add(types.ClosingClaimedTotalMismatch, ClosingCheckClaimedTotalMismatch,
+			fmt.Sprintf("claimed_reward_total is %s, and its summary's reward_total is %s",
+				k.coinText(c.claims.ClaimedRewardTotal), k.coinText(d.Summary.RewardTotal)))
 	}
 	return c, nil
 }
@@ -206,8 +225,9 @@ func (k Keeper) countClaimedBits(ctx context.Context, key collections.Pair[strin
 // closed_time of this block; if it has claim chunks it is added to
 // ClaimChunksToPrune, whether or not pruning is on; and
 // EventDistributionClosed is emitted. Otherwise nothing is written: it stays
-// FINALIZED, keeps its claim chunks, and EventClosingBlocked gives every
-// reason that applies. It never halts the chain and never undoes a claim:
+// FINALIZED, keeps its claim chunks, EventClosingBlocked gives every
+// reason that applies, and one line in the node's log gives them with what
+// explains each (logBlocked). It never halts the chain and never undoes a claim:
 // each reward passed its own checks before it was paid. It returns whether
 // it closed and the distribution as it leaves it.
 func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[string, uint32]) (bool, types.Distribution, error) {
@@ -217,15 +237,16 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 		return false, c.d, err
 	}
 	d := c.d
-	if len(c.reasons) > 0 {
+	if len(c.failed) > 0 {
 		// The event names the key being closed, even when the record stored
 		// under it carries another type or date.
 		named := d
 		named.DistributionType, named.Day = key.K1(), key.K2()
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClosingBlocked, append(append(distributionAttrs(named),
-			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(c.reasons, ","))),
-			claimedAttrs(d, c.claims)...)...))
-		recordClosingBlocked(ctx, key.K1(), c.reasons)
+			sdk.NewAttribute(types.AttributeKeyReasons, strings.Join(c.failed.reasons(), ","))),
+			k.claimedAttrs(d, c.claims)...)...))
+		k.logBlocked(LogStepClosing, named, c.failed.reasons(), c.failed.detail())
+		recordClosingBlocked(ctx, key.K1(), c.failed)
 		return false, d, nil
 	}
 	d.Status = types.StatusClosed
@@ -238,40 +259,44 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 			return false, d, err
 		}
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(d),
-		claimedAttrs(d, c.claims)...)...))
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(statusAttrs(d),
+		k.claimedAttrs(d, c.claims)...)...))
 	countType(ctx, MetricDistributionClosed, key.K1(), 1)
 	return true, d, nil
 }
 
-// claimedAttrs are a distribution's counts for the closing and pruning
-// events: its claimed_reward_count, reward_count (R), claimed_reward_total
-// and reward_total, from its claims record c and its summary. A missing
-// claims record or summary gives "".
-func claimedAttrs(d types.Distribution, c *types.DistributionClaims) []sdk.Attribute {
-	count, claimed, r, total := "", "", "", ""
+// claimedAttrs are a distribution's counts and totals for the closing
+// events, in their order: reward_count and reward_total from its summary,
+// then claimed_reward_count and claimed_reward_total from its claims record
+// c. Both totals are coins: the amount, then the summary's reward_denom, or
+// the chain's reward denomination when it has no summary (a claim checks
+// that the two are the same). A value that could not be read, with no
+// summary or no claims record, is "", never 0.
+func (k Keeper) claimedAttrs(d types.Distribution, c *types.DistributionClaims) []sdk.Attribute {
+	denom := k.config.RewardDenom
+	if d.Summary != nil {
+		denom = d.Summary.RewardDenom
+	}
+	count, claimed := "", ""
 	if c != nil {
 		count = strconv.FormatUint(c.ClaimedRewardCount, 10)
-		claimed = intString(c.ClaimedRewardTotal)
-	}
-	if d.Summary != nil {
-		r = strconv.FormatUint(d.Summary.RewardCount, 10)
-		total = intString(d.Summary.RewardTotal)
+		claimed = coinString(c.ClaimedRewardTotal, denom)
 	}
 	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyRewardCount, r),
+		sdk.NewAttribute(types.AttributeKeyRewardCount, rewardCountString(d)),
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalCoin(d)),
 		sdk.NewAttribute(types.AttributeKeyClaimedRewardCount, count),
-		sdk.NewAttribute(types.AttributeKeyRewardTotal, total),
 		sdk.NewAttribute(types.AttributeKeyClaimedRewardTotal, claimed),
 	}
 }
 
-// intString is an amount for an event, "" when it is unset.
-func intString(a sdkmath.Int) string {
+// coinString is an amount for an event, followed by its denomination, ""
+// when it is unset.
+func coinString(a sdkmath.Int, denom string) string {
 	if a.IsNil() {
 		return ""
 	}
-	return a.String()
+	return a.String() + denom
 }
 
 // getClaims reads a distribution's claims record and says what is wrong with

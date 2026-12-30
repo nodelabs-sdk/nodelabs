@@ -257,42 +257,56 @@ func TestGenesisTallyValidation(t *testing.T) {
 		"tally with a negative total eligible weight": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").VoterGroups.License.TotalEligibleWeight = math.LegacyNewDec(-1)
 		}, "voter_groups.license: threshold, total_eligible_weight and max_weight_per_holder must be set and not negative"},
-		"voter_groups_invalid with another reason": {func(gs *types.GenesisState) {
-			g.record(gs, "staking").BlockedReasons = []string{types.TallyVoterGroupsInvalid, types.TallyOverAllocation}
-		}, "voter_groups_invalid is the only reason when it is given"},
-		"no voter_groups_invalid for groups that break the rule": {func(gs *types.GenesisState) {
+		"invalid_voter_groups with another reason": {func(gs *types.GenesisState) {
+			g.record(gs, "staking").BlockedReasons = []string{types.TallyInvalidVoterGroups, types.TallyAllocationExceeded}
+		}, "invalid_voter_groups is the only reason when it is given"},
+		"no invalid_voter_groups for groups that break the rule": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").VoterGroups = types.TallyVoterGroups{}
-		}, "voter_groups_invalid is not given, but its voter groups break the voter-group rule"},
-		"no voter_groups_invalid for a threshold out of range": {func(gs *types.GenesisState) {
+		}, "invalid_voter_groups is not given, but its voter groups break the voter-group rule"},
+		"no invalid_voter_groups for a threshold out of range": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").VoterGroups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
-		}, "voter_groups_invalid is not given, but its voter groups break the voter-group rule"},
+		}, "invalid_voter_groups is not given, but its voter groups break the voter-group rule"},
 		"approved with invalid groups": {func(gs *types.GenesisState) {
-			g.record(gs, "network").BlockedReasons = []string{types.TallyVoterGroupsInvalid}
+			g.record(gs, "network").BlockedReasons = []string{types.TallyInvalidVoterGroups}
 		}, "approved, with a blocked root or reason"},
 		"blocked reason a tally does not give": {func(gs *types.GenesisState) {
 			r := g.record(gs, "staking")
 			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{"limit_rule"}
 		}, `blocked reason "limit_rule" is not one a tally gives`},
+		// A network's own reason has its form: parts separated by dots, the
+		// first not claim.
+		"blocked reason of a network's form with a capital letter": {func(gs *types.GenesisState) {
+			r := g.record(gs, "staking")
+			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{"example.Summary.over"}
+		}, `blocked reason "example.Summary.over" is not one a tally gives`},
+		"blocked reason in the claim category": {func(gs *types.GenesisState) {
+			r := g.record(gs, "staking")
+			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{"claim.over"}
+		}, `blocked reason "claim.over" is not one a tally gives`},
+		"a network's blocked reason listed twice": {func(gs *types.GenesisState) {
+			r := g.record(gs, "staking")
+			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{"example.summary.over", types.TallyAllocationExceeded, "example.summary.over"}
+		}, `blocked reason "example.summary.over" is listed twice`},
 		"blocked reason listed twice": {func(gs *types.GenesisState) {
 			r := g.record(gs, "staking")
-			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{types.TallyOverAllocation, types.TallyOverAllocation}
-		}, `blocked reason "over_allocation" is listed twice`},
+			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{types.TallyAllocationExceeded, types.TallyAllocationExceeded}
+		}, `blocked reason "allocation_exceeded" is listed twice`},
 		"blocked reason with no blocked root": {func(gs *types.GenesisState) {
-			g.record(gs, "staking").BlockedReasons = []string{types.TallySnapshotMismatch}
-		}, "blocked_root is set exactly when blocked_reasons has a reason other than voter_groups_invalid"},
+			g.record(gs, "staking").BlockedReasons = []string{types.TallyWrongSnapshotHeight}
+		}, "blocked_root is set exactly when blocked_reasons has a reason other than invalid_voter_groups"},
 		"blocked root with no reason": {func(gs *types.GenesisState) {
 			g.record(gs, "staking").BlockedRoot = otherRoot()
-		}, "blocked_root is set exactly when blocked_reasons has a reason other than voter_groups_invalid"},
+		}, "blocked_root is set exactly when blocked_reasons has a reason other than invalid_voter_groups"},
 		"blocked root of the wrong length": {func(gs *types.GenesisState) {
 			r := g.record(gs, "staking")
-			r.BlockedRoot, r.BlockedReasons = []byte{1}, []string{types.TallySnapshotMismatch}
+			r.BlockedRoot, r.BlockedReasons = []byte{1}, []string{types.TallyWrongSnapshotHeight}
 		}, "approved_root and blocked_root are 32 bytes when set"},
 		"approved with no approved root": {func(gs *types.GenesisState) {
 			g.record(gs, "network").ApprovedRoot = nil
 		}, "approved is set exactly when approved_root is"},
 		"approved with a blocked root": {func(gs *types.GenesisState) {
 			r := g.record(gs, "network")
-			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{types.TallySummaryCheck}
+			r.BlockedRoot, r.BlockedReasons = otherRoot(), []string{"example.summary.over"}
 		}, "approved, with a blocked root or reason"},
 		"approved root other than its round's": {func(gs *types.GenesisState) {
 			g.record(gs, "network").ApprovedRoot = otherRoot()
@@ -355,7 +369,7 @@ func TestGenesisTallyValidation(t *testing.T) {
 		"approved round whose tally approved nothing": {func(gs *types.GenesisState) {
 			r := g.record(gs, "network")
 			r.Approved, r.ApprovedRoot = false, nil
-			r.BlockedRoot, r.BlockedReasons = g.approvedRoot(), []string{types.TallyOverAllocation}
+			r.BlockedRoot, r.BlockedReasons = g.approvedRoot(), []string{types.TallyAllocationExceeded}
 		}, "approved nothing, but its round was approved"},
 
 		// genesis.go: an APPROVED distribution's own fields and date order.
@@ -408,6 +422,21 @@ func TestGenesisTallyValidation(t *testing.T) {
 		})
 	}
 	require.NoError(t, g.base.Validate(), "the edits did not change the base")
+
+	// A tally that lists a network's own reasons, alone or after the
+	// module's, is valid: genesis validation does not know the network's
+	// list, and accepts any reason of the form a summary check may list.
+	for _, reasons := range [][]string{
+		{"example.summary.over"},
+		{types.TallyAllocationExceeded, "example.summary.other", "example.summary.over"},
+		{types.TallyLimitUnavailable, "example.summary.over"},
+		{types.TallyLimitUnavailable, types.TallySummaryCheckUnavailable},
+	} {
+		gs := g.fresh()
+		r := g.record(gs, "staking")
+		r.BlockedRoot, r.BlockedReasons = otherRoot(), reasons
+		require.NoError(t, gs.Validate(), "%v", reasons)
+	}
 }
 
 // A denomination other than the coded reward_denom is accepted: an upgrade

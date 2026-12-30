@@ -75,9 +75,9 @@ func newInflationChain(t *testing.T, groups func(g *types.VoterGroups)) *inflati
 
 // labelled is a vote for d with a root named label.
 func labelled(d types.Distribution, height int64, label string) func(string) *types.MsgVote {
-	totals := []types.RewardTypeAmount{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
+	totals := []types.RewardTypeTotal{votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)}
 	if d.DistributionType == "staking" {
-		totals = []types.RewardTypeAmount{votetest.Total("staking.standard", 60), votetest.Total("staking.extended", 40)}
+		totals = []types.RewardTypeTotal{votetest.Total("staking.standard", 60), votetest.Total("staking.extended", 40)}
 	}
 	date := types.DateFromDay(d.Day)
 	return func(agent string) *types.MsgVote {

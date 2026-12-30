@@ -14,6 +14,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -133,7 +134,7 @@ func TestTotalsQuery(t *testing.T) {
 // from it is zero; the schedule through yesterday is still read, and is the
 // supply limit.
 func TestTotalsWithNoTypes(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	f.Ctx = f.Ctx.WithBlockTime(at(t, "2026-11-14T10:00:00Z"))
 	q := queryServer(f)
 	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
@@ -168,15 +169,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 	for name, c := range map[string]struct {
 		block  func(lc *liveChain) func()
 		reason string
-		read   bool        // the day's allocation was read
-		attrs  [][2]string // further attributes the event carries
+		read   bool     // the day's allocation was read
+		detail []string // what the node's log gives, in part
 	}{
 		"allocations together past 2^256 - 1": {func(lc *liveChain) func() {
 			inner := *lc.Rules
 			lc.Rules.Override = &allocationRules{LimitRules: &inner, allocation: half}
 			return func() { lc.Rules.Override = nil }
-		}, types.BlockedScheduledEmissionExceeded, true, [][2]string{
-			{types.AttributeKeyAllocationsTotal, new(big.Int).Lsh(big.NewInt(1), 256).String()},
+		}, "daily_allocation_exceeded", true, []string{
+			"the types' allocations together, " + new(big.Int).Lsh(big.NewInt(1), 256).String() + keepertest.TestRewardDenom,
 		}},
 		"finalized total past 2^256 - 1": {func(lc *liveChain) func() {
 			totals, err := lc.Keeper.GetModuleTotals(lc.Ctx)
@@ -185,30 +186,30 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			totals.FinalizedTotal = math.NewIntFromBigInt(maxUint256)
 			require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, totals))
 			return func() { require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved)) }
-		}, types.BlockedFinalizedTotalOverflow, true, [][2]string{
-			{types.AttributeKeyFinalizedTotal, maxUint256.String()},
+		}, types.BlockedFinalizedTotalOverflow, true, []string{
+			"the module's finalized_total, " + maxUint256.String() + keepertest.TestRewardDenom,
 		}},
 		"allocations over the schedule": {func(lc *liveChain) func() {
 			saved := lc.Rules.Emission
 			lc.Rules.Emission.CycleAmount = saved.CycleAmount.QuoRaw(10)
 			return func() { lc.Rules.Emission = saved }
-		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		}, "daily_allocation_exceeded", true, nil},
 		"approved totals over the schedule": {func(lc *liveChain) func() {
 			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
 			saved := d
 			d.Status = types.StatusApproved
-			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14")}
+			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14"), RewardDenom: keepertest.TestRewardDenom}
 			setDistribution(t, lc.Fixture, d)
 			return func() { setDistribution(t, lc.Fixture, saved) }
-		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		}, "daily_allocation_exceeded", true, nil},
 		"schedule unreadable": {func(lc *liveChain) func() {
 			lc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
-		}, types.BlockedScheduleUnavailable, false, nil},
+		}, types.BlockedLimitUnavailable, false, nil},
 		"schedule panics": {func(lc *liveChain) func() {
 			lc.Rules.BeforeSchedule = func(uint32, bool) error { panic("schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
-		}, types.BlockedScheduleUnavailable, false, nil},
+		}, types.BlockedLimitUnavailable, false, nil},
 		"another type's limits unreadable": {func(lc *liveChain) func() {
 			lc.Rules.Before = func(id string, _ uint32) error {
 				if id == "staking" {
@@ -217,7 +218,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 				return nil
 			}
 			return func() { lc.Rules.Before = nil }
-		}, types.BlockedScheduleUnavailable, true, nil},
+		}, types.BlockedLimitUnavailable, true, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lc := limitChain(t, 10)
@@ -227,17 +228,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			blocked := lc.runCollect(t, "2026-11-18T02:00:02Z", "2026-11-21T05:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 			require.Len(t, blocked, 1, "reported once")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
-			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
-			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
-			require.Equal(t, c.read, hasScheduled)
-			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
-			require.True(t, hasApproved)
-			if c.reason == types.BlockedScheduleUnavailable {
-				_, hasReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
-				require.True(t, hasReason)
-			}
-			for _, a := range c.attrs {
-				require.Equal(t, a[1], attr(t, blocked[0], a[0]), a[0])
+			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReasons), ","), c.reason)
+			// The event has the same fields whatever the reason; what
+			// explains it is in the node's log.
+			requireBlockedKeys(t, blocked[0])
+			details := blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-11-14")
+			require.Len(t, details, 1)
+			require.Equal(t, !c.read, strings.Contains(details[0], "(the date's allocation)"), details[0])
+			for _, want := range c.detail {
+				require.Contains(t, details[0], want)
 			}
 
 			restore()
@@ -268,3 +267,37 @@ func (r *allocationRules) DistributionTypeAllocationForDay(string, uint32) (math
 }
 
 var _ types.LimitRules = (*allocationRules)(nil)
+
+// Totals around the first distribution date, 2026-11-20: on the day before
+// and on the day itself nothing of it is through yesterday, so mint_limit is
+// zero; on the day after it is the schedule's allocation for that first
+// date. The supply limit is the schedule through yesterday each day.
+func TestTotalsAroundTheFirstDate(t *testing.T) {
+	f := typedFixture(t, "2026-11-20")
+	q := queryServer(f)
+	for _, c := range []struct {
+		now, through string
+		fromStart    bool
+	}{
+		{"2026-11-19T12:00:00Z", "2026-11-18", false},
+		{"2026-11-20T12:00:00Z", "2026-11-19", false},
+		{"2026-11-21T12:00:00Z", "2026-11-20", true},
+	} {
+		ctx := f.Ctx.WithBlockTime(at(t, c.now))
+		res, err := q.Totals(ctx, &types.QueryTotalsRequest{})
+		require.NoError(t, err, c.now)
+		require.Equal(t, "2026-11-20", res.StartDate, c.now)
+		require.Equal(t, c.through, res.ThroughDate, c.now)
+		through, err := f.Rules.AllocationThroughDay(day(t, c.through))
+		require.NoError(t, err)
+		require.Equal(t, through, *res.SupplyLimit, c.now)
+		if !c.fromStart {
+			require.True(t, res.MintLimit.IsZero(), "%s: %s", c.now, res.MintLimit)
+			continue
+		}
+		before, err := f.Rules.AllocationThroughDay(day(t, "2026-11-19"))
+		require.NoError(t, err)
+		require.Equal(t, through.Sub(before), res.MintLimit, c.now)
+		require.True(t, res.MintLimit.IsPositive(), c.now)
+	}
+}

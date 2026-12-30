@@ -33,14 +33,25 @@ func (q Querier) Params(ctx context.Context, _ *types.QueryParamsRequest) (*type
 	return &types.QueryParamsResponse{Params: params}, nil
 }
 
-// Actions returns the module's action vocabulary. It is compiled in rather
-// than stored, so this reads no state.
+// Actions returns every action that can be granted, in ascending order of
+// id. It is compiled in rather than stored, so this reads no state. The
+// scope_type of each comes from the access Spec the grant path checks
+// against: an action whose grants must name an existing license type (the
+// Spec checks scopes, and the action is not unscoped) has license_type; an
+// action granted module-wide has none.
 func (q Querier) Actions(_ context.Context, _ *types.QueryActionsRequest) (*types.QueryActionsResponse, error) {
 	spec := q.Keeper.Grants.Spec()
-	return &types.QueryActionsResponse{
-		Actions:  spec.SortedActions(),
-		Unscoped: spec.SortedUnscoped(),
-	}, nil
+	names := spec.SortedActions()
+	actions := make([]types.Action, 0, len(names))
+	for _, n := range names {
+		act := types.Action{Id: n}
+		if spec.ScopeExists != nil && !spec.IsUnscoped(n) {
+			scopeType := types.ScopeTypeLicenseType
+			act.ScopeType = &scopeType
+		}
+		actions = append(actions, act)
+	}
+	return &types.QueryActionsResponse{Actions: actions}, nil
 }
 
 func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*types.QueryGrantsResponse, error) {

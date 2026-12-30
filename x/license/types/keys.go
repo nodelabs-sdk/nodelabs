@@ -41,6 +41,10 @@ var ValidActions = []string{ActionIssue, ActionRevoke, ActionCreateType}
 // license type id.
 var UnscopedActions = []string{ActionCreateType}
 
+// ScopeTypeLicenseType is the scope_type the Actions query gives an action
+// whose grants name a license type id: every action not in UnscopedActions.
+const ScopeTypeLicenseType = "license_type"
+
 // Short returns the lowercase boundary form of a license status ("active",
 // "revoked"), or the raw enum name for unknown values.
 func (s LicenseStatus) Short() string {

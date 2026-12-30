@@ -232,15 +232,24 @@ func TestClaimCheckCallsAndErrors(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrInvalidProof)
 	require.Equal(t, calls, rc.hold.Calls, "no call: validity fails first")
 
+	// With skip flags and without: the message fails with
+	// ErrClaimCheckUnavailable, its text naming the item and the check's
+	// own error, and nothing is paid or written.
 	rc.hold.Err = errClaimCheck
-	ctx := rc.tx(t, "2026-11-25T02:00:00Z")
-	writes := storeOps(t, rc.Fixture, func() {
-		_, err = rc.ms.Claim(ctx, skip(skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(0))), reasonHeld))
-	})
-	require.ErrorIs(t, err, errClaimCheck)
-	require.ErrorContains(t, err, "the network's claim check failed")
-	require.Empty(t, writes)
-	require.Empty(t, ctx.EventManager().Events())
+	for _, m := range []*types.MsgClaim{
+		skip(skipPaid(claimOf(sample.AccAddress(), rc.tr15.item(0))), reasonHeld),
+		claimOf(sample.AccAddress(), rc.tr15.item(0)),
+	} {
+		minted, sends := rc.Bank.Minted, rc.Bank.Sends
+		ctx := rc.tx(t, "2026-11-25T02:00:00Z")
+		writes := storeOps(t, rc.Fixture, func() { _, err = rc.ms.Claim(ctx, m) })
+		require.ErrorIs(t, err, types.ErrClaimCheckUnavailable)
+		require.ErrorContains(t, err, "item 0: the network's claim check failed: "+errClaimCheck.Error())
+		require.Empty(t, writes)
+		require.Empty(t, ctx.EventManager().Events())
+		require.Equal(t, minted, rc.Bank.Minted)
+		require.Equal(t, sends, rc.Bank.Sends)
+	}
 	rc.hold.Err = nil
 }
 

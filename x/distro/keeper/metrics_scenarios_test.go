@@ -173,7 +173,7 @@ func TestMetricsTally(t *testing.T) {
 			return []string{"example.summary.other"}, nil
 		})
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallySummaryCheck)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyResultSummaryCheck)...)
 		requireCounter(t, sink, 1, keeper.MetricSummaryCheckRefused, with(keeper.LabelStage, keeper.StageTally, keeper.LabelReason, "example.summary.other")...)
 		requireCounter(t, sink, 0, keeper.MetricTallyRun, result(keeper.TallyApproved)...)
 	})
@@ -185,7 +185,7 @@ func TestMetricsTally(t *testing.T) {
 			lc, sink := tallyChain(t)
 			withSummaryCheck(lc, c.check)
 			tallyNow(t, lc)
-			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
+			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyResultLimitsUnavailable)...)
 			requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceSummaryCheck, c.reason)...)
 		})
 	}
@@ -198,14 +198,33 @@ func TestMetricsTally(t *testing.T) {
 			return nil
 		}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyResultLimitsUnavailable)...)
 		requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceRules, types.LimitReasonError)...)
+	})
+	// Both failing: the tally lists both reasons, and the metric counts one
+	// failure, the limit rules', as before.
+	t.Run("limit rules and summary check", func(t *testing.T) {
+		lc, sink := tallyChain(t)
+		lc.Rules.Before = func(id string, _ uint32) error {
+			if id == "network" {
+				return errors.New("rules broken")
+			}
+			return nil
+		}
+		withSummaryCheck(lc, failingChecks()["error"].check)
+		tallyNow(t, lc)
+		tally, err := lc.Keeper.Tallies.Get(lc.Ctx, collections.Join3("network", day(t, "2026-11-14"), uint32(1)))
+		require.NoError(t, err)
+		require.Equal(t, []string{types.TallyLimitUnavailable, types.TallySummaryCheckUnavailable}, tally.BlockedReasons)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyResultLimitsUnavailable)...)
+		requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceRules, types.LimitReasonError)...)
+		requireCounter(t, sink, 0, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceSummaryCheck, types.LimitReasonError)...)
 	})
 	t.Run("over the allocation", func(t *testing.T) {
 		lc, sink := tallyChain(t)
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyOverAllocation)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyResultOverAllocation)...)
 	})
 }
 
@@ -233,7 +252,7 @@ func TestMetricsFinalizationBlocked(t *testing.T) {
 		withSummaryCheck(lc, refuseAll)
 		blocked := lc.runCollect(t, "2026-11-18T01:00:02Z", "2026-11-21T06:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 		require.Len(t, blocked, 1)
-		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, types.BlockedSummaryCheck)...)
+		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, keeper.FinalizationCheckSummaryCheck)...)
 		require.Len(t, keysWithPrefix(sink, metricKey(keeper.MetricFinalizationBlocked)+";"), 1)
 		for _, r := range summaryReasons {
 			requireCounter(t, sink, 1, keeper.MetricSummaryCheckRefused, with(keeper.LabelStage, keeper.StageFinalization, keeper.LabelReason, r)...)
@@ -246,14 +265,17 @@ func TestMetricsFinalizationBlocked(t *testing.T) {
 		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 		requireCounter(t, sink, 1, keeper.MetricDistributionFinalized, net...)
 		requireCounter(t, sink, 0, keeper.MetricDistributionClosed, net...)
-		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, types.BlockedSummaryCheck)...)
+		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, keeper.FinalizationCheckSummaryCheck)...)
 		requireGauge(t, sink, float32(day(t, "2026-11-14")), keeper.MetricLastFinalizedDay, net...)
 	})
 	t.Run("summary check error", func(t *testing.T) {
 		lc, sink := approvedMetricsChain(t)
 		withSummaryCheck(lc, failingChecks()["error"].check)
 		lc.runCollect(t, "2026-11-18T01:00:02Z", "2026-11-21T06:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
-		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, types.BlockedLimitUnavailable)...)
+		// The event gives summary_check_unavailable; the metric keeps its
+		// limit_unavailable label.
+		requireCounter(t, sink, 1, keeper.MetricFinalizationBlocked, with(keeper.LabelReason, keeper.FinalizationCheckLimitUnavailable)...)
+		require.Len(t, keysWithPrefix(sink, metricKey(keeper.MetricFinalizationBlocked)+";"), 1)
 		requireCounter(t, sink, 1, keeper.MetricLimitUnavailable,
 			with(keeper.LabelStage, keeper.StageFinalization, keeper.LabelSource, types.LimitSourceSummaryCheck, keeper.LabelReason, types.LimitReasonError)...)
 	})
@@ -430,8 +452,9 @@ func TestMetricsRecordMismatch(t *testing.T) {
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join("network", day(t, "2026-11-02")), wrong))
 	inBlockExecution(f)
 	sink := useMetricsSink(t)
-	ctx := block(t, f, 101, due)
-	require.Len(t, eventsOf(ctx, types.EventTypeRecordMismatch), 1)
+	f.Logs.Reset()
+	block(t, f, 101, due)
+	require.Len(t, mismatchLogs(t, f), 1)
 	requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "distribution")...)
 	requireCounter(t, sink, 1, keeper.MetricDistributionFinalized, net...)
 }

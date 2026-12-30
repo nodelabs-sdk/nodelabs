@@ -202,7 +202,7 @@ func resumeRemaining(given *time.Duration, least time.Duration) time.Duration {
 // with its status, a finalized_height of 0 and a date after its type's
 // last_finalized_day and no claims record, which only finalizing creates
 // (Technical reference 6.1, D-222, ErrRecordMismatch); no claim chunk for
-// the date (ErrClaimsPaid; the check reads at most one key of the date's
+// the date (ErrRecordMismatch; the check reads at most one key of the date's
 // range);
 // no challenge on it is OPEN or UNDER_REVIEW (ErrChallengesOpen); and its
 // current round record matches its key and was not reset already
@@ -251,7 +251,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	if has, err := k.hasClaimChunk(ctx, msg.DistributionType, day); err != nil {
 		return nil, err
 	} else if has {
-		return nil, types.ErrClaimsPaid.Wrapf("%s %s has a claim chunk", msg.DistributionType, msg.Date)
+		return nil, types.ErrRecordMismatch.Wrapf("%s %s is STALE, but a claim chunk of it was found", msg.DistributionType, msg.Date)
 	}
 	if d.OpenChallengeCount > 0 {
 		return nil, types.ErrChallengesOpen.Wrapf("%s %s has %d challenges OPEN or UNDER_REVIEW: each must be ruled on first",
@@ -282,7 +282,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	}
 	// The event has the round that was reset; its record keeps its approved
 	// root.
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(distributionAttrs(d),
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(statusAttrs(d),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer))...))
 	countType(ctx, MetricDistributionReset, d.DistributionType, 1)
 	return &types.MsgResetDistributionResponse{}, nil

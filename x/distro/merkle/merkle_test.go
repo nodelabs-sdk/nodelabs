@@ -225,9 +225,9 @@ func TestLeafLayout(t *testing.T) {
 		s.RewardTotal = big.NewInt(77)
 		s.TreeFormat = v
 		_, err = s.Encode()
-		require.ErrorIs(t, err, merkle.ErrUnsupportedFormatVersion, "version %d", v)
+		require.ErrorIs(t, err, merkle.ErrUnsupportedTreeFormat, "version %d", v)
 		_, err = merkle.ComputeSummaryRoot(s, make([]merkle.Word, merkle.AuntCount(0, 3)))
-		require.ErrorIs(t, err, merkle.ErrUnsupportedFormatVersion, "version %d", v)
+		require.ErrorIs(t, err, merkle.ErrUnsupportedTreeFormat, "version %d", v)
 	}
 }
 

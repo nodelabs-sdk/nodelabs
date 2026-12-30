@@ -140,7 +140,7 @@ func typeDefs(t testing.TB, ts ...keepertest.Type) types.TypeDefinitions {
 // from start, as a node of the same chain is built before it imports a
 // genesis.
 func typedFixture(t testing.TB, start string) *keepertest.Fixture {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	tscRules(f)
 	f.SetTypes(lifecycleTypes(t, start)...)
 	return f
@@ -153,7 +153,7 @@ func lifecycleFrom(t testing.TB, start string) *keepertest.Fixture {
 
 // lifecycleFromTypes is lifecycle with the given types.
 func lifecycleFromTypes(t testing.TB, ts []keepertest.Type) *keepertest.Fixture {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
@@ -166,12 +166,18 @@ func lifecycleFromTypes(t testing.TB, ts []keepertest.Type) *keepertest.Fixture 
 // event manager holds the block's events.
 func block(t testing.TB, f *keepertest.Fixture, height int64, when time.Time) sdk.Context {
 	t.Helper()
-	ctx := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(checkedEvents(t))
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	return ctx
 }
 
+// eventsOf are ctx's events of type typ. Every read checks all of ctx's
+// events against the Event reference (checkEventFields), and panics, failing
+// the test, on one with other fields or a retired name.
 func eventsOf(ctx sdk.Context, typ string) []sdk.Event {
+	if err := checkEventFields(ctx.EventManager().Events()); err != nil {
+		panic(err)
+	}
 	var out []sdk.Event
 	for _, e := range ctx.EventManager().Events() {
 		if e.Type == typ {
@@ -271,7 +277,7 @@ func TestFirstBlockAfterStartDayRecordsBacklogInOrder(t *testing.T) {
 	}
 	require.Equal(t, []string{"network 2026-11-11", "network 2026-11-12", "network 2026-11-13",
 		"staking 2026-11-11", "staking 2026-11-12", "staking 2026-11-13"}, got)
-	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied))
 }
 
 // A normal midnight records the previous block's height as the date's
@@ -300,8 +306,7 @@ func TestNewDateCreatedWaitingOpensSameBlock(t *testing.T) {
 	require.Equal(t, "2026-11-14", attr(t, created[0], types.AttributeKeyDate))
 	require.Equal(t, "0", attr(t, created[0], types.AttributeKeyRound))
 	require.Equal(t, types.StatusWaiting.String(), attr(t, created[0], types.AttributeKeyStatus))
-	_, hasAllocation := created[0].GetAttribute(types.AttributeKeyDistributionTypeAllocation)
-	require.False(t, hasAllocation, "creation records no limit")
+	requireKeys(t, created[0], types.AttributeKeyDistributionType, types.AttributeKeyDate, types.AttributeKeyRound, types.AttributeKeyStatus)
 	// ...and opened in the same block at round 1, after creation.
 	opened := eventsOf(ctx, types.EventTypeDistributionOpened)
 	require.Len(t, opened, 2)
@@ -462,7 +467,7 @@ func TestOpeningAfterApprovedDateNotTheDayBefore(t *testing.T) {
 func TestBeginBlockTwiceInOneBlock(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T23:00:00Z"))
-	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:04Z")).WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:04Z")).WithEventManager(checkedEvents(t))
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	require.Len(t, eventsOf(ctx, types.EventTypeSnapshotRecorded), 1)
@@ -479,7 +484,7 @@ func TestBeginBlockTwiceInOneBlock(t *testing.T) {
 func TestUpgradeBlockMigrationsBeforeBeginBlock(t *testing.T) {
 	f := lifecycle(t)
 	block(t, f, 10, at(t, "2026-11-14T23:00:00Z"))
-	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:04Z")).WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:04Z")).WithEventManager(checkedEvents(t))
 
 	// The migrations: nothing is called first.
 	migrated := validParams()
@@ -546,7 +551,7 @@ func TestIdleBlockWritesNothing(t *testing.T) {
 // A type past its last date gets no new distribution and keeps its existing
 // ones; no distribution is created for a day before a type's start day.
 func TestLastDateAndStartDay(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	tscRules(f)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
@@ -655,7 +660,7 @@ func TestPausedAndDisabledDatesStillOpen(t *testing.T) {
 		UpdatedBy: f.Authority}
 	require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 
-	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:01Z")).WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithBlockHeight(11).WithBlockTime(at(t, "2026-11-15T00:00:01Z")).WithEventManager(checkedEvents(t))
 	require.NoError(t, f.Keeper.BeginBlock(ctx))
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "network", "2026-11-14").Status)
 

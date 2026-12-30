@@ -101,7 +101,7 @@ func TestMsgVoteValidate(t *testing.T) {
 // the total is the sum of the leaves' amounts. Zero totals named with no
 // leaves are accepted; any amount is refused.
 func TestDistributionSummaryNoLeavesPaysNothing(t *testing.T) {
-	summary := func(total int64, totals ...types.RewardTypeAmount) types.DistributionSummary {
+	summary := func(total int64, totals ...types.RewardTypeTotal) types.DistributionSummary {
 		return types.DistributionSummary{RewardCount: 0, RewardTotal: math.NewInt(total), RewardTypeTotals: totals,
 			TreeFormat: 1, RewardDenom: votetest.RewardDenom, SummaryLeafCount: 1}
 	}

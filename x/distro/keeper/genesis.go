@@ -17,7 +17,7 @@ import (
 // (runStartupChecks) and creates the type record of every defined type the
 // genesis has none for (addTypeRecords), which applies the rule on a first
 // date that has ended (types.CheckStartDaysCovered) with the genesis block's
-// yesterday. Each imported snapshot emits EventSnapshotSeeded.
+// yesterday. Genesis emits no event (D-79).
 //
 // With no snapshots, a type whose first date has ended is accepted when it
 // starts on or after the earliest first date of the genesis's type records,
@@ -62,12 +62,10 @@ func (k Keeper) InitGenesis(ctx context.Context, gs *types.GenesisState) error {
 	if err := k.Grants.Init(ctx, gs.Grants); err != nil {
 		return err
 	}
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	for _, s := range gs.Snapshots {
 		if err := k.Snapshots.Set(ctx, s.Day, s); err != nil {
 			return err
 		}
-		emitSnapshotSeeded(sdkCtx, s)
 	}
 	for _, d := range gs.Distributions {
 		if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), d); err != nil {

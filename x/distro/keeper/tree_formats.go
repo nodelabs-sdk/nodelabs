@@ -15,7 +15,7 @@ import (
 // treeFormatVersion returns the SDK Tree Format version the network's list
 // gives day: the one with the latest effective date on or before it, or 0
 // for a date before the first, which has none. A vote for a date with none
-// fails with ErrUnsupportedFormatVersion, and a tally approves nothing for
+// fails with ErrUnsupportedTreeFormat, and a tally approves nothing for
 // it.
 func (k Keeper) treeFormatVersion(day uint32) uint32 {
 	return k.treeFormats.VersionForDay(day)

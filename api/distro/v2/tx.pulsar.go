@@ -28312,7 +28312,7 @@ type MsgFileChallenge struct {
 	// date is its date, YYYY-MM-DD.
 	Date string `protobuf:"bytes,3,opt,name=date,proto3" json:"date,omitempty"`
 	// bond is the bond the challenger agrees to post: required, and exactly
-	// the network's current challenges.bond, else ErrChallengeBondMismatch,
+	// the network's current challenges.bond, else ErrWrongChallengeBond,
 	// whose text gives the current bond. Read it with the Params query.
 	Bond *v1beta1.Coin `protobuf:"bytes,6,opt,name=bond,proto3" json:"bond,omitempty"`
 	// summary is what is wrong with the distribution, in the challenger's own
@@ -29640,7 +29640,10 @@ type MsgClaim struct {
 	// check lists. A reward is skipped only if every one of
 	// its reasons is here. Each is listed once; an unknown or repeated one
 	// fails the message with ErrInvalidSkipReason. Empty, the default, means
-	// every reward must be paid.
+	// every reward must be paid. If the network's claim check fails, or gives
+	// a reason it does not list, the message fails with
+	// ErrClaimCheckUnavailable whatever skip names, and nothing is paid. Every
+	// error about an item names its position, "item i: ".
 	Skip []string `protobuf:"bytes,5,rep,name=skip,proto3" json:"skip,omitempty"`
 }
 

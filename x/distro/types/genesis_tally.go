@@ -23,7 +23,7 @@ import (
 //     exactly when its round's approved_root is set: then the two roots are
 //     the same, the tally has its round's approval height and time, and it
 //     names no blocked root or reason. blocked_root is set exactly when
-//     blocked_reasons has a reason other than voter_groups_invalid, which is
+//     blocked_reasons has a reason other than invalid_voter_groups, which is
 //     then the only reason. A tally that approved nothing on the current
 //     round of a VOTING distribution has its next tally after it;
 //   - every round that was approved, an ended one included, has its
@@ -182,9 +182,9 @@ func validateTally(t Tally, d Distribution, round DistributionRound) error {
 	if err := validateTallyVoterGroups(t.VoterGroups); err != nil {
 		return err
 	}
-	invalid := slices.Contains(t.BlockedReasons, TallyVoterGroupsInvalid)
+	invalid := slices.Contains(t.BlockedReasons, TallyInvalidVoterGroups)
 	for i, reason := range t.BlockedReasons {
-		if !slices.Contains(tallyBlockedReasons, reason) {
+		if !slices.Contains(tallyBlockedReasons, reason) && !IsSummaryCheckReasonName(reason) {
 			return fmt.Errorf("blocked reason %q is not one a tally gives", reason)
 		}
 		if slices.Contains(t.BlockedReasons[:i], reason) {
@@ -192,16 +192,16 @@ func validateTally(t Tally, d Distribution, round DistributionRound) error {
 		}
 	}
 	if invalid && len(t.BlockedReasons) != 1 {
-		return fmt.Errorf("%s is the only reason when it is given", TallyVoterGroupsInvalid)
+		return fmt.Errorf("%s is the only reason when it is given", TallyInvalidVoterGroups)
 	}
 	if !invalid && !t.VoterGroups.followRule() {
-		return fmt.Errorf("%s is not given, but its voter groups break the voter-group rule: some group enabled, each enabled group's threshold in (0.5, 1]", TallyVoterGroupsInvalid)
+		return fmt.Errorf("%s is not given, but its voter groups break the voter-group rule: some group enabled, each enabled group's threshold in (0.5, 1]", TallyInvalidVoterGroups)
 	}
 	if (len(t.ApprovedRoot) != 0 && len(t.ApprovedRoot) != merkle.WordSize) || (len(t.BlockedRoot) != 0 && len(t.BlockedRoot) != merkle.WordSize) {
 		return fmt.Errorf("approved_root and blocked_root are %d bytes when set", merkle.WordSize)
 	}
 	if blocked := len(t.BlockedReasons) > 0 && !invalid; blocked != (len(t.BlockedRoot) != 0) {
-		return fmt.Errorf("blocked_root is set exactly when blocked_reasons has a reason other than %s", TallyVoterGroupsInvalid)
+		return fmt.Errorf("blocked_root is set exactly when blocked_reasons has a reason other than %s", TallyInvalidVoterGroups)
 	}
 	if t.Approved != (len(t.ApprovedRoot) != 0) {
 		return fmt.Errorf("approved is set exactly when approved_root is")
@@ -237,11 +237,20 @@ func validateTally(t Tally, d Distribution, round DistributionRound) error {
 	return nil
 }
 
-// tallyBlockedReasons are the reasons a tally can list, in the order the
-// Technical reference lists them.
+// tallyBlockedReasons are the module's own reasons a tally can list, in
+// the order of its checks. The reasons of the network's summary check come
+// after TallyLimitUnavailable, in the order the check gave them, in place of
+// TallySummaryCheckUnavailable when the check runs (Technical reference
+// 8.4).
 var tallyBlockedReasons = []string{
-	TallyVoterGroupsInvalid, TallyCandidateRootMismatch, TallySnapshotMismatch, TallyTreeFormatMismatch,
-	TallyAlgorithmMismatch, TallyOverAllocation, TallySummaryCheck, TallyLimitsUnavailable,
+	TallyInvalidVoterGroups, TallyCandidateRootMismatch, TallyWrongSnapshotHeight, TallyWrongTreeFormat,
+	TallyWrongAlgorithm, TallyAllocationExceeded, TallyLimitUnavailable, TallySummaryCheckUnavailable,
+}
+
+// IsTallyBlockedReason reports whether reason is one of the module's own
+// reasons a tally gives, and not one of a network's summary check.
+func IsTallyBlockedReason(reason string) bool {
+	return slices.Contains(tallyBlockedReasons, reason)
 }
 
 // validateTallyVoterGroups checks the groups a tally stored: each threshold
@@ -275,7 +284,7 @@ func validateTallyVoterGroups(g TallyVoterGroups) error {
 // followRule reports whether the groups a tally stored follow the parts of
 // the voter-group rule (D-121, D-156) a tally keeps: some group is enabled,
 // and each enabled group's threshold is in (0.5, 1]. A tally the rule held
-// back gives voter_groups_invalid.
+// back gives invalid_voter_groups.
 func (g TallyVoterGroups) followRule() bool {
 	if !g.Any() {
 		return false
@@ -335,7 +344,7 @@ func intEqual(a, b math.Int) bool {
 // candidate root at approval, so the two are the same. Genesis does not compare
 // a record's denomination with the coded reward_denom, because an upgrade
 // that changes the denomination leaves earlier records in the old one, and
-// a claim on them fails (D-146, ErrRewardDenomMismatch).
+// a claim on them fails (D-146, ErrWrongRewardDenom).
 func SummaryEqual(a, b DistributionSummary) bool {
 	if a.RewardCount != b.RewardCount || a.RewardDenom != b.RewardDenom || !intEqual(a.RewardTotal, b.RewardTotal) ||
 		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormat != b.TreeFormat ||
@@ -348,16 +357,4 @@ func SummaryEqual(a, b DistributionSummary) bool {
 		}
 	}
 	return true
-}
-
-// FirstTallyBlockedReason is the first of reasons in the order the Technical
-// reference lists a tally's blocked reasons (tallyBlockedReasons), whatever
-// order reasons has; "" when reasons has none of them.
-func FirstTallyBlockedReason(reasons []string) string {
-	for _, r := range tallyBlockedReasons {
-		if slices.Contains(reasons, r) {
-			return r
-		}
-	}
-	return ""
 }
