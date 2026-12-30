@@ -4006,8 +4006,8 @@ reserved. No pause, resume or reset carries a reason: the stored pause's
 1185 is retired, and `limits.max_reason_bytes` is
 `limits.max_resolution_summary_bytes` (field 3 of `limits`,
 `types.LimitsConfig`'s `MaxResolutionSummaryBytes`). The `vote` event has
-six fields (after `v0.4.3-alpha.12` it is `vote_recorded`, with four: see
-below) and `snapshot_height_mismatch` is gone (the
+six fields (after `v0.4.3-alpha.12` it is `vote_recorded`, with the same
+six: see below) and `snapshot_height_mismatch` is gone (the
 `distro_vote_snapshot_mismatch` metric and the stored summary remain),
 `distribution_reset` has no `root`, a summary check that cannot run at a
 vote (an error, a panic or a reason it does not list) gives
