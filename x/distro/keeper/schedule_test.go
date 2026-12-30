@@ -14,6 +14,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -133,7 +134,7 @@ func TestTotalsQuery(t *testing.T) {
 // from it is zero; the schedule through yesterday is still read, and is the
 // supply limit.
 func TestTotalsWithNoTypes(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	f.Ctx = f.Ctx.WithBlockTime(at(t, "2026-11-14T10:00:00Z"))
 	q := queryServer(f)
 	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
@@ -168,15 +169,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 	for name, c := range map[string]struct {
 		block  func(lc *liveChain) func()
 		reason string
-		read   bool        // the day's allocation was read
-		attrs  [][2]string // further attributes the event carries
+		read   bool     // the day's allocation was read
+		detail []string // what the node's log gives, in part
 	}{
 		"allocations together past 2^256 - 1": {func(lc *liveChain) func() {
 			inner := *lc.Rules
 			lc.Rules.Override = &allocationRules{LimitRules: &inner, allocation: half}
 			return func() { lc.Rules.Override = nil }
-		}, "daily_allocation_exceeded", true, [][2]string{
-			{types.AttributeKeyAllocationsTotal, new(big.Int).Lsh(big.NewInt(1), 256).String()},
+		}, "daily_allocation_exceeded", true, []string{
+			"the types' allocations together, " + new(big.Int).Lsh(big.NewInt(1), 256).String() + keepertest.TestRewardDenom,
 		}},
 		"finalized total past 2^256 - 1": {func(lc *liveChain) func() {
 			totals, err := lc.Keeper.GetModuleTotals(lc.Ctx)
@@ -185,8 +186,8 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			totals.FinalizedTotal = math.NewIntFromBigInt(maxUint256)
 			require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, totals))
 			return func() { require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, saved)) }
-		}, types.BlockedFinalizedTotalOverflow, true, [][2]string{
-			{types.AttributeKeyFinalizedTotal, maxUint256.String()},
+		}, types.BlockedFinalizedTotalOverflow, true, []string{
+			"the module's finalized_total, " + maxUint256.String() + keepertest.TestRewardDenom,
 		}},
 		"allocations over the schedule": {func(lc *liveChain) func() {
 			saved := lc.Rules.Emission
@@ -197,7 +198,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
 			saved := d
 			d.Status = types.StatusApproved
-			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14")}
+			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14"), RewardDenom: keepertest.TestRewardDenom}
 			setDistribution(t, lc.Fixture, d)
 			return func() { setDistribution(t, lc.Fixture, saved) }
 		}, "daily_allocation_exceeded", true, nil},
@@ -227,17 +228,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			blocked := lc.runCollect(t, "2026-11-18T02:00:02Z", "2026-11-21T05:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 			require.Len(t, blocked, 1, "reported once")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
-			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
-			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
-			require.Equal(t, c.read, hasScheduled)
-			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
-			require.True(t, hasApproved)
-			if c.reason == types.BlockedLimitUnavailable {
-				_, hasReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
-				require.True(t, hasReason)
-			}
-			for _, a := range c.attrs {
-				require.Equal(t, a[1], attr(t, blocked[0], a[0]), a[0])
+			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReasons), ","), c.reason)
+			// The event has the same fields whatever the reason; what
+			// explains it is in the node's log.
+			requireBlockedKeys(t, blocked[0])
+			details := blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-11-14")
+			require.Len(t, details, 1)
+			require.Equal(t, !c.read, strings.Contains(details[0], "(the date's allocation)"), details[0])
+			for _, want := range c.detail {
+				require.Contains(t, details[0], want)
 			}
 
 			restore()

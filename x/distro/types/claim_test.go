@@ -142,12 +142,14 @@ func ptr(w merkle.Word) *merkle.Word { return &w }
 func TestAttributeValuesHaveNoSeparators(t *testing.T) {
 	addr := sample.AccAddress()
 	hex64 := strings.Repeat("0a", 32)
-	for kind, good := range map[types.AttributeKind]string{
+	kinds := map[types.AttributeKind]string{
 		types.AttributeKind_ATTRIBUTE_KIND_DATE:    "2026-10-21",
 		types.AttributeKind_ATTRIBUTE_KIND_UINT:    "115792089237316195423570985008687907853269984665640564039457584007913129639935",
 		types.AttributeKind_ATTRIBUTE_KIND_ADDRESS: addr,
 		types.AttributeKind_ATTRIBUTE_KIND_BYTES32: hex64,
-	} {
+	}
+	require.Len(t, kinds, len(types.AttributeKind_name)-1, "every kind but UNSPECIFIED")
+	for kind, good := range kinds {
 		_, err := types.EncodeAttribute(kind, good)
 		require.NoError(t, err, kind)
 		require.NotContains(t, good, ",", kind)
@@ -156,6 +158,31 @@ func TestAttributeValuesHaveNoSeparators(t *testing.T) {
 			_, err := types.EncodeAttribute(kind, bad)
 			require.Error(t, err, "%s %q", kind, bad)
 		}
+	}
+}
+
+// AttributeText gives a reward's attributes as reward_claimed does: in the
+// reward type's field order, name=value separated by commas, an optional
+// field with no value left out, "" when there are none.
+func TestAttributeText(t *testing.T) {
+	rt := types.AlgorithmRewardType{Id: "network.node.multi", AttributeFields: []types.AttributeField{
+		{Name: "issued", Kind: types.AttributeKind_ATTRIBUTE_KIND_DATE, Optional: true},
+		{Name: "serial", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT},
+		{Name: "hash", Kind: types.AttributeKind_ATTRIBUTE_KIND_BYTES32, Optional: true},
+	}}
+	hash := strings.Repeat("0a", 32)
+	for _, c := range []struct {
+		rt     types.AlgorithmRewardType
+		values []string
+		want   string
+	}{
+		{types.AlgorithmRewardType{Id: "network.node.lite"}, nil, ""},
+		{types.AlgorithmRewardType{Id: "network.node.one", AttributeFields: rt.AttributeFields[1:2]}, []string{"7"}, "serial=7"},
+		{rt, []string{"2026-10-21", "7", hash}, "issued=2026-10-21,serial=7,hash=" + hash},
+		{rt, []string{"", "0", ""}, "serial=0"},
+		{rt, []string{"2026-10-21", "7", ""}, "issued=2026-10-21,serial=7"},
+	} {
+		require.Equal(t, c.want, types.AttributeText(c.rt, c.values), "%v", c.values)
 	}
 }
 

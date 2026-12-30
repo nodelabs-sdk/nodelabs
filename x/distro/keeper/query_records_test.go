@@ -12,7 +12,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -200,7 +199,7 @@ func TestRecordQueries(t *testing.T) {
 // in date order, paged as the SDK's collection pagination pages, forward
 // and in reverse, with count_total counting the whole range.
 func TestSnapshotsRangePaging(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	first := day(t, "2026-11-01")
 	for i := uint32(0); i < 10; i++ {
 		require.NoError(t, f.Keeper.Snapshots.Set(f.Ctx, first+i, types.Snapshot{Day: first + i, Height: int64(100 + i)}))

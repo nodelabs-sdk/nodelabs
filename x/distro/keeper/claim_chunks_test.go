@@ -13,6 +13,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -142,11 +143,11 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 		kept := eventsOf(ctx, types.EventTypeClosingBlocked)
 		require.Len(t, kept, 1)
 		require.Equal(t, "network", attr(t, kept[0], types.AttributeKeyDistributionType))
-		require.Equal(t, types.ClosingClaimedTotalMismatch, attr(t, kept[0], types.AttributeKeyReason))
+		require.Equal(t, types.ClosingClaimedTotalMismatch, attr(t, kept[0], types.AttributeKeyReasons))
 		require.Equal(t, "3", attr(t, kept[0], types.AttributeKeyClaimedRewardCount))
 		require.Equal(t, "3", attr(t, kept[0], types.AttributeKeyRewardCount))
-		require.Equal(t, "12", attr(t, kept[0], types.AttributeKeyClaimedRewardTotal))
-		require.Equal(t, "13", attr(t, kept[0], types.AttributeKeyRewardTotal))
+		require.Equal(t, "12"+keepertest.TestRewardDenom, attr(t, kept[0], types.AttributeKeyClaimedRewardTotal))
+		require.Equal(t, "13"+keepertest.TestRewardDenom, attr(t, kept[0], types.AttributeKeyRewardTotal))
 		require.False(t, queued(t, lc, "2026-11-14"))
 		require.Zero(t, queuedCount(t, lc.Fixture))
 		runBlocks(t, lc, "2026-11-22T10:01:00Z", 2)

@@ -408,14 +408,14 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 		return gs
 	}
 	genesisTime := at(t, "2026-11-14T15:00:00Z")
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	tscRules(f)
 	f.Ctx = f.Ctx.WithBlockTime(genesisTime)
 	err := f.Keeper.InitGenesis(f.Ctx, mk(f, "2026-11-13"))
 	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `distribution type "network" starts on 2026-11-13, which has ended, and not every date from it to 2026-11-13 has a snapshot`)
 
-	g := keepertest.NewFixture(t)
+	g := newFixture(t)
 	tscRules(g)
 	g.Ctx = g.Ctx.WithBlockTime(genesisTime)
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, mk(g, "2026-11-14")))

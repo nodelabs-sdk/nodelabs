@@ -104,7 +104,7 @@ func (v voter) vote(label string) *types.MsgVote {
 // own error. A revoke deletes the voting agent.
 func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	vf := newVotingFixture(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 	operator, other := sample.AccAddress(), sample.AccAddress()
 	nodes := make([]string, 4)
 	for i := range nodes {
@@ -293,7 +293,7 @@ func TestDeactivatedAgentCountsTowardLimit(t *testing.T) {
 func TestVoteRecorded(t *testing.T) {
 	vf := newVotingFixture(t)
 	a, b := vf.newVoter(t), vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 
 	first := a.vote("one")
 	_, err := vf.ms.Vote(ctx, first)
@@ -315,19 +315,19 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its candidate root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
-	// EventVote has the distribution, the operator, the agent and the root,
+	// EventVoteRecorded has the distribution, the operator, the agent and the root,
 	// and no other field: the algorithm is in the candidate root's summary
 	// and the implementation in the stored vote, both checked above.
-	votes := eventsOf(ctx, types.EventTypeVote)
+	votes := eventsOf(ctx, types.EventTypeVoteRecorded)
 	require.Len(t, votes, 2)
-	require.Len(t, ctx.EventManager().Events(), 2, "only EventVote")
+	require.Len(t, ctx.EventManager().Events(), 2, "only EventVoteRecorded")
 	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, first.Root))
 	requireAttrs(t, votes[1], voteEventAttrs(voteDate, 1, b.operator, b.agent, first.Root))
 
 	// A changed vote replaces the first. Its event has the same fields, and
-	// does not name the root it replaced: the operator's earlier EventVote
+	// does not name the root it replaced: the operator's earlier EventVoteRecorded
 	// does.
-	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	ctx = ctx.WithEventManager(checkedEvents(t))
 	second := a.vote("two")
 	_, err = vf.ms.Vote(ctx, second)
 	require.NoError(t, err)
@@ -336,7 +336,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, second.Root, got.Root)
 	require.Equal(t, *second.Implementation, got.Implementation, "the implementation is in the stored vote")
 	require.Len(t, ctx.EventManager().Events(), 1)
-	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, second.Root))
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVoteRecorded)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, second.Root))
 	replaced, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), second.Root))
 	require.NoError(t, err)
 	require.Equal(t, second.Summary.Algorithm, replaced.Summary.Algorithm, "the algorithm is in the root's summary")
@@ -382,7 +382,7 @@ func TestVoteRecorded(t *testing.T) {
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
-// A vote stating another snapshot height is recorded, with EventVote and
+// A vote stating another snapshot height is recorded, with EventVoteRecorded and
 // no other event. The height it states is in the root's stored summary, and
 // distro_vote_snapshot_mismatch counts the vote (D-5).
 func TestVoteSnapshotHeightMismatch(t *testing.T) {
@@ -390,7 +390,7 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	inBlockExecution(vf.Fixture)
 	sink := useMetricsSink(t)
 	a := vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 	m := votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot-1, "x",
 		votetest.Total("network.node.trust", 1)), voteChain, 0)
 	_, err := vf.ms.Vote(ctx, m)
@@ -398,8 +398,8 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	has, err := vf.Keeper.Votes.Has(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.True(t, has)
-	require.Len(t, ctx.EventManager().Events(), 1, "only EventVote")
-	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, m.Root))
+	require.Len(t, ctx.EventManager().Events(), 1, "only EventVoteRecorded")
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVoteRecorded)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, m.Root))
 	stored, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), m.Root))
 	require.NoError(t, err)
 	require.Equal(t, int64(9_399_999), stored.Summary.SnapshotHeight, "the stored summary states the vote's height")
@@ -407,7 +407,7 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	requireCounter(t, sink, 1, keeper.MetricVoteSnapshotMismatch, net...)
 }
 
-// voteEventAttrs is EventVote's every field, in order.
+// voteEventAttrs is EventVoteRecorded's every field, in order.
 func voteEventAttrs(date string, round uint32, operator, agent string, root []byte) [][2]string {
 	return [][2]string{
 		{types.AttributeKeyDistributionType, "network"},
@@ -706,7 +706,7 @@ func TestAgentChangeGasIndependentOfEarlierAgents(t *testing.T) {
 func TestVoteImplementationOptional(t *testing.T) {
 	vf := newVotingFixture(t)
 	a := vf.newVoter(t)
-	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := vf.Ctx.WithEventManager(checkedEvents(t))
 
 	m := a.vote("none")
 	m.Implementation = nil
@@ -716,7 +716,7 @@ func TestVoteImplementationOptional(t *testing.T) {
 	got, err := vf.Keeper.Votes.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.Equal(t, types.Implementation{}, got.Implementation)
-	votes := eventsOf(ctx, types.EventTypeVote)
+	votes := eventsOf(ctx, types.EventTypeVoteRecorded)
 	require.Len(t, votes, 1)
 	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, noneRoot))
 	// The record exports and validates as genesis.

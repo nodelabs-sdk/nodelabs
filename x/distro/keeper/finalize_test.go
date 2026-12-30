@@ -115,7 +115,7 @@ func TestFinalizeAfterChallengePeriodInDateOrderWithSpacing(t *testing.T) {
 	e := eventsOf(ctx, types.EventTypeDistributionFinalized)[0]
 	require.Equal(t, "1", attr(t, e, types.AttributeKeyRound))
 	require.Equal(t, "2", attr(t, e, types.AttributeKeyRewardCount))
-	require.Equal(t, "200", attr(t, e, types.AttributeKeyRewardTotal))
+	require.Equal(t, "200"+keepertest.TestRewardDenom, attr(t, e, types.AttributeKeyRewardTotal))
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))
 
 	// Waiting on the spacing writes nothing.
@@ -324,7 +324,7 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 			require.Equal(t, c.reason, logged[0].Reasons)
 			require.Equal(t, "2026-11-01", logged[0].Date)
 			require.Equal(t, "2026-11-01", attr(t, blocked[0], types.AttributeKeyDate))
-			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReason))
+			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReasons))
 			require.True(t, distributionOf(t, f, "network", "2026-11-01").FinalizationBlocked)
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-01"))
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "held back")
@@ -538,7 +538,7 @@ func TestTypeWithFinalizedDatesNotTakenForMoved(t *testing.T) {
 	require.Equal(t, day(t, "2026-11-02"), lastFinalizedDay(t, f, "network"))
 	f.SetTypes(f.Types...) // a restart
 	ctx := block(t, f, 102, at(t, "2026-11-10T01:00:05Z"))
-	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved))
+	requireNoUpgradeEvents(t, ctx)
 	before, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	require.Equal(t, day(t, "2026-11-02"), before.LastFinalizedDay)
@@ -546,7 +546,7 @@ func TestTypeWithFinalizedDatesNotTakenForMoved(t *testing.T) {
 	r := storeReads(t, f, func() { ctx = block(t, f, 103, at(t, "2026-11-10T01:00:10Z")) })
 	require.Zero(t, r.DistributionsIterated, "no seek for the type's first distribution")
 	require.Zero(t, r.Writes)
-	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved))
+	requireNoUpgradeEvents(t, ctx)
 	after, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 	require.NoError(t, err)
 	require.Equal(t, before, after)
@@ -784,7 +784,7 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 				require.Equal(t, d, distributionOf(t, f, "network", date), "%s does not move", date)
 			}
 			var networkTallies, stakingTallies []string
-			for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+			for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 				if attr(t, e, types.AttributeKeyDistributionType) == "network" {
 					networkTallies = append(networkTallies, attr(t, e, types.AttributeKeyDate))
 				} else {
@@ -846,7 +846,7 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			blocked := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, blocked, 1)
 			require.Equal(t, "2026-11-16", attr(t, blocked[0], types.AttributeKeyDate))
-			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReason))
+			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReasons))
 			require.True(t, distributionOf(t, tf.Fixture, "network", "2026-11-16").FinalizationBlocked)
 
 			gs, err := tf.Keeper.ExportGenesis(tf.Ctx)
@@ -889,7 +889,7 @@ func TestFinalizeAndTallyInOneBlock(t *testing.T) {
 	ctx := block(t, f, 101, when)
 	require.Equal(t, []string{"network/2026-11-01"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
 	var network []string
-	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 		if attr(t, e, types.AttributeKeyDistributionType) == "network" {
 			network = append(network, attr(t, e, types.AttributeKeyDate))
 		}
@@ -941,10 +941,8 @@ func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 			require.Len(t, blockedLogsAt(t, f, keeper.LogStepFinalization), 1)
 			mm := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, mm, 1)
-			require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
-			require.Equal(t, "distribution", attr(t, mm[0], types.AttributeKeyRecord))
-			require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
-			require.Equal(t, c.fields, attr(t, mm[0], types.AttributeKeyFields))
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReasons))
+			requireBlockedKeys(t, mm[0])
 			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 		})
 	}

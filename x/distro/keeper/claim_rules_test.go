@@ -401,7 +401,7 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	height := lc.height + 1
 
 	// Grouped, with the store traced and the gas metered.
-	ctx := lc.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager()).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	ctx := lc.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(checkedEvents(t)).WithGasMeter(storetypes.NewInfiniteGasMeter())
 	var ops map[string][2]int
 	ops = prefixOps(t, lc.Fixture, func() {
 		_, err = keeper.NewMsgServerImpl(lc.Keeper).Claim(ctx, claimOf(claimer, items...))
@@ -427,14 +427,14 @@ func TestClaimGroupedEqualsOneByOne(t *testing.T) {
 	require.NoError(t, err)
 
 	// The same items, one a message, on a copy of the state before.
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	f.Rules.Types, f.Rules.Uncovered, f.Rules.Emission = lc.Rules.Types, lc.Rules.Uncovered, lc.Rules.Emission
 	f.SetTypes(lc.Types...)
 	f.Ctx = f.Ctx.WithChainID(voteChain)
 	f.Bank.Fund(keepertest.ModuleAddress(types.BondAccountName).String(), lc.Bank.BondBalance()...)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, before))
 	ms := newMsgServer(f)
-	one := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(sdk.NewEventManager()).WithGasMeter(storetypes.NewInfiniteGasMeter())
+	one := f.Ctx.WithBlockHeight(height).WithBlockTime(when).WithEventManager(checkedEvents(t)).WithGasMeter(storetypes.NewInfiniteGasMeter())
 	var gas1 uint64
 	for i, it := range items {
 		start := one.GasMeter().GasConsumed()

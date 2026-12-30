@@ -40,7 +40,7 @@ func (lc *liveChain) untilTally(t *testing.T, from, to, date string) bool {
 	t.Helper()
 	for now := at(t, from); now.Before(at(t, to)); now = now.Add(time.Hour) {
 		ctx := lc.blockAt(t, now)
-		if runs := eventsFor(t, ctx, types.EventTypeTallyRun, date); len(runs) > 0 {
+		if runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, date); len(runs) > 0 {
 			require.Len(t, runs, 1)
 			return attr(t, runs[0], types.AttributeKeyApproved) == "true"
 		}
@@ -191,7 +191,7 @@ func TestClaimUsesStoredTreeFormat(t *testing.T) {
 // TreeFormats returns the network's list in date order, each entry with its
 // effective date as text: a list of one version and a list of two.
 func TestTreeFormatsQuery(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	q := queryServer(f)
 	_, err := q.TreeFormats(f.Ctx, nil)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))

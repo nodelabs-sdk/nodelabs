@@ -47,10 +47,6 @@ func TestReasonNames(t *testing.T) {
 		"BlockedFinalizedTotalOverflow":  {types.BlockedFinalizedTotalOverflow, "finalized_total_overflow"},
 		"BlockedSummaryCheckUnavailable": {types.BlockedSummaryCheckUnavailable, "summary_check_unavailable"},
 		"BlockedLimitUnavailable":        {types.BlockedLimitUnavailable, "limit_unavailable"},
-		// Not in the Error reference's list: finalization_blocked still
-		// gives summary_check with the network's reasons in their own
-		// field, until the event's reasons field replaces both.
-		"BlockedSummaryCheck": {types.BlockedSummaryCheck, "summary_check"},
 	}
 	closing := map[string]pin{
 		"ClosingRecordMismatch":       {types.ClosingRecordMismatch, "record_mismatch"},

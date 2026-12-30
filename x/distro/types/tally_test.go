@@ -1,7 +1,6 @@
 package types_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -41,26 +40,4 @@ func TestMeetsThreshold(t *testing.T) {
 			"%d / %d against %s", c.total, c.eligible, c.threshold)
 	}
 	require.False(t, types.MeetsThreshold(math.NewInt(1), math.Int{}, d("0.6")))
-}
-
-// An event lists the roots with the most votes, ties by root bytes, and sums
-// the rest.
-func TestTopRoots(t *testing.T) {
-	var tallies []types.RootTally
-	for i := 0; i < types.MaxEventRoots+2; i++ {
-		root := make([]byte, 32)
-		root[0] = byte(i)
-		tallies = append(tallies, types.RootTally{Root: root, VoteCount: uint32(i % 4),
-			LicenseWeight: math.LegacyOneDec(), ValidatorWeight: math.NewInt(2), StakeholderWeight: math.NewInt(3), TrustedOperatorWeight: math.NewInt(1)})
-	}
-	top, others := types.TopRoots(tallies)
-	parts := strings.Split(top, ";")
-	require.Len(t, parts, types.MaxEventRoots)
-	require.True(t, strings.HasPrefix(parts[0], "03"), parts[0])
-	require.True(t, strings.HasPrefix(parts[1], "07"), parts[1])
-	require.Equal(t, "others(2):vote_count=0,license_weight=2.000000000000000000,validator_weight=4,stakeholder_weight=6,trusted_operator_weight=2", others)
-
-	top, others = types.TopRoots(tallies[:2])
-	require.Len(t, strings.Split(top, ";"), 2)
-	require.Empty(t, others)
 }

@@ -247,12 +247,14 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusVoting, d.Status)
 		requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime)
-		ev := eventsOf(ctx, types.EventTypeTallyRun)
+		ev := eventsOf(ctx, types.EventTypeDistributionTallied)
 		require.Len(t, ev, 2, "network and staking are both tallied")
 		require.Equal(t, "false", attr(t, ev[0], types.AttributeKeyApproved))
 		require.Equal(t, "2026-11-18T01:00:02Z", attr(t, ev[0], types.AttributeKeyNextTallyTime))
-		require.Equal(t, "1.000000000000000000", attr(t, ev[0], types.AttributeKeyTrustedOperatorGroup))
-		require.Equal(t, "disabled", attr(t, ev[0], types.AttributeKeyStakeholderGroup))
+		requireKeys(t, ev[0], tallyKeys...)
+		// The groups and thresholds used are in the stored tally, which the
+		// Tally query gives at the event's height.
+		require.Equal(t, "1.000000000000000000", rec.VoterGroups.TrustedOperator.Threshold.String())
 		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionApproved))
 		// Network 2026-11-15 waits behind it.
 		require.False(t, tf.hasRecord(t, "network", "2026-11-15", 1))
@@ -288,9 +290,7 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 
 		ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 		require.Len(t, ev, 1)
-		operators := listAttr(t, ev[0], types.AttributeKeyTrustedOperators)
-		require.Len(t, operators, 5)
-		require.ElementsMatch(t, operators, listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
+		requireKeys(t, ev[0], approvedKeys...)
 		requireRoot(t, tf.rootTally(t, "network", voteDate, 1, r.ApprovedRoot), 5, 900, 7_400_000, 5, 0)
 		require.Equal(t, uint64(5), tf.record(t, "network", voteDate, 1).TrustedOperatorCount)
 		require.Equal(t, hex.EncodeToString(root), attr(t, ev[0], types.AttributeKeyRoot))
@@ -308,22 +308,25 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 		require.Equal(t, uint64(4), rec.TrustedOperatorCount)
 		ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 		require.Len(t, ev, 1)
-		require.Len(t, listAttr(t, ev[0], types.AttributeKeyTrustedOperators), 4)
-		require.Len(t, listAttr(t, ev[0], types.AttributeKeyTrustedVoters), 4)
+		requireKeys(t, ev[0], approvedKeys...)
+		r := tf.roundRecord(t, "network", voteDate, 1)
+		require.Equal(t, int64(4), tf.rootTally(t, "network", voteDate, 1, r.ApprovedRoot).TrustedOperatorWeight.Int64())
 	})
 
 	// A member added by a holder of trusted.operators.add, or removed by a holder of
 	// trusted.operators.remove, is read at the next tally exactly as one governance
-	// adds or removes: the same tally either way.
+	// adds or removes: the same tally either way. The tally reads the group as
+	// changed: the removed V5, which voted for the root, is neither a member
+	// nor a trusted voter of it, and the added member is both, its vote
+	// making the difference between 4 and 5 trusted voters.
 	t.Run("grantees change the group as governance does", func(t *testing.T) {
 		type outcome struct {
-			approved           bool
-			members, voters    int
-			counted            uint64
-			eligible           types.EligibleTotals
-			hasNew, hasRemoved bool
+			approved        bool
+			members, voters int
+			counted         uint64
+			eligible        types.EligibleTotals
 		}
-		run := func(t *testing.T, byGrant bool) outcome {
+		run := func(t *testing.T, byGrant, newVotes bool) outcome {
 			tf, vs := setup(t)
 			adder, remover := tf.Authority, tf.Authority
 			if byGrant {
@@ -331,32 +334,32 @@ func TestScenarioOneGroupShortCaseA(t *testing.T) {
 				require.NoError(t, tf.Keeper.Grants.GrantTo(tf.Ctx, adder, []accesstypes.ActionScopes{{Action: types.ActionTrustedAdd}}))
 				require.NoError(t, tf.Keeper.Grants.GrantTo(tf.Ctx, remover, []accesstypes.ActionScopes{{Action: types.ActionTrustedRemove}}))
 			}
+			tf.cast(t, vs[4], "R20")
 			w := tf.voterWith(t, 0, 0)
-			tf.cast(t, w, "R20")
+			if newVotes {
+				tf.cast(t, w, "R20")
+			}
 			_, err := tf.ms.AddTrustedOperators(tf.Ctx, &types.MsgAddTrustedOperators{Signer: adder, Operators: []string{w.operator}})
 			require.NoError(t, err)
 			_, err = tf.ms.RemoveTrustedOperators(tf.Ctx, &types.MsgRemoveTrustedOperators{Signer: remover, Operators: []string{vs[4].operator}})
 			require.NoError(t, err)
-			ctx := tf.blockAt(t, "2026-11-18T01:00:02Z")
+			tf.blockAt(t, "2026-11-18T01:00:02Z")
 			rec := tf.record(t, "network", voteDate, 1)
-			o := outcome{approved: rec.Approved, counted: rec.VotesCounted, eligible: rec.Eligible()}
-			if ev := eventsOf(ctx, types.EventTypeDistributionApproved); len(ev) == 1 {
-				operators := listAttr(t, ev[0], types.AttributeKeyTrustedOperators)
-				o.members, o.voters = len(operators), len(listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
-				for _, m := range operators {
-					o.hasNew = o.hasNew || m == w.operator
-					o.hasRemoved = o.hasRemoved || m == vs[4].operator
-				}
-			}
-			return o
+			return outcome{approved: rec.Approved, counted: rec.VotesCounted, eligible: rec.Eligible(),
+				members: int(rec.TrustedOperatorCount),
+				voters:  int(tf.rootTally(t, "network", voteDate, 1, rootOf(vs[0], "R20")).TrustedOperatorWeight.Int64())}
 		}
-		gov := run(t, false)
+		gov := run(t, false, true)
 		require.True(t, gov.approved, "the four voters and the added member are every member")
-		require.Equal(t, 5, gov.members)
-		require.Equal(t, 5, gov.voters)
-		require.True(t, gov.hasNew)
-		require.False(t, gov.hasRemoved)
-		require.Equal(t, gov, run(t, true))
+		require.Equal(t, 5, gov.members, "V1 to V4 and the added member: not V5")
+		require.Equal(t, 5, gov.voters, "V5's vote is not a trusted one")
+		require.Equal(t, gov, run(t, true, true))
+
+		without := run(t, false, false)
+		require.False(t, without.approved)
+		require.Equal(t, 5, without.members)
+		require.Equal(t, 4, without.voters, "the added member's vote is the fifth")
+		require.Equal(t, without, run(t, true, false))
 	})
 
 	t.Run("an enabled group with no members is never met", func(t *testing.T) {
@@ -979,7 +982,7 @@ func TestTallySharedPassMatchesTallyingAlone(t *testing.T) {
 			require.NoError(t, tf.Keeper.DistributionTypes.Set(ctx, pause, s))
 		}
 		lr, sr := tf.License.Reads+tf.License.Walks, tf.Staking.Reads
-		ctx = ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(sdk.NewEventManager())
+		ctx = ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(checkedEvents(t))
 		require.NoError(t, tf.Keeper.BeginBlock(ctx))
 		o := outcome{records: map[string]types.Tally{}, counted: map[string]uint64{}, tallies: map[string][]types.RootTally{},
 			reads: tf.License.Reads + tf.License.Walks - lr + tf.Staking.Reads - sr}

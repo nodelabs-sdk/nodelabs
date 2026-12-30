@@ -143,9 +143,3 @@ func (k Keeper) scheduleSince(ctx context.Context, startDay uint32, through *sch
 	}
 	return to.Sub(before), nil
 }
-
-// allocationAttr is the distribution type's allocation an approval or a
-// finalization was checked against, as its event records it (D-148).
-func allocationAttr(allocation sdkmath.Int) sdk.Attribute {
-	return sdk.NewAttribute(types.AttributeKeyDistributionTypeAllocation, allocation.String())
-}

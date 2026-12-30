@@ -3,7 +3,6 @@ package keeper
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"cosmossdk.io/collections"
 
@@ -141,8 +140,8 @@ func (k Keeper) clearStore(ctx context.Context) error {
 //     own snapshot, and none after a STALE date is VOTING or APPROVED
 //     (Technical reference 13).
 //
-// It emits EventSnapshotCorrected with the date, the new height and the one
-// it replaced. Records written at the old height are kept as they are: a
+// It emits no event: a software upgrade's changes are read after it
+// (D-79). Records written at the old height are kept as they are: a
 // STALE date that was approved keeps its approval in its round record, and
 // an ended round its own; once reset, the date reopens in a new round voted
 // at the corrected height. Genesis compares the recorded height only with
@@ -195,9 +194,5 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 	if err := k.Snapshots.Set(ctx, s.Day, types.Snapshot{Day: s.Day, Height: s.Height}); err != nil {
 		return err
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotCorrected,
-		sdk.NewAttribute(types.AttributeKeyDate, date),
-		sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(s.Height, 10)),
-		sdk.NewAttribute(types.AttributeKeyPreviousSnapshotHeight, strconv.FormatInt(old.Height, 10))))
 	return nil
 }

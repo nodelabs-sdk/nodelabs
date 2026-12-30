@@ -121,7 +121,7 @@ func TestBondAccountMovements(t *testing.T) {
 		ctx, id := filed(t, cf)
 		before, burned := balances(cf.Fixture)
 		c := challengeOf(t, cf.Fixture, id)
-		ctx = ctx.WithEventManager(sdk.NewEventManager())
+		ctx = ctx.WithEventManager(checkedEvents(t))
 		_, err := keeper.NewMsgServerImpl(cf.Keeper).RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: cf.reviewer, ChallengeId: id,
 			DistributionType: "network", Date: "2026-11-02", ResolutionSummary: "fine"})
 		require.ErrorIs(t, err, types.ErrInvalidSlashFraction)
@@ -156,11 +156,11 @@ func TestBondAccountMovements(t *testing.T) {
 				c.unavailable(cf)
 				p, err := cf.Keeper.GetParams(ctx)
 				require.NoError(t, err)
-				require.ErrorIs(t, cf.reject(ctx.WithEventManager(sdk.NewEventManager()), id, "0.5", nil), types.ErrSlashDestinationUnavailable,
+				require.ErrorIs(t, cf.reject(ctx.WithEventManager(checkedEvents(t)), id, "0.5", nil), types.ErrSlashDestinationUnavailable,
 					"the destination is one a rejection that slashes can't use: %s", p.Challenges.Slashing.Destination)
 			}
 			before, burned := balances(cf.Fixture)
-			ctx = ctx.WithEventManager(sdk.NewEventManager())
+			ctx = ctx.WithEventManager(checkedEvents(t))
 			_, err := cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
 			require.NoError(t, err)
 			moved(t, cf, before, burned, 0, map[string]int64{cf.challenger: 1_000, bonds: -1_000})
@@ -234,7 +234,7 @@ func TestGenesisTurnsAccountIntoBondAccount(t *testing.T) {
 		"distro_bonds, no permissions": authtypes.NewModuleAccount(base(), types.BondAccountName),
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := keepertest.NewFixture(t)
+			f := newFixture(t)
 			f.Accounts.Stored[addr.String()] = acc
 			f.Bank.Fund(addr.String(), stake(60))
 			require.NotPanics(t, func() { require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f))) })
@@ -253,7 +253,7 @@ func TestGenesisTurnsAccountIntoBondAccount(t *testing.T) {
 		})
 	}
 
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	require.Nil(t, f.Accounts.Stored[addr.String()])
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs(f)))
 	macc, ok := f.Accounts.Stored[addr.String()].(sdk.ModuleAccountI)
@@ -576,7 +576,9 @@ func TestChallengeSummaryAndOptionalEvidence(t *testing.T) {
 // challenge_supported, then challenge_evidence_added with evidence_index
 // 0; filing without evidence emits no challenge_evidence_added. Evidence
 // added later takes the next index, given in the response, in the event,
-// and as its position in the query. No event carries a summary or a link.
+// and as its position in the query. challenge_filed has the challenge's own
+// summary and no link; each challenge_evidence_added, at filing or later,
+// has that entry's summary and link, the link empty when it has none.
 func TestEvidenceEventsAndIndex(t *testing.T) {
 	cf := newChallengeFixture(t)
 	types_ := func(ctx sdk.Context) []string {
@@ -590,18 +592,23 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 		t.Helper()
 		for _, e := range ctx.EventManager().Events() {
 			for _, a := range e.Attributes {
-				require.NotContains(t, []string{"summary", "evidence_uri", "uri", "reason", "entry"}, a.Key, e.Type)
+				require.NotContains(t, []string{"uri", "reason", "entry"}, a.Key, e.Type)
+			}
+			if e.Type == types.EventTypeChallengeFiled {
+				requireKeys(t, e, eventFields[types.EventTypeChallengeFiled]...)
 			}
 		}
 	}
-	add := func(id uint64, summary string) uint32 {
+	add := func(id uint64, summary, uri string) uint32 {
 		ctx := cf.tx(t, "2026-11-10T00:35:00Z")
 		res, err := cf.ms.AddChallengeEvidence(ctx, &types.MsgAddChallengeEvidence{Challenger: cf.challenger, ChallengeId: id,
-			Evidence: &types.EvidenceInput{Summary: summary}})
+			Evidence: &types.EvidenceInput{Summary: summary, Uri: uri}})
 		require.NoError(t, err)
 		ev := eventsOf(ctx, types.EventTypeChallengeEvidenceAdded)
 		require.Len(t, ev, 1)
 		require.Equal(t, strconv.FormatUint(uint64(res.EvidenceIndex), 10), attr(t, ev[0], types.AttributeKeyEvidenceIndex))
+		require.Equal(t, summary, attr(t, ev[0], types.AttributeKeyEvidenceSummary))
+		require.Equal(t, uri, attr(t, ev[0], types.AttributeKeyEvidenceURI), "empty when the entry has no link")
 		require.Equal(t, summary, challengeOf(t, cf.Fixture, id).Evidence[res.EvidenceIndex].Summary)
 		got, err := queryServer(cf.Fixture).Challenge(cf.Ctx, &types.QueryChallengeRequest{ChallengeId: id})
 		require.NoError(t, err)
@@ -617,8 +624,12 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 	require.Equal(t, "0", attr(t, ev, types.AttributeKeyEvidenceIndex))
 	require.Equal(t, cf.challenger, attr(t, ev, types.AttributeKeyChallenger))
 	require.Equal(t, strconv.FormatUint(with, 10), attr(t, ev, types.AttributeKeyChallengeID))
-	require.Len(t, ev.Attributes, 6)
-	require.Len(t, eventsOf(ctx, types.EventTypeChallengeFiled)[0].Attributes, 6, "the challenge's four, challenger and bond")
+	requireKeys(t, ev, eventFields[types.EventTypeChallengeEvidenceAdded]...)
+	require.Equal(t, challengeOf(t, cf.Fixture, with).Evidence[0].Summary, attr(t, ev, types.AttributeKeyEvidenceSummary))
+	require.Equal(t, challengeOf(t, cf.Fixture, with).Evidence[0].Uri, attr(t, ev, types.AttributeKeyEvidenceURI))
+	filed := eventsOf(ctx, types.EventTypeChallengeFiled)[0]
+	requireKeys(t, filed, eventFields[types.EventTypeChallengeFiled]...)
+	require.Equal(t, challengeOf(t, cf.Fixture, with).Summary, attr(t, filed, types.AttributeKeySummary), "the challenge's own summary")
 	noText(t, ctx)
 
 	ctx = cf.tx(t, "2026-11-10T00:30:00Z")
@@ -629,10 +640,10 @@ func TestEvidenceEventsAndIndex(t *testing.T) {
 	require.Equal(t, []string{types.EventTypeChallengeFiled, types.EventTypeChallengeSupported}, types_(ctx))
 	noText(t, ctx)
 
-	require.Equal(t, uint32(1), add(with, "second"))
-	require.Equal(t, uint32(2), add(with, "third"))
-	require.Equal(t, uint32(0), add(bare, "first"))
-	require.Equal(t, uint32(1), add(bare, "second"))
+	require.Equal(t, uint32(1), add(with, "second", ""))
+	require.Equal(t, uint32(2), add(with, "third", "ipfs://"+cidV0))
+	require.Equal(t, uint32(0), add(bare, "first", ""))
+	require.Equal(t, uint32(1), add(bare, "second", "ipfs://"+cidV1+"/more.pdf"))
 }
 
 // A review takes no reason: it puts the challenge under review at the

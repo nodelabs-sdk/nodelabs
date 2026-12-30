@@ -122,7 +122,11 @@ func TestClosingBlockedMissingDistribution(t *testing.T) {
 	require.Len(t, blocked, 1)
 	require.Equal(t, "network", attr(t, blocked[0], types.AttributeKeyDistributionType))
 	require.Equal(t, "2026-11-14", attr(t, blocked[0], types.AttributeKeyDate))
-	require.Equal(t, "record_mismatch", attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, "record_mismatch", attr(t, blocked[0], types.AttributeKeyReasons))
+	// With no distribution nothing past it is read: every count and total
+	// is empty, never 0, and its round reads 0.
+	requireValues(t, blocked[0], types.AttributeKeyRound, "0", types.AttributeKeyRewardCount, "", types.AttributeKeyRewardTotal, "",
+		types.AttributeKeyClaimedRewardCount, "", types.AttributeKeyClaimedRewardTotal, "")
 	requireCounter(t, sink, 1, keeper.MetricClosingBlocked, with(keeper.LabelReason, "not_finalized")...)
 	require.Len(t, keysWithPrefix(sink, metricKey(keeper.MetricClosingBlocked)+";"), 1)
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))

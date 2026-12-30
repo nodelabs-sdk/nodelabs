@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -84,8 +85,8 @@ func TestClosingOnlyInEndBlock(t *testing.T) {
 	require.Len(t, ev, 1)
 	require.Equal(t, "3", attr(t, ev[0], types.AttributeKeyClaimedRewardCount))
 	require.Equal(t, "3", attr(t, ev[0], types.AttributeKeyRewardCount))
-	require.Equal(t, "15", attr(t, ev[0], types.AttributeKeyClaimedRewardTotal))
-	require.Equal(t, "15", attr(t, ev[0], types.AttributeKeyRewardTotal))
+	require.Equal(t, "15"+keepertest.TestRewardDenom, attr(t, ev[0], types.AttributeKeyClaimedRewardTotal))
+	require.Equal(t, "15"+keepertest.TestRewardDenom, attr(t, ev[0], types.AttributeKeyRewardTotal))
 
 	// Once closed, the bytes stay: a later block or claim changes nothing.
 	closed := distBytes(t, lc, "2026-11-14")
@@ -216,7 +217,9 @@ func TestClosingNoRewards(t *testing.T) {
 	require.False(t, queuedToPrune(t, f, "2026-11-01"))
 	ev := eventsOf(ctx, types.EventTypeDistributionClosed)
 	require.Len(t, ev, 1)
-	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyClaimedRewardCount))
+	// With no rewards, the counts are 0 and the totals a zero coin.
+	requireValues(t, ev[0], types.AttributeKeyRewardCount, "0", types.AttributeKeyRewardTotal, "0"+keepertest.TestRewardDenom,
+		types.AttributeKeyClaimedRewardCount, "0", types.AttributeKeyClaimedRewardTotal, "0"+keepertest.TestRewardDenom)
 }
 
 // closingBreak damages one thing a closing check reads, after the last
@@ -325,7 +328,7 @@ func requireClosingBlocked(t *testing.T, lc *liveChain, ctx sdk.Context, date st
 	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionClosed))
 	ev := eventsOf(ctx, types.EventTypeClosingBlocked)
 	require.Len(t, ev, 1)
-	require.Equal(t, strings.Join(want, ","), attr(t, ev[0], types.AttributeKeyReason))
+	require.Equal(t, strings.Join(want, ","), attr(t, ev[0], types.AttributeKeyReasons))
 	require.False(t, queuedToPrune(t, lc.Fixture, date))
 
 	// The chain carries on, and never prunes its chunks.
@@ -371,6 +374,18 @@ func TestClosingChecksBlock(t *testing.T) {
 		require.Equal(t, checks, gotChecks)
 		ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", want)
 		require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDate))
+		// Every field is there. The summary's count and total are read; the
+		// claimed ones are empty, never 0, when there is no claims record of
+		// the date, and otherwise are the record's, as stored.
+		requireKeys(t, ev, closingBlockedKeys...)
+		requireValues(t, ev, types.AttributeKeyRewardCount, "3", types.AttributeKeyRewardTotal, "15"+keepertest.TestRewardDenom)
+		if slices.Contains(checks, keeper.ClosingCheckClaimsRecordMissing) {
+			requireValues(t, ev, types.AttributeKeyClaimedRewardCount, "", types.AttributeKeyClaimedRewardTotal, "")
+		} else {
+			c := lc.claims(t, "2026-11-14")
+			requireValues(t, ev, types.AttributeKeyClaimedRewardCount, strconv.FormatUint(c.ClaimedRewardCount, 10),
+				types.AttributeKeyClaimedRewardTotal, coinOf(c.ClaimedRewardTotal))
+		}
 		if !slices.Contains(checks, keeper.ClosingCheckNotFinalized) {
 			require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 		}
@@ -486,7 +501,7 @@ func TestCloseDistributionFromUpgrade(t *testing.T) {
 	require.Equal(t, d, lc.dist(t, "2026-11-14"))
 	ev := eventsOf(again, types.EventTypeClosingBlocked)
 	require.Len(t, ev, 1)
-	require.Equal(t, types.ClosingRecordMismatch, attr(t, ev[0], types.AttributeKeyReason))
+	require.Equal(t, types.ClosingRecordMismatch, attr(t, ev[0], types.AttributeKeyReasons))
 
 	_, err = lc.Keeper.CloseDistribution(again, "network", day(t, "2030-01-01"))
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)

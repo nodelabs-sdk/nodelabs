@@ -243,8 +243,8 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 		named := d
 		named.DistributionType, named.Day = key.K1(), key.K2()
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClosingBlocked, append(append(distributionAttrs(named),
-			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(c.failed.reasons(), ","))),
-			claimedAttrs(d, c.claims)...)...))
+			sdk.NewAttribute(types.AttributeKeyReasons, strings.Join(c.failed.reasons(), ","))),
+			k.claimedAttrs(d, c.claims)...)...))
 		k.logBlocked(LogStepClosing, named, c.failed.reasons(), c.failed.detail())
 		recordClosingBlocked(ctx, key.K1(), c.failed)
 		return false, d, nil
@@ -259,40 +259,44 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 			return false, d, err
 		}
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(distributionAttrs(d),
-		claimedAttrs(d, c.claims)...)...))
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionClosed, append(statusAttrs(d),
+		k.claimedAttrs(d, c.claims)...)...))
 	countType(ctx, MetricDistributionClosed, key.K1(), 1)
 	return true, d, nil
 }
 
-// claimedAttrs are a distribution's counts for the closing and pruning
-// events: its claimed_reward_count, reward_count (R), claimed_reward_total
-// and reward_total, from its claims record c and its summary. A missing
-// claims record or summary gives "".
-func claimedAttrs(d types.Distribution, c *types.DistributionClaims) []sdk.Attribute {
-	count, claimed, r, total := "", "", "", ""
+// claimedAttrs are a distribution's counts and totals for the closing
+// events, in their order: reward_count and reward_total from its summary,
+// then claimed_reward_count and claimed_reward_total from its claims record
+// c. Both totals are coins: the amount, then the summary's reward_denom, or
+// the chain's reward denomination when it has no summary (a claim checks
+// that the two are the same). A value that could not be read, with no
+// summary or no claims record, is "", never 0.
+func (k Keeper) claimedAttrs(d types.Distribution, c *types.DistributionClaims) []sdk.Attribute {
+	denom := k.config.RewardDenom
+	if d.Summary != nil {
+		denom = d.Summary.RewardDenom
+	}
+	count, claimed := "", ""
 	if c != nil {
 		count = strconv.FormatUint(c.ClaimedRewardCount, 10)
-		claimed = intString(c.ClaimedRewardTotal)
-	}
-	if d.Summary != nil {
-		r = strconv.FormatUint(d.Summary.RewardCount, 10)
-		total = intString(d.Summary.RewardTotal)
+		claimed = coinString(c.ClaimedRewardTotal, denom)
 	}
 	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyRewardCount, r),
+		sdk.NewAttribute(types.AttributeKeyRewardCount, rewardCountString(d)),
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalCoin(d)),
 		sdk.NewAttribute(types.AttributeKeyClaimedRewardCount, count),
-		sdk.NewAttribute(types.AttributeKeyRewardTotal, total),
 		sdk.NewAttribute(types.AttributeKeyClaimedRewardTotal, claimed),
 	}
 }
 
-// intString is an amount for an event, "" when it is unset.
-func intString(a sdkmath.Int) string {
+// coinString is an amount for an event, followed by its denomination, ""
+// when it is unset.
+func coinString(a sdkmath.Int, denom string) string {
 	if a.IsNil() {
 		return ""
 	}
-	return a.String()
+	return a.String() + denom
 }
 
 // getClaims reads a distribution's claims record and says what is wrong with

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -111,19 +110,15 @@ func TestTallyTrustedCountedOnlyWhileEnabled(t *testing.T) {
 			rt := tf.rootTally(t, "network", voteDate, 1, r.ApprovedRoot)
 			require.Equal(t, rootOf(a, "R"), r.ApprovedRoot)
 			if enabled {
-				require.Equal(t, []string{a.operator}, listAttr(t, ev[0], types.AttributeKeyTrustedOperators))
 				require.Equal(t, uint64(1), rec.TrustedOperatorCount)
 				require.Equal(t, "1", rt.TrustedOperatorWeight.String())
-				require.Equal(t, []string{a.operator}, listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
-				require.Equal(t, a.operator, attr(t, ev[0], types.AttributeKeyTrustedOperators))
-				require.Equal(t, "1", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
 			} else {
 				require.Zero(t, rec.TrustedOperatorCount)
 				require.True(t, rt.TrustedOperatorWeight.IsZero())
-				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedVoters))
-				require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedOperators))
-				require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
 			}
+			// The event lists no trusted operator: the Tally and RootTallies
+			// queries give the numbers.
+			requireKeys(t, ev[0], approvedKeys...)
 			require.Equal(t, r.ApprovedHeight, rec.Height, "the approving tally is the round's record")
 			require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 		})
@@ -162,8 +157,7 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	require.Zero(t, tf.record(t, "staking", voteDate, 1).TrustedOperatorCount)
 	ev := eventsOf(ctx, types.EventTypeDistributionApproved)
 	require.Len(t, ev, 1)
-	require.Equal(t, "", attr(t, ev[0], types.AttributeKeyTrustedOperators))
-	require.Equal(t, "0", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
+	requireKeys(t, ev[0], approvedKeys...)
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
 	// Enabled, staking's next tally reads, counts and lists the members.
@@ -179,9 +173,10 @@ func TestTallyDisabledTrustedGroupReadsNoMembers(t *testing.T) {
 	require.Equal(t, uint64(len(members)), tf.record(t, "staking", voteDate, 1).TrustedOperatorCount)
 	ev = eventsOf(ctx, types.EventTypeDistributionApproved)
 	require.Len(t, ev, 1)
-	require.ElementsMatch(t, members, listAttr(t, ev[0], types.AttributeKeyTrustedVoters))
-	require.Equal(t, strings.Join(members, ","), attr(t, ev[0], types.AttributeKeyTrustedOperators))
-	require.Equal(t, "5", attr(t, ev[0], types.AttributeKeyTrustedOperatorCount))
+	requireKeys(t, ev[0], approvedKeys...)
+	staking := tf.roundRecord(t, "staking", voteDate, 1)
+	require.Equal(t, int64(len(members)), tf.rootTally(t, "staking", voteDate, 1, staking.ApprovedRoot).TrustedOperatorWeight.Int64(),
+		"every member voted for the root")
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 }
 
@@ -286,7 +281,7 @@ func TestTallyOneApprovalPerTypePerBlock(t *testing.T) {
 	for i, date := range dates {
 		ctx := tf.blockAtTime(t, when)
 		tallies := map[string]int{}
-		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 			tallies[attr(t, e, types.AttributeKeyDistributionType)]++
 		}
 		require.Equal(t, map[string]int{"network": 1, "staking": 1}, tallies, "block %d", i)
@@ -307,7 +302,7 @@ func TestTallyOneApprovalPerTypePerBlock(t *testing.T) {
 	}
 	// Cleared: 2026-11-20 is not due before 2026-11-24.
 	ctx := tf.blockAtTime(t, when)
-	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied))
 	require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", "2026-11-20").Status)
 }
 
@@ -371,7 +366,7 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 		tf := setup(t, true)
 		reads, walks := tf.License.Reads, tf.License.Walks
 		ctx := tf.blockAt(t, firstTally)
-		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2, "network and staking are both tallied")
+		require.Len(t, eventsOf(ctx, types.EventTypeDistributionTallied), 2, "network and staking are both tallied")
 		require.Equal(t, 1, tf.License.Walks-walks, "one walk for the eligible total")
 		require.Equal(t, 3, tf.License.Reads-reads, "three voters, one weighted license type each")
 	})
@@ -379,7 +374,7 @@ func TestTallyLicenseReadsPerBlock(t *testing.T) {
 		tf := setup(t, false)
 		reads, walks := tf.License.Reads, tf.License.Walks
 		ctx := tf.blockAt(t, firstTally)
-		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
+		require.Len(t, eventsOf(ctx, types.EventTypeDistributionTallied), 2)
 		require.Zero(t, tf.License.Walks-walks)
 		require.Zero(t, tf.License.Reads-reads)
 	})
@@ -418,7 +413,7 @@ func TestTallyLicenseTotalNeedsAscendingHolders(t *testing.T) {
 			{Holder: a.operator, LicenseType: extra, Count: 2},
 		}
 		defer func() { tf.License.Walk = nil }()
-		ctx := tf.Ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(sdk.NewEventManager())
+		ctx := tf.Ctx.WithBlockHeight(tf.height + 1).WithBlockTime(at(t, firstTally)).WithEventManager(checkedEvents(t))
 		cacheCtx, _ := ctx.CacheContext()
 		err := tf.Keeper.BeginBlock(cacheCtx)
 		require.ErrorContains(t, err, "active counts must come in ascending holder order")
@@ -428,7 +423,7 @@ func TestTallyLicenseTotalNeedsAscendingHolders(t *testing.T) {
 		d, err := tf.Keeper.Distributions.Get(cacheCtx, collections.Join("network", day(t, voteDate)))
 		require.NoError(t, err)
 		require.Equal(t, types.StatusVoting, d.Status, "not approved")
-		require.Empty(t, eventsOf(cacheCtx, types.EventTypeTallyRun))
+		require.Empty(t, eventsOf(cacheCtx, types.EventTypeDistributionTallied))
 		require.Empty(t, eventsOf(cacheCtx, types.EventTypeDistributionApproved))
 	})
 	t.Run("in order", func(t *testing.T) {

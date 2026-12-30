@@ -116,7 +116,8 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeFiled, append(challengeAttrs(c),
 		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
-		sdk.NewAttribute(types.AttributeKeyBond, bond.String()))...))
+		sdk.NewAttribute(types.AttributeKeyBond, bond.String()),
+		sdk.NewAttribute(types.AttributeKeySummary, c.Summary))...))
 	emitSupportEvent(sdkCtx, types.EventTypeChallengeSupported, c, c.Challenger)
 	if msg.Evidence != nil {
 		emitEvidenceAdded(sdkCtx, c, 0)
@@ -151,12 +152,18 @@ func (k Keeper) checkEvidence(e *types.EvidenceInput) error {
 
 // emitEvidenceAdded emits challenge_evidence_added for the entry at index
 // in c's evidence: filing with evidence emits it for index 0, and each
-// addition for its own index. The entry's summary and link are stored with
-// the challenge, not in the event.
+// addition for its own index, with the entry's summary and link, the link
+// empty when the entry has none.
 func emitEvidenceAdded(sdkCtx sdk.Context, c types.Challenge, index uint32) {
+	var e types.ChallengeEvidence
+	if int(index) < len(c.Evidence) {
+		e = c.Evidence[index]
+	}
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeChallengeEvidenceAdded, append(challengeAttrs(c),
 		sdk.NewAttribute(types.AttributeKeyChallenger, c.Challenger),
-		sdk.NewAttribute(types.AttributeKeyEvidenceIndex, strconv.FormatUint(uint64(index), 10)))...))
+		sdk.NewAttribute(types.AttributeKeyEvidenceIndex, strconv.FormatUint(uint64(index), 10)),
+		sdk.NewAttribute(types.AttributeKeyEvidenceSummary, e.Summary),
+		sdk.NewAttribute(types.AttributeKeyEvidenceURI, e.Uri))...))
 }
 
 // requireChallengeDistribution fails with ErrChallengeDistributionMismatch
@@ -569,14 +576,17 @@ func (k Keeper) rule(ctx context.Context, r ruling) error {
 			sdk.NewAttribute(types.AttributeKeySlashDestination, destination),
 			sdk.NewAttribute(types.AttributeKeySlashRecipient, recipient))
 	}
-	attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyReturnedAmount, returned.String()))
+	attrs = append(attrs,
+		sdk.NewAttribute(types.AttributeKeyReturnedAmount, returned.String()),
+		sdk.NewAttribute(types.AttributeKeyResolutionSummary, r.summary),
+		sdk.NewAttribute(types.AttributeKeyResolutionURI, r.uri))
 	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(r.eventType, attrs...))
 	id := strconv.FormatUint(c.Id, 10)
 	if moved {
 		sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(d, r.cause, id, r.signer))
 	}
 	for _, s := range stale {
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionMarkedStale, append(distributionAttrs(s),
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionMarkedStale, append(statusAttrs(s),
 			sdk.NewAttribute(types.AttributeKeyChallengeID, id))...))
 	}
 	recordRuling(ctx, c.DistributionType, r.outcome, slashed, len(stale))

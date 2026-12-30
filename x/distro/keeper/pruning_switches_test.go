@@ -9,7 +9,6 @@ import (
 	"cosmossdk.io/collections"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -106,7 +105,7 @@ func TestPruningLimitsCheckedAtStartup(t *testing.T) {
 		"bounds, votes on":              {func(p *types.PruningConfig) { p.Votes, p.Interval, p.MaxRecordsPerBlock = true, 1000, 10000 }, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := keepertest.NewFixture(t)
+			f := newFixture(t)
 			cfg := f.Config
 			c.edit(&cfg.Pruning)
 			if c.ok {

@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"math/big"
 	"math/bits"
+	"strings"
 
 	errorsmod "cosmossdk.io/errors"
 
@@ -299,6 +300,23 @@ func AttributeMap(rt AlgorithmRewardType, values []string) map[string]string {
 		}
 	}
 	return m
+}
+
+// AttributeText is a reward's attributes as EventRewardClaimed gives them:
+// each as name=value, separated by commas, in the order the algorithm's
+// reward type lists its attribute fields, the values as the claim gives
+// them. An optional field with no value ("") is left out, so it is "" for a
+// reward with none. No name or value holds a comma or an equals sign: a
+// name is [a-z0-9_]{1,64} (attributeNamePattern) and each kind's text form
+// has neither.
+func AttributeText(rt AlgorithmRewardType, values []string) string {
+	parts := make([]string, 0, len(values))
+	for j, f := range rt.AttributeFields {
+		if j < len(values) && values[j] != "" {
+			parts = append(parts, f.Name+"="+values[j])
+		}
+	}
+	return strings.Join(parts, ",")
 }
 
 // EncodeAttribute encodes an attribute value as its leaf word (Tree format

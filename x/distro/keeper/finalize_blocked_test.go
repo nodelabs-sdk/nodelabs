@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -93,9 +94,14 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 	ctx := block(t, f, 101, when)
 	blocked := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 	require.Len(t, blocked, 1)
-	require.Equal(t, types.BlockedApprovedRootMismatch+","+types.BlockedLimitUnavailable, attr(t, blocked[0], types.AttributeKeyReason))
-	_, hasScheduleReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
-	require.True(t, hasScheduleReason)
+	require.Equal(t, types.BlockedApprovedRootMismatch+","+types.BlockedLimitUnavailable, attr(t, blocked[0], types.AttributeKeyReasons))
+	requireBlockedKeys(t, blocked[0])
+	// What explains each reason, the schedule's failure included, is in the
+	// node's log line.
+	details := blockedDetails(t, f, keeper.LogStepFinalization, "2026-11-01")
+	require.Len(t, details, 1)
+	require.Equal(t, "it does not match its round's approved root: root,candidate_root; "+
+		"the network's limit rules (the date's allocation) failed: no schedule", details[0])
 	flagged := distributionOf(t, f, "network", "2026-11-01")
 	require.True(t, flagged.FinalizationBlocked)
 

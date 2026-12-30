@@ -162,7 +162,7 @@ func TestResumeToFinalizedDates(t *testing.T) {
 // Audit item 4: an operator's first vote in a reopened round is a new
 // record of that round, and leaves its vote of the ended round in place; a
 // second vote in the same round replaces the first of that round only.
-// EventVote does not say whether a vote replaced another: the stored votes
+// EventVoteRecorded does not say whether a vote replaced another: the stored votes
 // do.
 func TestVoteAfterResetKeepsEndedRound(t *testing.T) {
 	lc := staleDec2To5(t)
@@ -173,7 +173,7 @@ func TestVoteAfterResetKeepsEndedRound(t *testing.T) {
 	require.NoError(t, err)
 	ctx = lc.blockAtString(t, "2026-12-07T10:00:05Z") // reopens and votes
 	var found bool
-	for _, e := range eventsOf(ctx, types.EventTypeVote) {
+	for _, e := range eventsOf(ctx, types.EventTypeVoteRecorded) {
 		if attr(t, e, types.AttributeKeyDate) == "2026-12-02" {
 			found = true
 			require.Equal(t, "2", attr(t, e, types.AttributeKeyRound))
@@ -197,7 +197,7 @@ func TestVoteAfterResetKeepsEndedRound(t *testing.T) {
 	ctx = lc.tx(t, "2026-12-07T10:10:00Z")
 	_, err = lc.ms.Vote(ctx, changed)
 	require.NoError(t, err)
-	ev := eventsOf(ctx, types.EventTypeVote)
+	ev := eventsOf(ctx, types.EventTypeVoteRecorded)
 	require.Len(t, ev, 1)
 	requireAttrs(t, ev[0], voteEventAttrs("2026-12-02", 2, v.operator, v.agent, changed.Root))
 	got, err = lc.Keeper.Votes.Get(ctx, round2Key)
@@ -220,11 +220,11 @@ func TestEndedRoundVoteDoesNotCount(t *testing.T) {
 	require.Equal(t, 1, lc.votesOn(t, "2026-12-02"), "the round-1 vote is kept")
 	tallied := 0
 	lc.run(t, at(t, "2026-12-07T11:00:02Z"), at(t, "2026-12-12T00:00:00Z"), time.Hour, func(ctx sdk.Context) {
-		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 			if attr(t, e, types.AttributeKeyDistributionType) == "network" && attr(t, e, types.AttributeKeyDate) == "2026-12-02" {
 				tallied++
 				require.Equal(t, "false", attr(t, e, types.AttributeKeyApproved))
-				require.Equal(t, "0", attr(t, e, types.AttributeKeyVotesCounted))
+				require.Empty(t, rootTalliesOf(t, ctx, lc.Fixture, "network", "2026-12-02", lc.dist(t, "2026-12-02").Round), "no vote counted")
 			}
 		}
 	})
@@ -251,7 +251,7 @@ func TestResetsWhilePaused(t *testing.T) {
 	require.Equal(t, []string{"voting/2", "voting/2", "voting/2", "voting/2", "voting/1"},
 		statusRounds(t, lc, dates(t, "2026-12-02", "2026-12-06")), "reopened while paused")
 	lc.run(t, at(t, "2026-12-07T11:00:02Z"), at(t, "2026-12-11T10:00:00Z"), time.Hour, func(ctx sdk.Context) {
-		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 			require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType), "paused: not tallied")
 		}
 	})

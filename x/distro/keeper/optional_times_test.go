@@ -274,8 +274,16 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 		blocked[attr(t, e, types.AttributeKeyDate)] = e
 	}
 	require.Contains(t, blocked, approved)
-	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReason))
-	require.Equal(t, "challenge_period_end_time", attr(t, blocked[approved], types.AttributeKeyFields))
+	require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[approved], types.AttributeKeyReasons))
+	requireBlockedKeys(t, blocked[approved])
+	var detail []string
+	for _, l := range blockedLogsAt(t, lc.Fixture, keeper.LogStepFinalization) {
+		if l.Date == approved {
+			detail = append(detail, l.Detail)
+		}
+	}
+	require.Len(t, detail, 1)
+	require.Contains(t, detail[0], "challenge_period_end_time", "the log line names the field")
 	require.Equal(t, types.StatusVoting, lc.dist(t, voting).Status, "not tallied")
 	require.Equal(t, types.StatusApproved, lc.dist(t, approved).Status, "not finalized")
 }

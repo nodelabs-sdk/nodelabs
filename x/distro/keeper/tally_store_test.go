@@ -128,12 +128,12 @@ func TestTallyBlockedReasons(t *testing.T) {
 		require.False(t, rec.Approved)
 		require.Len(t, rec.BlockedRoot, 32)
 		require.Equal(t, []string{"wrong_snapshot_height"}, rec.BlockedReasons)
-		runs := eventsFor(t, ctx, types.EventTypeTallyRun, voteDate)
+		runs := eventsFor(t, ctx, types.EventTypeDistributionTallied, voteDate)
 		require.NotEmpty(t, runs)
 		for _, r := range runs {
 			if attr(t, r, types.AttributeKeyDistributionType) == "network" {
 				require.Equal(t, "wrong_snapshot_height", attr(t, r, types.AttributeKeyBlockedReasons))
-				require.Empty(t, attr(t, r, types.AttributeKeyRoot))
+				require.Empty(t, attr(t, r, types.AttributeKeyApprovedRoot))
 			}
 		}
 		require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
@@ -161,7 +161,7 @@ func TestTallyBlockedReasons(t *testing.T) {
 			require.False(t, rec.Approved, "nothing is approved")
 			require.Equal(t, rootOf(a, "R"), rec.BlockedRoot)
 			require.Equal(t, []string{types.TallyCandidateRootMismatch}, rec.BlockedReasons, "given alone")
-			require.NotEmpty(t, eventsFor(t, ctx, types.EventTypeTallyRun, voteDate))
+			require.NotEmpty(t, eventsFor(t, ctx, types.EventTypeDistributionTallied, voteDate))
 			require.Empty(t, mismatchLogs(t, tf.Fixture), "a blocked reason, in the tally's line")
 			require.NotEmpty(t, blockedLogsAt(t, tf.Fixture, keeper.LogStepTally))
 			d := distributionOf(t, tf.Fixture, "network", voteDate)

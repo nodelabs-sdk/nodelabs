@@ -35,14 +35,14 @@ func TestDateCreatedInBlockNotTalliedInIt(t *testing.T) {
 	ctx := block(t, f, 11, restart)
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionCreated), 4)
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionOpened), 4)
-	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "created and opened in this block, so not tallied in it")
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied), "created and opened in this block, so not tallied in it")
 	for _, typ := range []string{"network", "staking"} {
 		requireTime(t, restart, distributionOf(t, f, typ, "2026-11-14").NextTallyTime, "due at once")
 	}
 
 	// The next block tallies the first date of each type, one per type.
 	ctx = block(t, f, 12, restart.Add(5*time.Second))
-	ran := eventsOf(ctx, types.EventTypeTallyRun)
+	ran := eventsOf(ctx, types.EventTypeDistributionTallied)
 	require.Len(t, ran, 2)
 	for _, e := range ran {
 		require.Equal(t, "2026-11-14", attr(t, e, types.AttributeKeyDate))
@@ -63,14 +63,14 @@ func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
 		held := opened.Add(96*time.Hour - 10*time.Minute)
 
 		ctx := tf.blockAt(t, firstTally)
-		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "held back")
+		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied), "held back")
 		requireTime(t, held, distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
 		requireTime(t, held, distributionOf(t, tf.Fixture, "staking", voteDate).NextTallyTime)
 		// Held: the next blocks before it write nothing.
 		require.Empty(t, storeOps(t, tf.Fixture, func() { tf.blockAt(t, "2026-11-18T12:00:00Z") }))
 
 		ctx = tf.blockAtTime(t, held)
-		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
+		require.Len(t, eventsOf(ctx, types.EventTypeDistributionTallied), 2)
 	})
 
 	t.Run("lowered", func(t *testing.T) {
@@ -79,10 +79,10 @@ func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
 		// The new minimum, Nov 15 23:50:02, has passed, but next_tally_time
 		// is not brought forward.
 		ctx := tf.blockAt(t, "2026-11-17T00:00:02Z")
-		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
+		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTallied))
 		requireTime(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
 		ctx = tf.blockAt(t, firstTally)
-		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
+		require.Len(t, eventsOf(ctx, types.EventTypeDistributionTallied), 2)
 	})
 }
 
@@ -110,7 +110,7 @@ func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
 	// Due, but the spacing has not passed: no tally, and the time moves to
 	// now + min_interval.
 	ctx := tf.blockAt(t, "2026-11-18T01:00:02Z")
-	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
 	tallied, err := tf.Keeper.Tallies.Has(tf.Ctx, collections.Join3("network", day(t, "2026-11-15"), uint32(1)))
@@ -120,7 +120,7 @@ func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
 
 	tf.govern(t, func(p *types.Params) { p.Approval.MinInterval = 30 * time.Hour })
 	ctx = tf.blockAtTime(t, approved.Add(12*time.Hour))
-	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+	for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
 	requireTime(t, approved.Add(30*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)

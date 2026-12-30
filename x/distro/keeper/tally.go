@@ -64,11 +64,10 @@ type blockWeights struct {
 	// groupsValid is whether the settings meet the voter-group rule and each
 	// group's range (D-121). While they do not, a tally approves nothing.
 	groupsValid bool
-	// trusted and trustedList are the trusted operators, read from the store
-	// with the eligible totals while the trusted group is enabled, and empty
-	// while it is disabled.
-	trusted     map[string]bool
-	trustedList []string
+	// trusted are the trusted operators, read from the store with the
+	// eligible totals while the trusted group is enabled, and empty while it
+	// is disabled.
+	trusted map[string]bool
 
 	eligible   *types.EligibleTotals
 	validators map[string]*bondedValidator
@@ -147,14 +146,13 @@ func (b *blockWeights) eligibleTotals(ctx context.Context) (types.EligibleTotals
 		if err != nil {
 			return types.EligibleTotals{}, err
 		}
-		b.trustedList = operators
 		for _, m := range operators {
 			b.trusted[m] = true
 		}
 	}
 	e := types.EligibleTotals{
 		LicenseWeight: sdkmath.LegacyZeroDec(), ValidatorPower: sdkmath.ZeroInt(), Stake: sdkmath.ZeroInt(),
-		TrustedOperatorCount: uint64(len(b.trustedList)),
+		TrustedOperatorCount: uint64(len(b.trusted)),
 	}
 	if b.groups.License.Enabled {
 		t, err := b.k.licenseGroupTotal(ctx)
@@ -347,30 +345,12 @@ func (b *blockWeights) bondedValidatorAt(ctx context.Context, valoper string) (*
 // tallyResult is one tally's outcome.
 type tallyResult struct {
 	tally types.Tally
-	// groups, groupsValid and eligible are the configured voter groups,
-	// disabled ones included, whether they were valid, and every group's
-	// eligible total, for the events.
-	groups      types.VoterGroups
-	groupsValid bool
-	eligible    types.EligibleTotals
-	tallies     []types.RootTally
-	// votesCounted is the number of current-round votes counted, and roots
-	// the number of roots kept in tallies; both are on EventTallyRun.
-	votesCounted, roots uint64
-	// trustedVoted are, by root, the trusted operators whose counted vote is
-	// for it, in operator order.
-	trustedVoted map[string][]string
+	// tallies are the root tallies kept, in root order.
+	tallies []types.RootTally
 	// approved is the approved root's tally and candidate root, read once when
 	// deciding and carried to approval; set only when tally.Approved.
 	approved      types.RootTally
 	approvedVoted types.CandidateRoot
-	// limitCheck is empty when no root met every group or the root that did
-	// has no usable candidate root, so no limits were read; otherwise the
-	// outcome of the limit check for that root: within, over,
-	// summary_check (the network's summary check gave reasons), or
-	// unavailable (the limit rules or the summary check failed).
-	limitCheck string
-	allocation sdkmath.Int
 	// rulesFault and summaryFault are the failures of the network's limit
 	// rules and of its summary check at this tally, if either failed: each
 	// is written to the node's log, and the first counted by the metric.
@@ -423,8 +403,6 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			Height: sdkCtx.BlockHeight(), Time: sdkCtx.BlockTime().UTC(),
 			VoterGroups: types.NewTallyVoterGroups(b.groups, eligible),
 		},
-		groups: b.groups, groupsValid: b.groupsValid, eligible: eligible,
-		trustedVoted: map[string][]string{},
 	}
 	roots := map[string]*types.RootTally{}
 	// The stakeholder group, as governance tallies (D-122): a validator
@@ -444,7 +422,6 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 				res.skippedVotes = append(res.skippedVotes, recordFault{"vote", voteKeyString(key), fields})
 				return false, nil
 			}
-			res.votesCounted++
 			w, err := b.weights(ctx, v.Operator)
 			if err != nil {
 				return true, err
@@ -467,7 +444,6 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 			}
 			if trusted && b.trusted[v.Operator] {
 				rt.TrustedOperatorWeight = rt.TrustedOperatorWeight.AddRaw(1)
-				res.trustedVoted[rootKey] = append(res.trustedVoted[rootKey], v.Operator)
 			}
 			if stake {
 				if _, ok := b.validators[w.valoper]; ok {
@@ -504,7 +480,6 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 		}
 	}
 	sort.Slice(res.tallies, func(i, j int) bool { return bytes.Compare(res.tallies[i].Root, res.tallies[j].Root) < 0 })
-	res.roots = uint64(len(res.tallies))
 
 	// Deciding. Nothing is approved while the groups are invalid (D-121). A
 	// root meets the groups if it meets every enabled group's threshold
@@ -628,15 +603,13 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 	allocation, err := k.readAllocation(ctx, d.DistributionType, d.Day)
 	switch le, ok := types.AsLimitError(err); {
 	case ok:
-		res.limitCheck, res.rulesFault = types.LimitCheckUnavailable, le
+		res.rulesFault = le
 		reasons = append(reasons, types.TallyLimitUnavailable)
 		details = append(details, limitFaultDetail(le, ""))
 	case err != nil:
 		return err
 	default:
-		res.allocation = allocation
 		if types.CheckAllocation(vr.Summary.RewardTotal, allocation) != nil {
-			res.limitCheck = types.LimitCheckOver
 			reasons = append(reasons, types.TallyAllocationExceeded)
 			details = append(details, k.allocationDetail(vr.Summary.RewardTotal, allocation))
 		}
@@ -645,22 +618,16 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 		summaryReasons, err := k.checkSummary(ctx, d.DistributionType, d.Day, vr.Summary)
 		switch le, ok := types.AsLimitError(err); {
 		case ok:
-			res.limitCheck, res.summaryFault = types.LimitCheckUnavailable, le
+			res.summaryFault = le
 			reasons = append(reasons, types.TallySummaryCheckUnavailable)
 			details = append(details, limitFaultDetail(le, ""))
 		case err != nil:
 			return err
 		case len(summaryReasons) > 0:
-			if res.limitCheck == "" {
-				res.limitCheck = types.LimitCheckSummaryCheck
-			}
 			res.summaryReasons = summaryReasons
 			reasons = append(reasons, summaryReasons...)
 			details = append(details, summaryReasonsDetail(summaryReasons))
 		}
-	}
-	if res.limitCheck == "" {
-		res.limitCheck = types.LimitCheckWithin
 	}
 	if len(reasons) > 0 {
 		res.tally.BlockedReasons = reasons
@@ -693,6 +660,12 @@ func summaryReasonsDetail(reasons []string) string {
 	return "the network's summary check refused the summary: " + strings.Join(reasons, ",")
 }
 
+// summaryReasonDetail explains one reason the network's summary check gave,
+// where each reason is listed as its own problem (finalization).
+func summaryReasonDetail(reason string) string {
+	return "the network's summary check refused the summary: " + reason
+}
+
 // voteKeyMismatch names the fields of a vote that differ from the key it is
 // stored under, or returns "".
 func voteKeyMismatch(key collections.Quad[string, uint32, uint32, string], v types.Vote) string {
@@ -722,13 +695,13 @@ func candidateRootKeyString(key collections.Quad[string, uint32, uint32, []byte]
 
 // tallyDistribution tallies a due VOTING date and records the result:
 // replaces the round's root tallies (earlier rounds are kept, Q-16), writes
-// the round's tally, emits EventTallyRun, and approves the date or sets its
+// the round's tally, emits EventDistributionTallied, and approves the date or sets its
 // next tally. d is updated in place. It returns whether it approved. Every
 // check is made (computeTally) before anything is written.
 //
 // A root that met every group but was not approved is the tally's
 // blocked_root, with every reason in blocked_reasons, on the stored tally
-// and on EventTallyRun: limit_unavailable or summary_check_unavailable for
+// and on EventDistributionTallied: limit_unavailable or summary_check_unavailable for
 // limit rules or a summary check that failed (D-150). Either way the date is
 // tallied again after approval.tally_interval, like any tally that approves
 // nothing.
@@ -779,19 +752,12 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 			return false, err
 		}
 	}
-	top, others := types.TopRoots(res.tallies)
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeTallyRun, append(append(distributionAttrs(*d),
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTallied, append(distributionAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyApproved, strconv.FormatBool(res.tally.Approved)),
-		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(res.tally.ApprovedRoot)),
+		sdk.NewAttribute(types.AttributeKeyApprovedRoot, hex.EncodeToString(res.tally.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeyBlockedRoot, hex.EncodeToString(res.tally.BlockedRoot)),
 		sdk.NewAttribute(types.AttributeKeyBlockedReasons, strings.Join(res.tally.BlockedReasons, ",")),
-		sdk.NewAttribute(types.AttributeKeyNextTallyTime, nextTally(*d, res.tally.Approved)),
-		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.roots, 10)),
-		sdk.NewAttribute(types.AttributeKeyVotesCounted, strconv.FormatUint(res.votesCounted, 10)),
-		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
-		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
-		sdk.NewAttribute(types.AttributeKeyLimitCheck, res.limitCheck)),
-		groupAttrs(res)...)...))
+		sdk.NewAttribute(types.AttributeKeyNextTallyTime, nextTally(*d, res.tally.Approved)))...))
 	for _, f := range res.skippedVotes {
 		k.logRecordMismatch(ctx, LogStepTally, *d, f)
 	}
@@ -805,7 +771,7 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 	if !res.tally.Approved {
 		return false, nil
 	}
-	return true, k.approve(ctx, p, b, d, res, top, others)
+	return true, k.approve(ctx, p, d, res)
 }
 
 // challengeWindowEnd is the earliest challenge_period_end_time a date
@@ -835,9 +801,9 @@ func challengeWindowEnd(p types.Params, day uint32, now time.Time) time.Time {
 // next_tally_time; the round record completed with the approved root, the
 // same as the tally's, and the approval (D-80), the approving tally staying
 // in the round's tally and root tallies; and EventDistributionApproved
-// (D-81), with the distribution type's allocation the root was checked
-// against. The next date's spacing term is the walk's.
-func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution, res tallyResult, top, others string) error {
+// (D-81), with its status, roots, reward count and total, and challenge
+// period end. The next date's spacing term is the walk's.
+func (k Keeper) approve(ctx context.Context, p types.Params, d *types.Distribution, res tallyResult) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
 	round, fault, err := k.currentRound(ctx, *d)
@@ -860,31 +826,18 @@ func (k Keeper) approve(ctx context.Context, p types.Params, b *blockWeights, d 
 	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
 		return err
 	}
-	// Empty while the trusted group is disabled (eligibleTotals). The
-	// trusted operators at this tally, and which of them voted for the
-	// root, are recorded only in the event: the tally and the root tally
-	// are kept as they are, since no tally runs after approval.
-	operators := append([]string{}, b.trustedList...)
-	voters := append([]string{}, res.trustedVoted[string(tally.Root)]...)
 	round.ApprovedRoot = tally.Root
 	round.ApprovedHeight, round.ApprovedTime = sdkCtx.BlockHeight(), types.TimeRef(now)
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return err
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionApproved, append(append(distributionAttrs(*d),
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionApproved, append(statusAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 		sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
 		sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)),
-		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String()),
-		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
-		sdk.NewAttribute(types.AttributeKeyRootTotals, types.RootTotalsString(tally)),
-		sdk.NewAttribute(types.AttributeKeyRoots, strconv.FormatUint(res.roots, 10)),
-		sdk.NewAttribute(types.AttributeKeyTopRoots, top),
-		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
-		sdk.NewAttribute(types.AttributeKeyTrustedOperators, strings.Join(operators, ",")),
-		sdk.NewAttribute(types.AttributeKeyTrustedVoters, strings.Join(voters, ",")),
-		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(*d.ChallengePeriodEndTime))),
-		append(groupAttrs(res), allocationAttr(res.allocation))...)...))
+		sdk.NewAttribute(types.AttributeKeyRewardCount, rewardCountString(*d)),
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalCoin(*d)),
+		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatTime(*d.ChallengePeriodEndTime)))...))
 	return nil
 }
 
@@ -898,22 +851,30 @@ func distributionAttrs(d types.Distribution) []sdk.Attribute {
 	}
 }
 
-// groupAttrs are a tally's configured groups, disabled ones included, their
-// validity and every group's eligible total.
-func groupAttrs(res tallyResult) []sdk.Attribute {
-	g, e := res.groups, res.eligible
-	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyGroupsValid, strconv.FormatBool(res.groupsValid)),
-		sdk.NewAttribute(types.AttributeKeyLicenseGroup, licenseGroupSetting(g.License)),
-		sdk.NewAttribute(types.AttributeKeyLicenseWeights, types.LicenseWeightsSetting(g.License)),
-		sdk.NewAttribute(types.AttributeKeyValidatorGroup, types.GroupSetting(g.Validator)),
-		sdk.NewAttribute(types.AttributeKeyTrustedOperatorGroup, types.GroupSetting(g.TrustedOperator)),
-		sdk.NewAttribute(types.AttributeKeyStakeholderGroup, types.GroupSetting(g.Stakeholder)),
-		sdk.NewAttribute(types.AttributeKeyEligibleLicenseWeight, e.LicenseWeight.String()),
-		sdk.NewAttribute(types.AttributeKeyEligibleValidatorPower, e.ValidatorPower.String()),
-		sdk.NewAttribute(types.AttributeKeyTrustedOperatorCount, strconv.FormatUint(e.TrustedOperatorCount, 10)),
-		sdk.NewAttribute(types.AttributeKeyEligibleStake, e.Stake.String()),
+// statusAttrs are the attributes of an event that changes a distribution's
+// status: its type, date and round, then its status after the change,
+// under its full name, as stored.
+func statusAttrs(d types.Distribution) []sdk.Attribute {
+	return append(distributionAttrs(d), sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String()))
+}
+
+// rewardCountString is a distribution's summary.reward_count for an event,
+// "" when it has no summary.
+func rewardCountString(d types.Distribution) string {
+	if d.Summary == nil {
+		return ""
 	}
+	return strconv.FormatUint(d.Summary.RewardCount, 10)
+}
+
+// rewardTotalCoin is a distribution's summary.reward_total for an event,
+// with the summary's reward_denom, such as 5000000000000000000000acoin, or
+// "" when it has no summary.
+func rewardTotalCoin(d types.Distribution) string {
+	if d.Summary == nil {
+		return ""
+	}
+	return coinString(d.Summary.RewardTotal, d.Summary.RewardDenom)
 }
 
 // nextTally is the next tally's time after a tally that approved nothing,
@@ -923,17 +884,6 @@ func nextTally(d types.Distribution, approved bool) string {
 		return ""
 	}
 	return formatOptionalTime(d.NextTallyTime)
-}
-
-// licenseGroupSetting is the license group's enabled flag and threshold as
-// an event shows them (types.GroupSetting), and "undefined" for a group left
-// out, which a checked configuration never has (D-202).
-func licenseGroupSetting(g *types.LicenseVoterGroup) string {
-	if g == nil {
-		return types.GroupSetting(nil)
-	}
-	s := g.LicenseGroupSettings()
-	return types.GroupSetting(&s)
 }
 
 // tallyDetail is what explains a blocked tally, for its line in the node's

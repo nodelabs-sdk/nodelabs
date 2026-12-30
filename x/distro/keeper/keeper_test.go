@@ -177,7 +177,7 @@ func queryServer(f *keepertest.Fixture) keeper.Querier { return keeper.NewQuerie
 // setup returns a fixture with an owner set and the types network and staking
 // defined in code, as a node of the chain would be built.
 func setup(t *testing.T) (*keepertest.Fixture, types.MsgServer, string) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	owner := sample.AccAddress()
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
@@ -188,7 +188,7 @@ func setup(t *testing.T) (*keepertest.Fixture, types.MsgServer, string) {
 }
 
 func TestNoOwnerRejectsEveryGrant(t *testing.T) {
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	ms := keeper.NewMsgServerImpl(f.Keeper)
 	anyone := sample.AccAddress()
 	_, err := ms.GrantAccess(f.Ctx, &types.MsgGrantAccess{Owner: anyone, Grantee: anyone,
@@ -331,7 +331,7 @@ func TestUpdateParams(t *testing.T) {
 	cur, _ := f.Keeper.GetParams(f.Ctx)
 	require.Equal(t, 60*time.Minute, cur.Approval.TallyInterval, "nothing changed")
 
-	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	f.Ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
 	require.NoError(t, err)
 	cur, _ = f.Keeper.GetParams(f.Ctx)
@@ -342,7 +342,7 @@ func TestUpdateParams(t *testing.T) {
 	requireParamsUpdated(t, f.Ctx, f.Authority)
 
 	// An update with the same values emits it too.
-	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	f.Ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: p})
 	require.NoError(t, err)
 	requireParamsUpdated(t, f.Ctx, f.Authority)
@@ -352,7 +352,7 @@ func TestUpdateParams(t *testing.T) {
 		"not the authority": {Authority: owner, Params: p},
 		"out of range":      {Authority: f.Authority, Params: bad},
 	} {
-		ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+		ctx := f.Ctx.WithEventManager(checkedEvents(t))
 		_, err = ms.UpdateParams(ctx, msg)
 		require.Error(t, err, name)
 		require.Empty(t, ctx.EventManager().Events(), name)
@@ -404,7 +404,7 @@ func TestNoEmissionSettings(t *testing.T) {
 	for _, m := range distrov2.Query_ServiceDesc.Methods {
 		require.NotContains(t, m.MethodName, "Emission")
 	}
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
 	def := cdc.MustMarshalJSON(types.DefaultGenesis())
 	require.NotContains(t, string(def), "emission_settings")
@@ -462,7 +462,7 @@ func TestGenesisRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, exported.Validate())
 
-	g := keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
+	g := newFixtureWithTypes(t, distType("network"), distType("staking"))
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, exported))
 	again, err := g.Keeper.ExportGenesis(g.Ctx)
 	require.NoError(t, err)
@@ -478,7 +478,7 @@ func TestGenesisRoundTrip(t *testing.T) {
 	bad.Grants = []accesstypes.Grant{{Grantee: owner, Action: types.ActionDistributionPause, Scope: "network"}}
 	require.ErrorContains(t, bad.Validate(), "the module's actions take no scope")
 	require.ErrorContains(t, bad.ValidateWithTypes(g.Keeper.TypeDefinitions()), "the module's actions take no scope")
-	require.Error(t, g.Keeper.InitGenesis(keepertest.NewFixtureWithTypes(t, distType("network")).Ctx, bad))
+	require.Error(t, g.Keeper.InitGenesis(newFixtureWithTypes(t, distType("network")).Ctx, bad))
 	// The removed vote-limit raise action is not in the vocabulary.
 	bad.Grants = []accesstypes.Grant{{Grantee: owner, Action: "distribution.votes.raise_limit"}}
 	require.ErrorContains(t, bad.Validate(), "is not part of this module's vocabulary")
@@ -494,7 +494,7 @@ func TestAuthorityDefault(t *testing.T) {
 	require.Equal(t, "", distro.Authority(nil))
 
 	gov := authtypes.NewModuleAddress(govtypes.ModuleName).String()
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	require.Equal(t, f.Authority, f.Keeper.GetAuthority())
 	registry := codectypes.NewInterfaceRegistry()
 	defaulted := keeper.NewKeeper(codec.NewProtoCodec(registry),
@@ -553,7 +553,7 @@ func TestUpdateParamsLeavesOwner(t *testing.T) {
 	_, err := ms.TransferOwnership(f.Ctx, &types.MsgTransferOwnership{Owner: owner, NewOwner: newOwner})
 	require.NoError(t, err)
 	// ...and the change executes. The transfer is not undone.
-	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	f.Ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.UpdateParams(f.Ctx, &types.MsgUpdateParams{Authority: f.Authority, Params: drafted})
 	require.NoError(t, err)
 	cur, err := f.Keeper.GetParams(f.Ctx)
@@ -603,7 +603,7 @@ func TestSetOwner(t *testing.T) {
 
 	// It replaces only the owner, without the current owner's cooperation,
 	// and emits the ownership event.
-	f.Ctx = f.Ctx.WithEventManager(sdk.NewEventManager())
+	f.Ctx = f.Ctx.WithEventManager(checkedEvents(t))
 	_, err = ms.SetOwner(f.Ctx, &types.MsgSetOwner{Authority: f.Authority, Owner: next})
 	require.NoError(t, err)
 	cur, _ = f.Keeper.GetParams(f.Ctx)
@@ -627,7 +627,7 @@ func TestSetOwner(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrUnauthorized)
 
 	// It is also how the first owner is set on a module that has none.
-	g := keepertest.NewFixture(t)
+	g := newFixture(t)
 	gms := keeper.NewMsgServerImpl(g.Keeper)
 	_, err = gms.SetOwner(g.Ctx, &types.MsgSetOwner{Authority: g.Authority, Owner: next})
 	require.NoError(t, err)
@@ -656,7 +656,7 @@ func TestDefaultGenesisIsValidAndInert(t *testing.T) {
 	gs := types.DefaultGenesis()
 	require.NoError(t, gs.Validate())
 	require.NoError(t, gs.ValidateWithTypes(types.TypeDefinitions{}))
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs))
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
@@ -667,7 +667,7 @@ func TestDefaultGenesisIsValidAndInert(t *testing.T) {
 
 	// With a type defined in code, the default genesis imports: the
 	// algorithms that give the type its dates are in code, not in genesis.
-	g := keepertest.NewFixtureWithTypes(t, distType("network"))
+	g := newFixtureWithTypes(t, distType("network"))
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, types.DefaultGenesis()))
 }
 
@@ -690,7 +690,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 		gs.Params = validParams()
 		return gs
 	}
-	f := keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
+	f := newFixtureWithTypes(t, distType("network"), distType("staking"))
 	f.Rules.Uncovered["staking"] = true
 	require.NoError(t, gs().ValidateWithTypes(f.Keeper.TypeDefinitions()), "validation has no rules to ask")
 	err := f.Keeper.InitGenesis(f.Ctx, gs())
@@ -698,7 +698,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	require.ErrorContains(t, err, `the limit rules fail for distribution type "staking"`)
 	require.ErrorContains(t, err, `no limit rules for distribution type "staking"`)
 
-	f = keepertest.NewFixtureWithTypes(t, distType("network"), distType("staking"))
+	f = newFixtureWithTypes(t, distType("network"), distType("staking"))
 	require.NoError(t, f.Keeper.InitGenesis(f.Ctx, gs()))
 }
 
@@ -744,7 +744,7 @@ func TestGrantsSeveralAccounts(t *testing.T) {
 func TestGenesisTypeStates(t *testing.T) {
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	withTypes(f, gs, distType("network"), distType("staking"))
 	defs := f.Keeper.TypeDefinitions()
 	require.NoError(t, gs.ValidateWithTypes(defs))
@@ -764,16 +764,13 @@ func TestGenesisTypeStates(t *testing.T) {
 	missing := *gs
 	missing.DistributionTypes = gs.DistributionTypes[:1]
 	require.NoError(t, missing.ValidateWithTypes(defs))
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	require.NoError(t, f.Keeper.InitGenesis(ctx, &missing))
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, gs.DistributionTypes, exported.DistributionTypes)
-	added := eventsOf(ctx, types.EventTypeDistributionTypeAdded)
-	require.Len(t, added, 1)
-	require.Equal(t, "staking", attr(t, added[0], types.AttributeKeyID))
-	require.Equal(t, types.DateFromDay(20500), attr(t, added[0], types.AttributeKeyStartDate))
-	require.Equal(t, "", attr(t, added[0], types.AttributeKeyEndDate))
+	requireNoUpgradeEvents(t, ctx)
+	require.Empty(t, ctx.EventManager().Events(), "genesis emits no event")
 	require.NoError(t, exported.ValidateWithTypes(defs))
 }
 

@@ -164,7 +164,7 @@ const (
 	FinalizationCheckApprovedRootMismatch      = types.BlockedApprovedRootMismatch
 	FinalizationCheckAlgorithmMismatch         = "algorithm_mismatch"
 	FinalizationCheckAllocationExceeded        = types.BlockedAllocationExceeded
-	FinalizationCheckSummaryCheck              = types.BlockedSummaryCheck
+	FinalizationCheckSummaryCheck              = "summary_check"
 	FinalizationCheckLimitUnavailable          = "limit_unavailable"
 	FinalizationCheckScheduledEmissionExceeded = "scheduled_emission_exceeded"
 	FinalizationCheckScheduleUnavailable       = "schedule_unavailable"
@@ -436,7 +436,11 @@ func recordFinalizationBlocked(ctx context.Context, typ string, failed failedChe
 		return
 	}
 	for _, c := range failed {
-		count(MetricFinalizationBlocked, 1, typeLabel(typ), label(LabelReason, c.metric))
+		// A check that gives several reasons is counted once, under its
+		// first.
+		if c.metric != "" {
+			count(MetricFinalizationBlocked, 1, typeLabel(typ), label(LabelReason, c.metric))
+		}
 	}
 	recordSummaryRefused(ctx, typ, StageFinalization, own.summaryReasons)
 	recordLimitUnavailable(ctx, typ, StageFinalization, own.fault)

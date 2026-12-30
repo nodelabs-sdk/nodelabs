@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -124,7 +125,12 @@ func TestApprovedDateWithoutSummaryNotFinalized(t *testing.T) {
 		})
 	})
 	require.Len(t, blocked, 1)
-	require.Equal(t, types.BlockedApprovedRootMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, types.BlockedApprovedRootMismatch, attr(t, blocked[0], types.AttributeKeyReasons))
+	// Every field is there; with no summary, its count and total are empty.
+	requireBlockedKeys(t, blocked[0])
+	require.Empty(t, attr(t, blocked[0], types.AttributeKeyRewardCount))
+	require.Empty(t, attr(t, blocked[0], types.AttributeKeyRewardTotal))
+	require.Equal(t, hex.EncodeToString(lc.round(t, "2026-12-02", d.Round).ApprovedRoot), attr(t, blocked[0], types.AttributeKeyRoot))
 	after := lc.dist(t, "2026-12-02")
 	require.Equal(t, types.StatusApproved, after.Status)
 	require.Nil(t, after.Summary)
@@ -351,7 +357,7 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				mismatched := 0
 				lc.Logs.Reset()
 				lc.run(t, at(t, "2026-12-08T10:00:02Z"), due.Add(2*time.Hour), time.Hour, func(ctx sdk.Context) {
-					if len(eventsFor(t, ctx, types.EventTypeTallyRun, "2026-12-05")) > 0 {
+					if len(eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-12-05")) > 0 {
 						tallied = true
 					}
 					for _, l := range mismatchLogs(t, lc.Fixture) {
@@ -392,12 +398,13 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 		var blocked []string
 		lc.run(t, at(t, "2026-12-08T10:00:02Z"), d.ChallengePeriodEndTime.Add(3*time.Hour), time.Hour, func(ctx sdk.Context) {
 			for _, e := range eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02") {
-				blocked = append(blocked, attr(t, e, types.AttributeKeyReason))
-				require.Equal(t, "distribution", attr(t, e, types.AttributeKeyRecord))
-				require.Equal(t, "finalized_height", attr(t, e, types.AttributeKeyFields))
+				blocked = append(blocked, attr(t, e, types.AttributeKeyReasons))
+				requireBlockedKeys(t, e)
 			}
 		})
 		require.Equal(t, []string{types.BlockedRecordMismatch}, blocked, "once")
+		// The node's log names the record.
+		require.Equal(t, []string{"distribution network/2026-12-02: finalized_height"}, blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-12-02"))
 		got := lc.dist(t, "2026-12-02")
 		require.Equal(t, types.StatusApproved, got.Status)
 		require.Equal(t, d.Root, got.Root)
@@ -426,10 +433,10 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 			blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-03")...)
 		})
 		require.Len(t, blocked, 1, "once")
-		require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReason))
-		require.Equal(t, "distribution", attr(t, blocked[0], types.AttributeKeyRecord))
-		require.Equal(t, "network/2026-12-02", attr(t, blocked[0], types.AttributeKeyKey))
-		require.Equal(t, "status", attr(t, blocked[0], types.AttributeKeyFields))
+		require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReasons))
+		requireBlockedKeys(t, blocked[0])
+		require.Equal(t, []string{"distribution network/2026-12-02: status"}, blockedDetails(t, lc.Fixture, keeper.LogStepFinalization, "2026-12-03"),
+			"the node's log names the earlier date's record")
 		for date, before := range map[string]types.Distribution{"2026-12-02": d2, "2026-12-03": d3} {
 			got := lc.dist(t, date)
 			require.Equal(t, types.StatusApproved, got.Status, date)
@@ -556,8 +563,8 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 // With voter-group settings that break the voter-group rule, a tally
 // approves nothing even when a root has every enabled group's whole weight:
 // the date stays VOTING, the stored tally has approved false, no approved
-// root and blocked_reasons exactly invalid_voter_groups, and each tally_run
-// event says the same with groups_valid false. NewKeeper refuses such
+// root and blocked_reasons exactly invalid_voter_groups, and each
+// distribution_tallied event says the same. NewKeeper refuses such
 // settings, so they are put on the keeper directly: the test config's with
 // each enabled threshold at 0.5, outside (0.5, 1]. With the coded settings
 // back, the same votes approve the root.
@@ -573,13 +580,13 @@ func TestInvalidVoterGroupsApproveNothing(t *testing.T) {
 	lc.ms = newMsgServer(lc.Fixture)
 	var runs []sdk.Event
 	lc.run(t, at(t, "2026-12-02T00:00:02Z"), at(t, "2026-12-06T12:00:00Z"), time.Hour, func(ctx sdk.Context) {
-		runs = append(runs, eventsFor(t, ctx, types.EventTypeTallyRun, "2026-12-01")...)
+		runs = append(runs, eventsFor(t, ctx, types.EventTypeDistributionTallied, "2026-12-01")...)
 	})
 	require.NotEmpty(t, runs, "tallied")
 	for _, e := range runs {
 		require.Equal(t, "false", attr(t, e, types.AttributeKeyApproved))
 		require.Equal(t, types.TallyInvalidVoterGroups, attr(t, e, types.AttributeKeyBlockedReasons))
-		require.Equal(t, "false", attr(t, e, types.AttributeKeyGroupsValid))
+		requireKeys(t, e, tallyKeys...)
 	}
 	d := lc.dist(t, "2026-12-01")
 	require.Equal(t, types.StatusVoting, d.Status)

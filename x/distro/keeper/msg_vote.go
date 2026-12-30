@@ -124,7 +124,7 @@ func (k Keeper) checkVote(ctx context.Context, msg *types.MsgVote) (voteTarget, 
 // It emits no event: the Technical reference's event catalogue lists none
 // for the allowance. The count is read by query (vote-allowance,
 // Query/VoteAllowance) and is implied by the events: every vote that is
-// recorded used one and emits EventVote. A paid vote that fails in its
+// recorded used one and emits EventVoteRecorded. A paid vote that fails in its
 // handler reverts its use with the rest of its writes. The one silent case
 // is a zero-fee vote that passes admission (AdmitFeeExempt) and then fails
 // in its handler: admission's use stays, and no event says so.
@@ -278,13 +278,14 @@ func (ms msgServer) Vote(ctx context.Context, msg *types.MsgVote) (resp *types.M
 		}
 	}
 
-	// EventVote says only that the vote was stored. Whether it replaced an
-	// earlier one is in the operator's earlier EventVote of the round; the
+	// EventVoteRecorded says only that the vote was stored. Whether it
+	// replaced an earlier one is in the operator's earlier EventVoteRecorded
+	// of the round; the
 	// summary is in the root's CandidateRoots record and the implementation
 	// in the stored vote. A different snapshot height has no event of its
 	// own: the root's stored summary states the height, the tally reports
 	// wrong_snapshot_height and distro_vote_snapshot_mismatch counts the vote.
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVote,
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeVoteRecorded,
 		sdk.NewAttribute(types.AttributeKeyDistributionType, msg.DistributionType),
 		sdk.NewAttribute(types.AttributeKeyDate, msg.Date),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(msg.Round), 10)),

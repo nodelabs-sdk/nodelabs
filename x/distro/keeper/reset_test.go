@@ -191,7 +191,8 @@ func TestResetKeepsTheRoundsTally(t *testing.T) {
 	ev := eventsOf(ctx, types.EventTypeDistributionReset)
 	require.Len(t, ev, 1)
 	requireAttrs(t, ev[0], [][2]string{{types.AttributeKeyDistributionType, "network"}, {types.AttributeKeyDate, "2026-12-02"},
-		{types.AttributeKeyRound, "1"}, {types.AttributeKeySigner, lc.owner}})
+		{types.AttributeKeyRound, "1"}, {types.AttributeKeyStatus, lc.dist(t, "2026-12-02").Status.String()}, {types.AttributeKeySigner, lc.owner}})
+	require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-02").Status)
 	require.NotEmpty(t, after.ApprovedRoot, "the round record keeps its approved root")
 	lc.roundTrip(t)
 

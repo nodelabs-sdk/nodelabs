@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -111,8 +110,7 @@ func (k Keeper) createDistribution(ctx context.Context, typeID string, day uint3
 	if err := k.Distributions.Set(ctx, collections.Join(typeID, day), d); err != nil {
 		return err
 	}
-	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated, append(distributionAttrs(d),
-		sdk.NewAttribute(types.AttributeKeyStatus, d.Status.String()))...))
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionCreated, statusAttrs(d)...))
 	countType(ctx, MetricDistributionCreated, typeID, 1)
 	return nil
 }
@@ -374,18 +372,9 @@ func (k Keeper) previousFinalized(ctx context.Context, d types.Distribution) (*t
 // that a step needs and finds missing or wrong: its kind, the key it is
 // stored under, and the fields that do not agree, or missing or
 // already_exists. A block step that finds one skips the distribution and
-// names the record in the node's log, or in its event.
+// names the record in the node's log.
 type recordFault struct {
 	record, key, fields string
-}
-
-// attrs are the fault's attributes on an event.
-func (f recordFault) attrs() []sdk.Attribute {
-	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyRecord, f.record),
-		sdk.NewAttribute(types.AttributeKeyKey, f.key),
-		sdk.NewAttribute(types.AttributeKeyFields, f.fields),
-	}
 }
 
 // statusFault is the check that d's records agree with its status
@@ -440,8 +429,9 @@ func (f *failedChecks) add(reason, metric, detail string) {
 	*f = append(*f, failedCheck{reason: reason, metric: metric, detail: detail})
 }
 
-// reasons are the failed checks' reasons for the event, in the order of the
-// checks, each listed once even when two checks give it.
+// reasons are the failed checks' reasons, for the event, the log line and
+// FinalizationPreview, in the order of the checks, each listed once even
+// when two checks give it.
 func (f failedChecks) reasons() []string {
 	out := make([]string, 0, len(f))
 	for _, c := range f {
@@ -518,7 +508,7 @@ func (f failedChecks) detail() string {
 //     such a date), its total is within its distribution type's allocation
 //     read from the network's code now (readAllocation, D-148, D-197; else
 //     allocation_exceeded), and then the network's summary check gives no
-//     reason (checkSummary, D-198; else summary_check, with the reasons).
+//     reason (checkSummary, D-198; else each of the network's reasons).
 //     Limit rules that fail give limit_unavailable, and a summary check
 //     that fails summary_check_unavailable (D-150);
 //  7. the date's checks across every type (scheduleFaults, D-165): the
@@ -619,30 +609,23 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 			return false, err
 		}
 		attrs := append(distributionAttrs(*d),
-			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(res.failed.reasons(), ",")),
-			sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalString(*d)),
+			sdk.NewAttribute(types.AttributeKeyReasons, strings.Join(res.failed.reasons(), ",")),
 			sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(res.round.ApprovedRoot)),
 			sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
-			sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)))
-		if res.fault != nil {
-			attrs = append(attrs, res.fault.attrs()...)
-		}
-		attrs = append(attrs, res.own.attrs()...)
-		attrs = append(attrs, res.sched.attrs()...)
-		if res.finalized == nil {
-			attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyFinalizedTotal, res.finalizedTotal))
-		}
+			sdk.NewAttribute(types.AttributeKeyRewardsRoot, hex.EncodeToString(d.RewardsRoot)),
+			sdk.NewAttribute(types.AttributeKeyRewardCount, rewardCountString(*d)),
+			sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalCoin(*d)))
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, attrs...))
 		k.logBlocked(LogStepFinalization, *d, res.failed.reasons(), res.failed.detail())
 		recordFinalizationBlocked(ctx, d.DistributionType, res.failed, res.own, res.sched)
 		return false, nil
 	}
-	return true, k.finalize(ctx, d, res.own.allocation, sdkmath.NewIntFromBigInt(res.finalized))
+	return true, k.finalize(ctx, d, sdkmath.NewIntFromBigInt(res.finalized))
 }
 
 // finalizationResult is what the checks at finalization found for a date
 // (finalizationChecksFor): the checks it failed, in the order they were
-// made, and what the event reports.
+// made, and the values the node's log detail and the metrics use.
 type finalizationResult struct {
 	failed failedChecks
 	// round is the date's current round record, as read; fault the record
@@ -653,7 +636,7 @@ type finalizationResult struct {
 	sched     scheduleCheck
 	finalized *big.Int
 	// finalizedTotal is the module's finalized_total as check 8 read it,
-	// "0" when unset, for the event and the detail.
+	// "0" when unset, for the detail.
 	finalizedTotal string
 }
 
@@ -778,15 +761,6 @@ func (k Keeper) openChallengeFound(ctx context.Context, d types.Distribution) (*
 	return found, err
 }
 
-// rewardTotalString is a distribution's summary.reward_total for an event,
-// "" when it has no summary.
-func rewardTotalString(d types.Distribution) string {
-	if d.Summary == nil || d.Summary.RewardTotal.IsNil() {
-		return ""
-	}
-	return d.Summary.RewardTotal.String()
-}
-
 // finalizedTotalAfter is the module's finalized total with d's reward_total
 // added, worked out in big.Int, or nil when it would not fit in 256 bits
 // (BlockedFinalizedTotalOverflow): each term fits, but their sum need not,
@@ -815,7 +789,7 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 
 // finalizationCheck is what finalizationChecks found for a date: the
 // checks that block finalization, in the order they were made, and the
-// values the event reports.
+// values the node's log detail and the metrics use.
 type finalizationCheck struct {
 	failed failedChecks
 	// allocation is the distribution type's allocation for the date, set
@@ -827,27 +801,6 @@ type finalizationCheck struct {
 	// either failed.
 	summaryReasons []string
 	fault          *types.LimitError
-}
-
-// attrs are the check's values for EventFinalizationBlocked: the
-// distribution type's allocation when it was read, the summary check's
-// reasons when it gave any, and which of the network's limit rules and
-// summary check failed, and why, when one did.
-func (c finalizationCheck) attrs() []sdk.Attribute {
-	var attrs []sdk.Attribute
-	if c.allocationFault == nil {
-		attrs = append(attrs, allocationAttr(c.allocation))
-	}
-	if len(c.summaryReasons) > 0 {
-		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeySummaryCheckReasons, strings.Join(c.summaryReasons, ",")))
-	}
-	if c.fault != nil {
-		attrs = append(attrs,
-			sdk.NewAttribute(types.AttributeKeyLimitSource, c.fault.Source),
-			sdk.NewAttribute(types.AttributeKeyLimitReason, c.fault.Reason),
-			sdk.NewAttribute(types.AttributeKeyLimitDetail, c.fault.Detail))
-	}
-	return attrs
 }
 
 // finalizationChecks makes the checks at finalization of an APPROVED date,
@@ -936,8 +889,16 @@ func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, ro
 		return c, nil
 	}
 	if len(reasons) > 0 {
+		// The network's own reasons, each in place, in the order the check
+		// gave them; the metric counts the check once.
 		c.summaryReasons = reasons
-		c.failed.add(types.BlockedSummaryCheck, FinalizationCheckSummaryCheck, summaryReasonsDetail(reasons))
+		for i, r := range reasons {
+			metric := ""
+			if i == 0 {
+				metric = FinalizationCheckSummaryCheck
+			}
+			c.failed.add(r, metric, summaryReasonDetail(r))
+		}
 	}
 	return c, nil
 }
@@ -964,7 +925,8 @@ func (k Keeper) approvedRootFault(ctx context.Context, d types.Distribution, rou
 }
 
 // scheduleCheck is what scheduleFaults found for a date: the checks that
-// block finalization, and the values the event reports.
+// block finalization, and the values the node's log detail and the metrics
+// use.
 type scheduleCheck struct {
 	failed      failedChecks
 	forDay      *big.Int // the day's allocation, every type together, when read
@@ -974,27 +936,6 @@ type scheduleCheck struct {
 	// faultOf names what could not be read: the date's allocation, or
 	// another type's.
 	faultOf string
-}
-
-// attrs are the check's values for EventFinalizationBlocked, whatever
-// blocked the date: the day's allocation and the types' allocations' sum
-// when they were worked out, the approved totals' sum, and why the day's
-// allocation or another type's could not be read.
-func (c scheduleCheck) attrs() []sdk.Attribute {
-	var attrs []sdk.Attribute
-	if c.forDay != nil {
-		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationForDate, c.forDay.String()))
-	}
-	if c.allocations != nil {
-		attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyAllocationsTotal, c.allocations.String()))
-	}
-	attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyApprovedTotal, c.approved.String()))
-	if c.fault != nil {
-		attrs = append(attrs,
-			sdk.NewAttribute(types.AttributeKeyScheduleReason, c.fault.Reason),
-			sdk.NewAttribute(types.AttributeKeyScheduleDetail, c.fault.Detail))
-	}
-	return attrs
 }
 
 // scheduleFaults makes the date's checks across every type at finalization
@@ -1093,16 +1034,16 @@ func addAmount(sum *big.Int, a sdkmath.Int) {
 	}
 }
 
-// finalize finalizes a due date (finalizeIfDue) with the distribution type's
-// allocation it was checked against (Technical reference 8.5): FINALIZED,
-// finalized in this block, finalization_blocked cleared, the module's
-// finalized total set to finalized, the total with its reward_total added
-// (finalizedTotalAfter, D-166); its claims record created with nothing
-// claimed (D-222); EventDistributionFinalized with the allocation. A date
-// with no reward leaves (R = 0) is then closed at once through the closing
-// step, with the same checks (closeDistribution): CLOSED in this block too,
-// or left FINALIZED with EventClosingBlocked. d is left as stored.
-func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation sdkmath.Int, finalized sdkmath.Int) error {
+// finalize finalizes a due date (finalizeIfDue; Technical reference 8.5):
+// FINALIZED, finalized in this block, finalization_blocked cleared, the
+// module's finalized total set to finalized, the total with its
+// reward_total added (finalizedTotalAfter, D-166); its claims record
+// created with nothing claimed (D-222); EventDistributionFinalized, with
+// its status, reward count and reward total. A date with no reward leaves
+// (R = 0) is then closed at once through the closing step, with the same
+// checks (closeDistribution): CLOSED in this block too, or left FINALIZED
+// with EventClosingBlocked. d is left as stored.
+func (k Keeper) finalize(ctx context.Context, d *types.Distribution, finalized sdkmath.Int) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	totals, err := k.GetModuleTotals(ctx)
 	if err != nil {
@@ -1123,10 +1064,9 @@ func (k Keeper) finalize(ctx context.Context, d *types.Distribution, allocation 
 		return err
 	}
 	// finalizeIfDue checked that the summary is set.
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionFinalized, append(append(distributionAttrs(*d),
-		sdk.NewAttribute(types.AttributeKeyRewardCount, strconv.FormatUint(d.Summary.RewardCount, 10)),
-		sdk.NewAttribute(types.AttributeKeyRewardTotal, d.Summary.RewardTotal.String())),
-		allocationAttr(allocation))...))
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionFinalized, append(statusAttrs(*d),
+		sdk.NewAttribute(types.AttributeKeyRewardCount, rewardCountString(*d)),
+		sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalCoin(*d)))...))
 	countType(ctx, MetricDistributionFinalized, d.DistributionType, 1)
 	if d.Summary.RewardCount == 0 {
 		_, closed, err := k.closeDistribution(ctx, key)
@@ -1444,7 +1384,7 @@ func (k Keeper) openDistribution(ctx context.Context, s types.DistributionType, 
 	if err := k.DistributionRounds.Set(ctx, collections.Join3(d.DistributionType, d.Day, d.Round), round); err != nil {
 		return false, err
 	}
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened, append(distributionAttrs(*d),
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionOpened, append(statusAttrs(*d),
 		sdk.NewAttribute(types.AttributeKeyNextTallyTime, formatTime(*d.NextTallyTime)))...))
 	countType(ctx, MetricDistributionOpened, d.DistributionType, 1)
 	return false, nil

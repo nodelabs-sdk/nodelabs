@@ -146,7 +146,7 @@ func (lc *liveChain) run(t testing.TB, from, to time.Time, step time.Duration, e
 func (lc *liveChain) tx(t testing.TB, when string) sdk.Context {
 	t.Helper()
 	lc.height++
-	ctx := lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, when)).WithEventManager(sdk.NewEventManager())
+	ctx := lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, when)).WithEventManager(checkedEvents(t))
 	lc.Ctx = ctx
 	return ctx
 }

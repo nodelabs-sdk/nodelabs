@@ -74,8 +74,6 @@ func TestNoDefaultVoterGroups(t *testing.T) {
 		require.ErrorIs(t, types.ValidateVoterGroups(cfg.Voting.Groups), types.ErrInvalidConfig, c.name)
 		// Nothing that reads the groups panics on the undefined one.
 		require.False(t, types.NewTallyVoterGroups(cfg.Voting.Groups, types.EligibleTotals{}).RootMeets(types.RootTally{}), c.name)
-		require.Equal(t, "undefined", types.GroupSetting(nil))
-		require.Equal(t, "undefined", types.LicenseWeightsSetting(nil))
 	}
 	require.NoError(t, validConfig().Validate())
 }

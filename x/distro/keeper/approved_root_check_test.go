@@ -176,7 +176,7 @@ func TestApprovedRootCheckAtFinalization(t *testing.T) {
 			if b.blocked != "" {
 				want = b.blocked
 			}
-			require.Equal(t, want, attr(t, blocked[0], types.AttributeKeyReason))
+			require.Equal(t, want, attr(t, blocked[0], types.AttributeKeyReasons))
 			d := lc.dist(t, "2026-12-02")
 			require.Equal(t, types.StatusApproved, d.Status)
 			require.Equal(t, before.Round, d.Round)
@@ -323,7 +323,7 @@ func TestOpenChallengeCountCheckedAtFinalization(t *testing.T) {
 				blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02")...)
 			})
 			require.Len(t, blocked, 1, "once")
-			require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReasons))
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-12-02").Status)
 
 			d = lc.dist(t, "2026-12-02")

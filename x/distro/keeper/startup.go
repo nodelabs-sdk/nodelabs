@@ -8,8 +8,6 @@ import (
 
 	"cosmossdk.io/collections"
 
-	sdk "github.com/cosmos/cosmos-sdk/types"
-
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -397,8 +395,8 @@ func (k Keeper) readTypes(ctx context.Context) ([]typeReads, error) {
 
 // addTypeRecords is the types' records of step 1 (Technical reference
 // 8.2). It creates the record of every type in code that has none, with
-// last_finalized_day the day before its first date (D-125), and emits
-// EventDistributionTypeAdded for each. A type that has one has its
+// last_finalized_day the day before its first date (D-125), and emits no
+// event (D-79). A type that has one has its
 // last_finalized_day compared with the day before its first date in code:
 //
 //   - the same: nothing has been finalized and the first date has not moved;
@@ -407,8 +405,8 @@ func (k Keeper) readTypes(ctx context.Context) ([]typeReads, error) {
 //     the first date cannot have moved (CheckTypesAgainstState);
 //   - later, and the type has no distributions: the first date moved earlier.
 //
-// A moved record gets last_finalized_day the day before the new first date, with EventDistributionTypeStartMoved naming
-// the previous first date, the day after the old last_finalized_day. Until a
+// A moved record gets last_finalized_day the day before the new first date,
+// with no event. Until a
 // type has a date a software upgrade may move its first date, and the record
 // follows it. Whether a type has distributions comes from reads, the reads
 // creating distributions makes (typeReads), so it never takes a read of its
@@ -505,26 +503,17 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 	if err := types.CheckStartDaysCovered(check, seen, snaps, lastEndedDay(ctx)); err != nil {
 		return nil, nil, err
 	}
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	// A software upgrade or genesis emits no event for what it sets (D-79):
+	// the records are read after it instead.
 	for _, c := range changes {
 		t := c.def
-		end := ""
-		if t.EndDay != 0 {
-			end = types.DateFromDay(t.EndDay)
-		}
 		if c.state != nil {
-			previous := c.state.LastFinalizedDay + 1
 			s := *c.state
 			s.LastFinalizedDay = t.FirstDay - 1
 			if err := k.DistributionTypes.Set(ctx, t.Id, s); err != nil {
 				return nil, nil, err
 			}
 			records[byKey[t.Id]].state = s
-			sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeStartMoved,
-				sdk.NewAttribute(types.AttributeKeyID, t.Id),
-				sdk.NewAttribute(types.AttributeKeyPreviousStartDate, types.DateFromDay(previous)),
-				sdk.NewAttribute(types.AttributeKeyStartDate, types.DateFromDay(t.FirstDay)),
-				sdk.NewAttribute(types.AttributeKeyEndDate, end)))
 			continue
 		}
 		s := types.DistributionType{Id: t.Id, LastFinalizedDay: t.FirstDay - 1}
@@ -532,10 +521,6 @@ func (k Keeper) addTypeRecords(ctx context.Context) ([]types.DistributionType, [
 			return nil, nil, err
 		}
 		records = append(records, record{key: t.Id, state: s})
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionTypeAdded,
-			sdk.NewAttribute(types.AttributeKeyID, t.Id),
-			sdk.NewAttribute(types.AttributeKeyStartDate, types.DateFromDay(t.FirstDay)),
-			sdk.NewAttribute(types.AttributeKeyEndDate, end)))
 	}
 	return result(), reads, nil
 }

@@ -25,7 +25,7 @@ func previewOf(t *testing.T, f *keepertest.Fixture, date string) *types.QueryFin
 	t.Helper()
 	var res *types.QueryFinalizationPreviewResponse
 	logged := f.Logs.Len()
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	require.Empty(t, storeOps(t, f, func() {
 		var err error
 		res, err = queryServer(f).FinalizationPreview(ctx, &types.QueryFinalizationPreviewRequest{DistributionType: "network", Date: date})
@@ -84,7 +84,7 @@ func requirePreviewIsFinalization(t *testing.T, f *keepertest.Fixture, ctx sdk.C
 	require.Len(t, blocked, 1)
 	reasons := strings.Join(previewReasons(res), ",")
 	require.Equal(t, reasons, lines[0].Reasons)
-	require.Equal(t, reasons, attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, reasons, attr(t, blocked[0], types.AttributeKeyReasons))
 	details := make([]string, 0, len(res.Problems))
 	for _, p := range res.Problems {
 		require.NotEmpty(t, p.Detail, p.Reason)
@@ -141,7 +141,16 @@ func TestFinalizationPreviewIsFinalization(t *testing.T) {
 		}, []string{types.BlockedLimitUnavailable}, []string{"the network's limit rules (the type's allocation) failed: rules broken"}},
 		"summary_check": {func(t *testing.T, lc *liveChain) {
 			withSummaryCheck(lc, refuseAll)
-		}, []string{types.BlockedSummaryCheck}, []string{"the network's summary check refused the summary: " + strings.Join(summaryReasons, ",")}},
+		}, summaryReasons, summaryReasonDetails(summaryReasons)},
+		// The SDK's own reason and the network's together: each once, in the
+		// checks' order, in the event, the log line and the preview alike.
+		"record_mismatch and summary_check": {func(t *testing.T, lc *liveChain) {
+			withSummaryCheck(lc, refuseAll)
+			d := lc.dist(t, "2026-11-14")
+			d.FinalizedHeight = 7
+			setDistribution(t, lc.Fixture, d)
+		}, append([]string{types.BlockedRecordMismatch}, summaryReasons...),
+			append([]string{"distribution network/2026-11-14: finalized_height"}, summaryReasonDetails(summaryReasons)...)},
 		"summary_check_unavailable": {func(t *testing.T, lc *liveChain) {
 			withSummaryCheck(lc, failingChecks()["panic"].check)
 		}, []string{types.BlockedSummaryCheckUnavailable}, []string{"the network's summary check panicked"}},

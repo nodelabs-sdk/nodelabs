@@ -282,7 +282,7 @@ func (ms msgServer) ResetDistribution(ctx context.Context, msg *types.MsgResetDi
 	}
 	// The event has the round that was reset; its record keeps its approved
 	// root.
-	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(distributionAttrs(d),
+	sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeDistributionReset, append(statusAttrs(d),
 		sdk.NewAttribute(types.AttributeKeySigner, msg.Signer))...))
 	countType(ctx, MetricDistributionReset, d.DistributionType, 1)
 	return &types.MsgResetDistributionResponse{}, nil

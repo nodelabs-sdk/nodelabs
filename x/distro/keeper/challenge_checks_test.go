@@ -95,7 +95,7 @@ func TestSlashDestinationReadsStoredModuleAccount(t *testing.T) {
 	requireBondsHeld(t, cf.Fixture)
 
 	// InitGenesis reads it too.
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	gs := types.DefaultGenesis()
 	gs.Params = validParams()
 	withTypes(f, gs, distType("network"))

@@ -170,8 +170,8 @@ func (k Keeper) createDueDistributions(ctx context.Context, states []types.Distr
 // could not correct them afterwards. yesterday's height may be this block's
 // height less one. A seed that ends the day before the oldest only fills
 // earlier dates and may end anywhere the rules above allow. Otherwise
-// nothing is written and it returns ErrInvalidSnapshot. Each date
-// seeded emits EventSnapshotSeeded.
+// nothing is written and it returns ErrInvalidSnapshot. It emits no
+// event: a software upgrade's changes are read after it (D-79).
 func (k Keeper) SeedSnapshots(ctx context.Context, snapshots []types.Snapshot) error {
 	if len(snapshots) == 0 {
 		return types.ErrInvalidSnapshot.Wrap("no snapshots given")
@@ -216,7 +216,6 @@ func (k Keeper) SeedSnapshots(ctx context.Context, snapshots []types.Snapshot) e
 		if err := k.Snapshots.Set(ctx, s.Day, types.Snapshot{Day: s.Day, Height: s.Height}); err != nil {
 			return err
 		}
-		emitSnapshotSeeded(sdkCtx, s)
 	}
 	return nil
 }
@@ -253,10 +252,4 @@ func checkSeed(ctx sdk.Context, snapshots []types.Snapshot, run types.SnapshotRu
 			types.DateFromDay(first.Day), types.DateFromDay(last.Day), types.DateFromDay(uint32(yesterday)))
 	}
 	return nil
-}
-
-func emitSnapshotSeeded(ctx sdk.Context, s types.Snapshot) {
-	ctx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotSeeded,
-		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(s.Day)),
-		sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(s.Height, 10))))
 }

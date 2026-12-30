@@ -350,7 +350,7 @@ func TestFinalizationBlockedOnAlgorithmMismatch(t *testing.T) {
 				continue
 			}
 			for _, a := range e.Attributes {
-				if a.Key == types.AttributeKeyReason {
+				if a.Key == types.AttributeKeyReasons {
 					blocked = strings.Split(a.Value, ",")
 				}
 			}
@@ -508,7 +508,7 @@ func TestRewardTypeIDLengthsEndToEnd(t *testing.T) {
 			ts[0].RewardTypes = network
 			if c.long {
 				// Refused while the limit is on.
-				f := keepertest.NewFixture(t)
+				f := newFixture(t)
 				require.Panics(t, func() { f.SetTypes(ts...) })
 				lc.setConfig(func(cfg *types.Config) { cfg.Limits.AllowLongRewardTypeIds = true })
 			}

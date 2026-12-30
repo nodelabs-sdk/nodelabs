@@ -205,7 +205,7 @@ func TestScenarioNormalDayClaims(t *testing.T) {
 	closed := eventsOf(lc.Ctx, types.EventTypeDistributionClosed)
 	require.Len(t, closed, 1)
 	require.Equal(t, "5", attr(t, closed[0], types.AttributeKeyRewardCount))
-	require.Equal(t, tr.total().String(), attr(t, closed[0], types.AttributeKeyClaimedRewardTotal))
+	require.Equal(t, tr.total().String()+keepertest.TestRewardDenom, attr(t, closed[0], types.AttributeKeyClaimedRewardTotal))
 	require.Equal(t, 1, queuedCount(t, lc.Fixture))
 	require.Equal(t, specs[0].amount.Add(specs[4].amount), balance(lc.Fixture, alice))
 
@@ -276,7 +276,7 @@ func TestClaimPaidTotalAndRewardClaimedEvent(t *testing.T) {
 	require.Equal(t, types.StatusFinalized, lc.dist(t, date).Status)
 
 	wantKeys := []string{types.AttributeKeyDistributionType, types.AttributeKeyDate, types.AttributeKeyIndex,
-		types.AttributeKeyRecipient, types.AttributeKeyRewardType, types.AttributeKeyAmount, types.AttributeKeyClaimer}
+		types.AttributeKeyRecipient, types.AttributeKeyRewardType, types.AttributeKeyAmount, types.AttributeKeyAttributes, types.AttributeKeyClaimer}
 	rewardClaimed := func(ctx sdk.Context) [][]string {
 		var out [][]string
 		for _, ev := range eventsOf(ctx, types.EventTypeRewardClaimed) {
@@ -297,7 +297,7 @@ func TestClaimPaidTotalAndRewardClaimedEvent(t *testing.T) {
 	res, err := lc.ms.Claim(ctx, tr.claim(service, 1))
 	require.NoError(t, err)
 	require.Equal(t, sdk.NewCoin(keepertest.TestRewardDenom, specs[1].amount), res.PaidTotal)
-	require.Equal(t, [][]string{{"network", date, "1", bob, "network.node.lite", coin(1), service}}, rewardClaimed(ctx))
+	require.Equal(t, [][]string{{"network", date, "1", bob, "network.node.lite", coin(1), "", service}}, rewardClaimed(ctx))
 	all = append(all, ctx.EventManager().Events()...)
 
 	// Some skipped: the total is what was paid, one event per reward paid,
@@ -307,8 +307,8 @@ func TestClaimPaidTotalAndRewardClaimedEvent(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, sdk.NewCoin(keepertest.TestRewardDenom, specs[0].amount.Add(specs[2].amount)), res.PaidTotal)
 	require.Equal(t, [][]string{
-		{"network", date, "2", carol, "network.node.lite", coin(2), service},
-		{"network", date, "0", alice, "network.node.trust", coin(0), service},
+		{"network", date, "2", carol, "network.node.lite", coin(2), "", service},
+		{"network", date, "0", alice, "network.node.trust", coin(0), "", service},
 	}, rewardClaimed(ctx))
 	// The last reward paid, the distribution closes at the end of the block
 	// (the test's message server runs it after each claim).
@@ -338,7 +338,7 @@ func TestClaimPaidTotalAndRewardClaimedEvent(t *testing.T) {
 		}
 		require.True(t, attrs[types.AttributeKeyRound], "%s keeps its round", ev.Type)
 	}
-	for _, typ := range []string{types.EventTypeVote, types.EventTypeDistributionApproved, types.EventTypeDistributionFinalized,
+	for _, typ := range []string{types.EventTypeVoteRecorded, types.EventTypeDistributionApproved, types.EventTypeDistributionFinalized,
 		types.EventTypeRewardClaimed, types.EventTypeDistributionClosed} {
 		require.True(t, seen[typ], "%s was checked", typ)
 	}

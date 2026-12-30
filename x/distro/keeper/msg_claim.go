@@ -534,6 +534,7 @@ func (k Keeper) applyClaim(ctx context.Context, msg *types.MsgClaim, plan *claim
 			sdk.NewAttribute(types.AttributeKeyRecipient, e.item.Recipient),
 			sdk.NewAttribute(types.AttributeKeyRewardType, e.item.RewardType),
 			sdk.NewAttribute(types.AttributeKeyAmount, sdk.NewCoin(k.config.RewardDenom, e.item.Amount).String()),
+			sdk.NewAttribute(types.AttributeKeyAttributes, types.AttributeText(e.leaf.RewardType, e.item.Attributes)),
 			sdk.NewAttribute(types.AttributeKeyClaimer, msg.Claimer)))
 	}
 	return resp, nil

@@ -3,7 +3,6 @@ package keeper_test
 import (
 	"bytes"
 	"fmt"
-	"strconv"
 	"testing"
 	"time"
 
@@ -160,7 +159,7 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 					f.Bank.BondBalance()))
 			}
 			before := rawStore(t, f, f.Ctx)
-			ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+			ctx := f.Ctx.WithEventManager(checkedEvents(t))
 			var err error
 			r := storeReads(t, f, func() { err = f.Keeper.ReplaceEarlierModule(ctx, tc.gs) })
 			require.ErrorIs(t, err, tc.want)
@@ -277,7 +276,7 @@ func TestCorrectSnapshotRefusals(t *testing.T) {
 
 // CorrectSnapshot corrects a STALE date that was approved, a STALE date
 // that was voting and a WAITING date, each to a height between its
-// neighbours', and emits EventSnapshotCorrected each time. The stale
+// neighbours', and emits no event (D-79). The stale
 // approved date keeps its approval at the old height, and the state still
 // round-trips and passes every invariant.
 func TestCorrectSnapshot(t *testing.T) {
@@ -295,11 +294,7 @@ func TestCorrectSnapshot(t *testing.T) {
 		ctx, err := lc.correct(t, "2026-11-22T02:00:00Z", date, old-1)
 		require.NoError(t, err, date)
 		require.Equal(t, old-1, snapshotOf(t, lc.Fixture, date).Height)
-		ev := eventsOf(ctx, types.EventTypeSnapshotCorrected)
-		require.Len(t, ev, 1)
-		require.Equal(t, date, attr(t, ev[0], types.AttributeKeyDate))
-		require.Equal(t, strconv.FormatInt(old-1, 10), attr(t, ev[0], types.AttributeKeySnapshotHeight))
-		require.Equal(t, strconv.FormatInt(old, 10), attr(t, ev[0], types.AttributeKeyPreviousSnapshotHeight))
+		require.Empty(t, ctx.EventManager().Events(), "a correction emits no event")
 	}
 	require.Equal(t, approved, lc.round(t, "2026-11-17", 1), "the stale approval is kept as it was")
 	// A height equal to a neighbour's is allowed: heights only must not
@@ -450,7 +445,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	require.NoError(t, lc.Keeper.Snapshots.Set(ctx, day(t, "2026-11-23"), types.Snapshot{Day: day(t, "2026-11-23"), Height: 9_555_520}))
 	requireCounter(t, sink, 0, keeper.MetricVoteSnapshotMismatch, net...)
 	castAll(ctx)
-	// The votes at 9,555,519 are stored, with only EventVote: the metric
+	// The votes at 9,555,519 are stored, with only EventVoteRecorded: the metric
 	// counts them, two on each type's Nov 23, and the root they voted for
 	// has a stored summary stating that height. The others' root states
 	// the recorded 9,555,520.
@@ -504,11 +499,11 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	// Nov 28 12:00: the upgrade block. The migration runs before the
 	// module's BeginBlock.
 	lc.height++
-	ctx = lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, "2026-11-28T12:00:00Z")).WithEventManager(sdk.NewEventManager())
+	ctx = lc.Ctx.WithBlockHeight(lc.height).WithBlockTime(at(t, "2026-11-28T12:00:00Z")).WithEventManager(checkedEvents(t))
 	require.NoError(t, lc.Keeper.CorrectSnapshot(ctx, types.Snapshot{Day: day(t, "2026-11-23"), Height: 9_555_519}))
 	require.NoError(t, lc.Keeper.BeginBlock(ctx))
 	lc.Ctx = ctx
-	require.Len(t, eventsOf(ctx, types.EventTypeSnapshotCorrected), 1)
+	requireNoUpgradeEvents(t, ctx)
 	require.Equal(t, int64(9_555_519), snapshotOf(t, lc.Fixture, "2026-11-23").Height)
 	lc.roundTrip(t)
 

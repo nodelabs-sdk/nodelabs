@@ -45,7 +45,7 @@ func TestFinalizationRefusesExistingClaims(t *testing.T) {
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-01"))
 			ev := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, ev, 1)
-			require.Equal(t, types.BlockedRecordMismatch, attr(t, ev[0], types.AttributeKeyReason))
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, ev[0], types.AttributeKeyReasons))
 			if kind == "claims record" {
 				c, err := f.Keeper.DistributionClaims.Get(f.Ctx, key)
 				require.NoError(t, err)

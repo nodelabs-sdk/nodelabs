@@ -51,14 +51,14 @@ func TestMisbehavingLimitRules(t *testing.T) {
 			{Id: "staking.a"}}}
 		// Genesis import refuses it.
 		rules := &misbehavingRules{bad: bad}
-		f := keepertest.NewFixtureWithRules(t, rules)
+		f := newFixtureWithRules(t, rules)
 		f.SetTypes(network, staking)
 		gs := types.DefaultGenesis()
 		gs.Params = validParams()
 		requireRegistered(t, f.Keeper.InitGenesis(f.Ctx, gs), types.ErrInvalidConfig)
 
 		// A restart that adds the types logs it, and the block runs.
-		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f = configuredWith(t, newFixtureWithRules(t, rules))
 		f.SetTypes(network, staking)
 		f.Logs.Reset()
 		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
@@ -68,7 +68,7 @@ func TestMisbehavingLimitRules(t *testing.T) {
 		// Added while the rules were good, then changed: the next block
 		// runs, and the limits are unavailable.
 		rules = &misbehavingRules{}
-		f = configuredWith(t, keepertest.NewFixtureWithRules(t, rules))
+		f = configuredWith(t, newFixtureWithRules(t, rules))
 		f.SetTypes(network, staking)
 		require.NoError(t, f.Keeper.BeginBlock(f.Ctx.WithBlockHeight(101).WithBlockTime(at(t, "2026-11-14T11:00:00Z"))), name)
 		rules.bad = bad

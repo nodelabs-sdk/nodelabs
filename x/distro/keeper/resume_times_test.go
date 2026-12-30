@@ -190,7 +190,7 @@ type resumeRange struct {
 func (c resumeRange) run(t *testing.T, cf *challengeFixture, base sdk.Context) {
 	t.Helper()
 	ctx, _ := base.CacheContext()
-	ctx = ctx.WithEventManager(sdk.NewEventManager())
+	ctx = ctx.WithEventManager(checkedEvents(t))
 	now := ctx.BlockTime().UTC()
 	if c.pausedFrom != "" {
 		s, err := cf.Keeper.DistributionTypes.Get(ctx, "network")

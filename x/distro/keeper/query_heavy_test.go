@@ -162,7 +162,7 @@ func previewThenTally(t *testing.T, f *keepertest.Fixture, date string, tally fu
 	t.Helper()
 	require.NoError(t, f.Keeper.SetQueryOptions(allOn))
 	before := storeDump(t, f, f.Ctx)
-	ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
+	ctx := f.Ctx.WithEventManager(checkedEvents(t))
 	prev, err := keeper.NewQuerier(f.Keeper).TallyPreview(ctx, &types.QueryTallyPreviewRequest{DistributionType: "network", Date: date})
 	require.NoError(t, err)
 	require.Empty(t, ctx.EventManager().Events(), "a preview emits nothing")

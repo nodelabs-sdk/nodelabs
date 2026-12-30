@@ -116,9 +116,7 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		require.Contains(t, logged[0].Detail, "distribution network/2026-11-01: day")
 		mm := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 		require.Len(t, mm, 1)
-		require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
-		require.Equal(t, "network/2026-11-01", attr(t, mm[0], types.AttributeKeyKey))
-		require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
+		require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReasons))
 		require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
 		ctx = block(t, f, 103, at(t, "2026-11-10T03:00:00Z"))
 		require.Empty(t, eventsOf(ctx, types.EventTypeFinalizationBlocked), "reported once")
@@ -137,7 +135,7 @@ func TestPreviousDateCheckedAgainstItsKey(t *testing.T) {
 		f.Logs.Reset()
 		ctx := block(t, f, 102, at(t, "2026-11-13T00:00:00Z"))
 		var tallied []string
-		for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionTallied) {
 			tallied = append(tallied, attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate))
 		}
 		require.Contains(t, tallied, "staking/2026-11-01")

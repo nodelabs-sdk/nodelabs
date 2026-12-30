@@ -94,9 +94,35 @@ func requireMismatchLog(t *testing.T, lines []logLine, step, typ, date, record, 
 	return l
 }
 
+// blockedDetails are the details of the blocked lines at step for the
+// network distribution of date since f.Logs was last reset.
+func blockedDetails(t *testing.T, f *keepertest.Fixture, step, date string) []string {
+	t.Helper()
+	var out []string
+	for _, l := range blockedLogsAt(t, f, step) {
+		if l.DistributionType == "network" && l.Date == date {
+			out = append(out, l.Detail)
+		}
+	}
+	return out
+}
+
 // removedEvents are the event types the module no longer emits: a skipped
 // step and claim chunks kept are written to the node's log instead.
 var removedEvents = []string{"record_mismatch", "claim_chunks_kept"}
+
+// upgradeEvents are the events the module emitted for what a software
+// upgrade or genesis set, and no longer emits (D-79): the records are read
+// after it instead.
+var upgradeEvents = []string{"distribution_type_added", "distribution_type_start_moved", "snapshot_seeded", "snapshot_corrected"}
+
+// requireNoUpgradeEvents checks that ctx holds none of upgradeEvents.
+func requireNoUpgradeEvents(t *testing.T, ctx sdk.Context) {
+	t.Helper()
+	for _, e := range upgradeEvents {
+		require.Empty(t, eventsOf(ctx, e), e)
+	}
+}
 
 // A distribution's life with nothing wrong, from creation through voting,
 // finalization, claims, closing and pruning, writes no line of either kind
@@ -140,7 +166,7 @@ func TestClosingBlockedLogged(t *testing.T) {
 		DistributionType: "network", Date: "2026-11-14", Round: 1, Reasons: types.ClosingClaimedTotalMismatch,
 		Detail: "claimed_reward_total is 12" + keepertest.TestRewardDenom + ", and its summary's reward_total is 13" + keepertest.TestRewardDenom,
 	}, l)
-	require.Equal(t, attr(t, blocked[0], types.AttributeKeyReason), l.Reasons)
+	require.Equal(t, attr(t, blocked[0], types.AttributeKeyReasons), l.Reasons)
 	require.Empty(t, mismatchLogs(t, lc.Fixture))
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 }

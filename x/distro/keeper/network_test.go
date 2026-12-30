@@ -23,7 +23,7 @@ import (
 // Network implementation guide 8.1).
 func TestModulePrefixesBelowNetworkRange(t *testing.T) {
 	require.Equal(t, 100, types.FirstNetworkPrefix)
-	f := keepertest.NewFixture(t)
+	f := newFixture(t)
 	colls := f.Keeper.Schema.ListCollections()
 	require.NotEmpty(t, colls)
 	transient := keeper.TransientSchemaForTest(f.Keeper).ListCollections()
@@ -56,7 +56,7 @@ func TestNetworkActionsRefused(t *testing.T) {
 		"repeated":                     {{Name: "example.release"}, {Name: "example.release"}},
 	}
 	for name, as := range cases {
-		f := keepertest.NewFixture(t)
+		f := newFixture(t)
 		var got any
 		func() {
 			defer func() { got = recover() }()
@@ -129,12 +129,12 @@ func TestNetworkActionsGrantedLikeTheModules(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, gs.ValidateWithTypes(f.Keeper.TypeDefinitions()))
 	require.Error(t, gs.Validate(), "without the network's definitions the action is unknown")
-	g := keepertest.NewFixture(t)
+	g := newFixture(t)
 	g.SetTypes(f.Types...)
 	g.SetNetworkActions(f.NetworkActions...)
 	require.NoError(t, g.Keeper.InitGenesis(g.Ctx, gs))
 	require.NoError(t, g.Keeper.RequireAction(g.Ctx, grantee, "example.rewards.release"))
-	h := keepertest.NewFixture(t)
+	h := newFixture(t)
 	h.SetTypes(f.Types...)
 	require.Error(t, h.Keeper.InitGenesis(h.Ctx, gs), "a keeper without the network's actions refuses their grants")
 }

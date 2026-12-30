@@ -15,7 +15,6 @@ import (
 	"cosmossdk.io/math"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
-	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -140,7 +139,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 	}
 	for name, reasons := range bad {
 		require.ErrorIs(t, types.ValidateClaimReasons(reasons), types.ErrInvalidConfig, name)
-		f := keepertest.NewFixture(t)
+		f := newFixture(t)
 		func() {
 			defer func() {
 				r := recover()
@@ -155,7 +154,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 	for _, good := range [][]string{nil, {"example.held"}, {"example.claim.held", "tsc.nano.not_released"}, {"claimx.held"},
 		{"example." + strings.Repeat("a", 120)}} {
 		require.NoError(t, types.ValidateClaimReasons(good), "%v", good)
-		f := keepertest.NewFixture(t)
+		f := newFixture(t)
 		require.NotPanics(t, func() { f.SetClaimCheck(listedCheck{reasons: good}) }, fmt.Sprint(good))
 	}
 }
@@ -210,7 +209,7 @@ func TestClaimAboveRewardCount(t *testing.T) {
 	require.Equal(t, d.Summary.RewardCount, rc.claims(t, "2026-11-16").ClaimedRewardCount)
 	blocked := eventsOf(ctx, types.EventTypeClosingBlocked)
 	require.Len(t, blocked, 1)
-	require.Equal(t, types.ClosingRecordMismatch+","+types.ClosingClaimedTotalMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, types.ClosingRecordMismatch+","+types.ClosingClaimedTotalMismatch, attr(t, blocked[0], types.AttributeKeyReasons))
 }
 
 // Nothing clears claimed_reward_count, claimed_reward_total or

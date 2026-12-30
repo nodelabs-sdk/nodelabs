@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
@@ -25,6 +24,7 @@ const (
 // holder of several actions (the network's included) across both types, and
 // a bystander holding grants of its own.
 type removalFixture struct {
+	t                        *testing.T
 	f                        *keepertest.Fixture
 	ms                       types.MsgServer
 	owner, holder, bystander string
@@ -34,7 +34,7 @@ func newRemovalFixture(t *testing.T) *removalFixture {
 	t.Helper()
 	f, _, owner := setup(t)
 	f.SetNetworkActions(types.NetworkAction{Name: netRelease}, types.NetworkAction{Name: netFlag})
-	r := &removalFixture{f: f, ms: newMsgServer(f), owner: owner, holder: sample.AccAddress(), bystander: sample.AccAddress()}
+	r := &removalFixture{t: t, f: f, ms: newMsgServer(f), owner: owner, holder: sample.AccAddress(), bystander: sample.AccAddress()}
 	r.grant(t, r.holder, []accesstypes.ActionScopes{
 		{Action: types.ActionDistributionPause},
 		{Action: types.ActionChallengeReview},
@@ -80,7 +80,7 @@ func (r *removalFixture) export(t *testing.T) []accesstypes.Grant {
 // freshEvents gives the fixture's context a new event manager, so a test
 // sees only the events of what it does next.
 func (r *removalFixture) freshEvents() {
-	r.f.Ctx = r.f.Ctx.WithEventManager(sdk.NewEventManager())
+	r.f.Ctx = r.f.Ctx.WithEventManager(checkedEvents(r.t))
 }
 
 // revokes returns the revoke_access events emitted since freshEvents, each
