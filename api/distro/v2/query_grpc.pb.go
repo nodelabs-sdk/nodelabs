@@ -37,6 +37,7 @@ const (
 	Query_Distributions_FullMethodName            = "/distro.v2.Query/Distributions"
 	Query_Distribution_FullMethodName             = "/distro.v2.Query/Distribution"
 	Query_UnfinalizedDistributions_FullMethodName = "/distro.v2.Query/UnfinalizedDistributions"
+	Query_FinalizationPreview_FullMethodName      = "/distro.v2.Query/FinalizationPreview"
 	Query_DistributionRounds_FullMethodName       = "/distro.v2.Query/DistributionRounds"
 	Query_DistributionRound_FullMethodName        = "/distro.v2.Query/DistributionRound"
 	Query_ClaimedRewards_FullMethodName           = "/distro.v2.Query/ClaimedRewards"
@@ -54,7 +55,8 @@ const (
 	Query_Challenge_FullMethodName                = "/distro.v2.Query/Challenge"
 	Query_ChallengeSupporters_FullMethodName      = "/distro.v2.Query/ChallengeSupporters"
 	Query_ChallengeSupport_FullMethodName         = "/distro.v2.Query/ChallengeSupport"
-	Query_Audit_FullMethodName                    = "/distro.v2.Query/Audit"
+	Query_ModuleAudit_FullMethodName              = "/distro.v2.Query/ModuleAudit"
+	Query_DistributionAudit_FullMethodName        = "/distro.v2.Query/DistributionAudit"
 )
 
 // QueryClient is the client API for Query service.
@@ -118,6 +120,13 @@ type QueryClient interface {
 	// finalized date, by type then date, in one flat list. Dates finalize in
 	// order, so these are every distribution that can still change.
 	UnfinalizedDistributions(ctx context.Context, in *QueryUnfinalizedDistributionsRequest, opts ...grpc.CallOption) (*QueryUnfinalizedDistributionsResponse, error)
+	// FinalizationPreview queries what would stop an APPROVED distribution
+	// from being finalized if it were checked now: finalization's own checks
+	// on the node's state, without the checks of whether it is due (its
+	// challenge period, its open challenges, a pause and the time since the
+	// previous finalization). It saves, emits and logs nothing, and does not
+	// change finalization_blocked. It is always on.
+	FinalizationPreview(ctx context.Context, in *QueryFinalizationPreviewRequest, opts ...grpc.CallOption) (*QueryFinalizationPreviewResponse, error)
 	// DistributionRounds queries every round of a distribution, in round
 	// order: each round's record (D-80).
 	DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error)
@@ -180,12 +189,19 @@ type QueryClient interface {
 	// distro.queries.challenge-support on in its app.toml, and fails with
 	// ErrQueryDisabled otherwise.
 	ChallengeSupport(ctx context.Context, in *QueryChallengeSupportRequest, opts ...grpc.CallOption) (*QueryChallengeSupportResponse, error)
-	// Audit runs the module's audit, the one an upgrade runs last, on the
-	// node's state at the height asked for, and returns how many problems it
-	// found and the first 100. It is off by default: a node answers it only
-	// with distro.queries.audit on in its app.toml, and fails with
+	// ModuleAudit runs the module's audit, the one an upgrade runs last, on
+	// the node's state at the height asked for, and returns how many problems
+	// it found and the first 100. It is off by default: a node answers it only
+	// with distro.queries.module-audit on in its app.toml, and fails with
 	// ErrQueryDisabled otherwise.
-	Audit(ctx context.Context, in *QueryAuditRequest, opts ...grpc.CallOption) (*QueryAuditResponse, error)
+	ModuleAudit(ctx context.Context, in *QueryModuleAuditRequest, opts ...grpc.CallOption) (*QueryModuleAuditResponse, error)
+	// DistributionAudit runs the audit's checks for one distribution, the
+	// same ones ModuleAudit makes for it, and returns how many problems it
+	// found and the first 100, how many records of each kind it has, and its
+	// pruning record. It is off by default: a node answers it only with
+	// distro.queries.distribution-audit on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	DistributionAudit(ctx context.Context, in *QueryDistributionAuditRequest, opts ...grpc.CallOption) (*QueryDistributionAuditResponse, error)
 }
 
 type queryClient struct {
@@ -358,6 +374,15 @@ func (c *queryClient) UnfinalizedDistributions(ctx context.Context, in *QueryUnf
 	return out, nil
 }
 
+func (c *queryClient) FinalizationPreview(ctx context.Context, in *QueryFinalizationPreviewRequest, opts ...grpc.CallOption) (*QueryFinalizationPreviewResponse, error) {
+	out := new(QueryFinalizationPreviewResponse)
+	err := c.cc.Invoke(ctx, Query_FinalizationPreview_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryClient) DistributionRounds(ctx context.Context, in *QueryDistributionRoundsRequest, opts ...grpc.CallOption) (*QueryDistributionRoundsResponse, error) {
 	out := new(QueryDistributionRoundsResponse)
 	err := c.cc.Invoke(ctx, Query_DistributionRounds_FullMethodName, in, out, opts...)
@@ -511,9 +536,18 @@ func (c *queryClient) ChallengeSupport(ctx context.Context, in *QueryChallengeSu
 	return out, nil
 }
 
-func (c *queryClient) Audit(ctx context.Context, in *QueryAuditRequest, opts ...grpc.CallOption) (*QueryAuditResponse, error) {
-	out := new(QueryAuditResponse)
-	err := c.cc.Invoke(ctx, Query_Audit_FullMethodName, in, out, opts...)
+func (c *queryClient) ModuleAudit(ctx context.Context, in *QueryModuleAuditRequest, opts ...grpc.CallOption) (*QueryModuleAuditResponse, error) {
+	out := new(QueryModuleAuditResponse)
+	err := c.cc.Invoke(ctx, Query_ModuleAudit_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) DistributionAudit(ctx context.Context, in *QueryDistributionAuditRequest, opts ...grpc.CallOption) (*QueryDistributionAuditResponse, error) {
+	out := new(QueryDistributionAuditResponse)
+	err := c.cc.Invoke(ctx, Query_DistributionAudit_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -581,6 +615,13 @@ type QueryServer interface {
 	// finalized date, by type then date, in one flat list. Dates finalize in
 	// order, so these are every distribution that can still change.
 	UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error)
+	// FinalizationPreview queries what would stop an APPROVED distribution
+	// from being finalized if it were checked now: finalization's own checks
+	// on the node's state, without the checks of whether it is due (its
+	// challenge period, its open challenges, a pause and the time since the
+	// previous finalization). It saves, emits and logs nothing, and does not
+	// change finalization_blocked. It is always on.
+	FinalizationPreview(context.Context, *QueryFinalizationPreviewRequest) (*QueryFinalizationPreviewResponse, error)
 	// DistributionRounds queries every round of a distribution, in round
 	// order: each round's record (D-80).
 	DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error)
@@ -643,12 +684,19 @@ type QueryServer interface {
 	// distro.queries.challenge-support on in its app.toml, and fails with
 	// ErrQueryDisabled otherwise.
 	ChallengeSupport(context.Context, *QueryChallengeSupportRequest) (*QueryChallengeSupportResponse, error)
-	// Audit runs the module's audit, the one an upgrade runs last, on the
-	// node's state at the height asked for, and returns how many problems it
-	// found and the first 100. It is off by default: a node answers it only
-	// with distro.queries.audit on in its app.toml, and fails with
+	// ModuleAudit runs the module's audit, the one an upgrade runs last, on
+	// the node's state at the height asked for, and returns how many problems
+	// it found and the first 100. It is off by default: a node answers it only
+	// with distro.queries.module-audit on in its app.toml, and fails with
 	// ErrQueryDisabled otherwise.
-	Audit(context.Context, *QueryAuditRequest) (*QueryAuditResponse, error)
+	ModuleAudit(context.Context, *QueryModuleAuditRequest) (*QueryModuleAuditResponse, error)
+	// DistributionAudit runs the audit's checks for one distribution, the
+	// same ones ModuleAudit makes for it, and returns how many problems it
+	// found and the first 100, how many records of each kind it has, and its
+	// pruning record. It is off by default: a node answers it only with
+	// distro.queries.distribution-audit on in its app.toml, and fails with
+	// ErrQueryDisabled otherwise.
+	DistributionAudit(context.Context, *QueryDistributionAuditRequest) (*QueryDistributionAuditResponse, error)
 	mustEmbedUnimplementedQueryServer()
 }
 
@@ -710,6 +758,9 @@ func (UnimplementedQueryServer) Distribution(context.Context, *QueryDistribution
 func (UnimplementedQueryServer) UnfinalizedDistributions(context.Context, *QueryUnfinalizedDistributionsRequest) (*QueryUnfinalizedDistributionsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnfinalizedDistributions not implemented")
 }
+func (UnimplementedQueryServer) FinalizationPreview(context.Context, *QueryFinalizationPreviewRequest) (*QueryFinalizationPreviewResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method FinalizationPreview not implemented")
+}
 func (UnimplementedQueryServer) DistributionRounds(context.Context, *QueryDistributionRoundsRequest) (*QueryDistributionRoundsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DistributionRounds not implemented")
 }
@@ -761,8 +812,11 @@ func (UnimplementedQueryServer) ChallengeSupporters(context.Context, *QueryChall
 func (UnimplementedQueryServer) ChallengeSupport(context.Context, *QueryChallengeSupportRequest) (*QueryChallengeSupportResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ChallengeSupport not implemented")
 }
-func (UnimplementedQueryServer) Audit(context.Context, *QueryAuditRequest) (*QueryAuditResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Audit not implemented")
+func (UnimplementedQueryServer) ModuleAudit(context.Context, *QueryModuleAuditRequest) (*QueryModuleAuditResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ModuleAudit not implemented")
+}
+func (UnimplementedQueryServer) DistributionAudit(context.Context, *QueryDistributionAuditRequest) (*QueryDistributionAuditResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DistributionAudit not implemented")
 }
 func (UnimplementedQueryServer) mustEmbedUnimplementedQueryServer() {}
 
@@ -1101,6 +1155,24 @@ func _Query_UnfinalizedDistributions_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_FinalizationPreview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryFinalizationPreviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).FinalizationPreview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_FinalizationPreview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).FinalizationPreview(ctx, req.(*QueryFinalizationPreviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Query_DistributionRounds_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryDistributionRoundsRequest)
 	if err := dec(in); err != nil {
@@ -1407,20 +1479,38 @@ func _Query_ChallengeSupport_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_Audit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryAuditRequest)
+func _Query_ModuleAudit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryModuleAuditRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).Audit(ctx, in)
+		return srv.(QueryServer).ModuleAudit(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Query_Audit_FullMethodName,
+		FullMethod: Query_ModuleAudit_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).Audit(ctx, req.(*QueryAuditRequest))
+		return srv.(QueryServer).ModuleAudit(ctx, req.(*QueryModuleAuditRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_DistributionAudit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDistributionAuditRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).DistributionAudit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Query_DistributionAudit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).DistributionAudit(ctx, req.(*QueryDistributionAuditRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1505,6 +1595,10 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_UnfinalizedDistributions_Handler,
 		},
 		{
+			MethodName: "FinalizationPreview",
+			Handler:    _Query_FinalizationPreview_Handler,
+		},
+		{
 			MethodName: "DistributionRounds",
 			Handler:    _Query_DistributionRounds_Handler,
 		},
@@ -1573,8 +1667,12 @@ var Query_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Query_ChallengeSupport_Handler,
 		},
 		{
-			MethodName: "Audit",
-			Handler:    _Query_Audit_Handler,
+			MethodName: "ModuleAudit",
+			Handler:    _Query_ModuleAudit_Handler,
+		},
+		{
+			MethodName: "DistributionAudit",
+			Handler:    _Query_DistributionAudit_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

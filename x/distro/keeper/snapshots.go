@@ -114,8 +114,9 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 // Before each date is created, the records must agree that it has not been
 // finalized (Technical reference 6.1): its date is after its type's
 // last_finalized_day, from states. A date that is not is not created, nor is
-// any later date of the type, and EventRecordMismatch names the type's
-// record; other types carry on. Only an upgrade can correct the cause.
+// any later date of the type, and the node's log names the type's record
+// (logRecordMismatch), in every block until it is corrected; other types
+// carry on. Only an upgrade can correct the cause.
 func (k Keeper) createDueDistributions(ctx context.Context, states []types.DistributionType, reads []typeReads) error {
 	lastFinalized := make(map[string]uint32, len(states))
 	for _, s := range states {
@@ -143,7 +144,7 @@ func (k Keeper) createDueDistributions(ctx context.Context, states []types.Distr
 			if f, err := k.statusFault(ctx, nd, lastFinalized[t.Id]); err != nil {
 				return err
 			} else if f != nil {
-				emitFault(ctx, nd, f)
+				k.logRecordMismatch(ctx, LogStepCreation, nd, *f)
 				break
 			}
 			if err := k.createDistribution(ctx, t.Id, d); err != nil {

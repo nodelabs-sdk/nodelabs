@@ -206,8 +206,8 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 // SetQueryOptions gives the keeper the node's query options, the
 // distro.queries section of its app.toml (types.ReadQueryOptions reads them
 // from the app options the node's app constructor is given): the largest
-// page of a paged query, and whether the node answers Audit, TallyPreview
-// and ChallengeSupport. Without a call the keeper uses
+// page of a paged query, and whether the node answers ModuleAudit,
+// DistributionAudit, TallyPreview and ChallengeSupport. Without a call the keeper uses
 // types.DefaultQueryOptions. Options that fail Validate are refused, and the
 // node must not start with them. Call it once, when the app is built, before
 // the node serves queries.

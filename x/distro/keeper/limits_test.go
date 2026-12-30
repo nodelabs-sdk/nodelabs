@@ -17,6 +17,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -414,9 +415,7 @@ func TestLimitRulesFailing(t *testing.T) {
 			require.Empty(t, eventsOf(ctx, removedLimitUnavailableEvent))
 			logged := tallyFaultLogs(t, lc.Fixture)
 			require.Len(t, logged, 1)
-			require.Equal(t, tallyFaultLog{Level: "error", DistributionType: "network", Date: "2026-11-14", Round: 1,
-				Source: types.LimitSourceRules, Reason: c.reason, Error: tallyFaultText(c.reason, c.detail)}, logged[0].withoutMessage())
-			require.Contains(t, logged[0].Message, "limit rules failed at a tally")
+			requireTallyFaultLog(t, logged[0], types.TallyLimitUnavailable, tallyFaultText(types.LimitSourceRules, c.reason, c.detail))
 			require.NotContains(t, lc.Logs.String(), "secret")
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
@@ -796,49 +795,46 @@ type ruleLog struct {
 // the tally's blocked reasons say so, and the node's log has the error.
 const removedLimitUnavailableEvent = "limit_unavailable"
 
-// tallyFaultLog is a line a tally writes to the node's log when the
-// network's limit rules or summary check fail.
-type tallyFaultLog struct {
-	Level            string `json:"level"`
-	Message          string `json:"message"`
-	DistributionType string `json:"distribution_type"`
-	Date             string `json:"date"`
-	Round            uint32 `json:"round"`
-	Source           string `json:"source"`
-	Reason           string `json:"reason"`
-	Error            string `json:"error"`
-}
-
-func (l tallyFaultLog) withoutMessage() tallyFaultLog {
-	l.Message = ""
-	return l
-}
-
-// tallyFaultText is what a tally's log line gives as the error: the
-// error's message, or that the network's code panicked.
-func tallyFaultText(reason, detail string) string {
-	if reason == types.LimitReasonPanic {
-		return "it panicked"
+// tallyFaultText is what a blocked tally's line gives in its detail for a
+// failure of the limit rules or the summary check: which of the two failed,
+// and the error's message, or that it panicked.
+func tallyFaultText(source, reason, detail string) string {
+	who := "the network's limit rules"
+	if source == types.LimitSourceSummaryCheck {
+		who = "the network's summary check"
 	}
-	return detail
+	if reason == types.LimitReasonPanic {
+		return who + " panicked"
+	}
+	return who + " failed: " + detail
 }
 
-// tallyFaultLogs are the lines tallies wrote about a failure of the limit
-// rules or the summary check since f.Logs was last reset, in order.
-func tallyFaultLogs(t *testing.T, f *keepertest.Fixture) []tallyFaultLog {
+// tallyFaultLogs are the lines tallies wrote since f.Logs was last reset for
+// a tally whose limit rules or summary check failed: the blocked tally's
+// line, with limit_unavailable or summary_check_unavailable, in order.
+func tallyFaultLogs(t *testing.T, f *keepertest.Fixture) []logLine {
 	t.Helper()
-	var out []tallyFaultLog
-	for _, line := range strings.Split(f.Logs.String(), "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		var l tallyFaultLog
-		require.NoError(t, json.Unmarshal([]byte(line), &l), line)
-		if strings.Contains(l.Message, "at a tally") {
+	var out []logLine
+	for _, l := range blockedLogsAt(t, f, keeper.LogStepTally) {
+		if strings.Contains(l.Reasons, types.TallyLimitUnavailable) || strings.Contains(l.Reasons, types.TallySummaryCheckUnavailable) {
 			out = append(out, l)
 		}
 	}
 	return out
+}
+
+// requireTallyFaultLog checks a blocked tally's line for network/2026-11-14
+// round 1: an error, with reasons and the failure's text in its detail.
+func requireTallyFaultLog(t *testing.T, l logLine, reasons string, texts ...string) {
+	t.Helper()
+	require.Equal(t, "error", l.Level)
+	require.Equal(t, "network", l.DistributionType)
+	require.Equal(t, "2026-11-14", l.Date)
+	require.Equal(t, uint32(1), l.Round)
+	require.Equal(t, reasons, l.Reasons)
+	for _, text := range texts {
+		require.Contains(t, l.Detail, text)
+	}
 }
 
 // ruleLogs are the error-level lines about the limit rules logged since

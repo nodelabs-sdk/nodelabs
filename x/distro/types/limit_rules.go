@@ -113,15 +113,10 @@ const (
 	MaxDistributionTypes = 32
 )
 
-// Type-definition list maximums. The design gives no numbers; these are
-// this plan's choice.
-const (
-	// MaxAttributeFields bounds a reward type's attribute fields.
-	MaxAttributeFields = 16
-	// MaxNameBytes bounds an attribute field name, whose form is
-	// [a-z0-9_]{1,64}.
-	MaxNameBytes = 64
-)
+// MaxAttributeFields bounds a reward type's attribute fields. The design
+// gives no number; this is this plan's choice. An attribute field's name is
+// bounded by its form, [a-z0-9_]{1,64} (attributeNamePattern).
+const MaxAttributeFields = 16
 
 // MaxShortRewardTypeIDBytes is the longest reward type id a network may
 // define unless its config sets limits.allow_long_reward_type_ids (FB-4): an

@@ -13,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -148,12 +149,15 @@ func TestTallyBlockedReasons(t *testing.T) {
 		require.NoError(t, err)
 		vr.SummaryRoot = votetest.Word("another summary root")
 		require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
+		tf.Logs.Reset()
 		ctx := tf.blockAt(t, firstTally)
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved, "nothing is approved")
 		require.Equal(t, rootOf(a, "R"), rec.BlockedRoot)
 		require.Equal(t, []string{types.TallyCandidateRootMismatch}, rec.BlockedReasons, "given alone")
-		require.NotEmpty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
+		require.NotEmpty(t, eventsFor(t, ctx, types.EventTypeTallyRun, voteDate))
+		require.Empty(t, mismatchLogs(t, tf.Fixture), "a blocked reason, in the tally's line")
+		require.NotEmpty(t, blockedLogsAt(t, tf.Fixture, keeper.LogStepTally))
 		d := distributionOf(t, tf.Fixture, "network", voteDate)
 		require.Equal(t, types.StatusVoting, d.Status)
 		require.Empty(t, d.Root)

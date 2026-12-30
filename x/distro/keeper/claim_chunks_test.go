@@ -12,6 +12,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -74,15 +75,16 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 		c.Pruning.MaxRecordsPerBlock = 1
 		c.Limits.MaxClaimsPerMsg = 500
 	})
-	ctx := closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 300)
+	lc.Logs.Reset()
+	closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 300)
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-14").Status)
-	require.Empty(t, eventsOf(ctx, types.EventTypeClaimChunksKept), "every reward paid: no kept event")
+	require.Empty(t, mismatchLogs(t, lc.Fixture), "every reward paid: nothing kept")
 	require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"))
 	require.True(t, queued(t, lc, "2026-11-14"))
 	require.Equal(t, 1, queuedCount(t, lc.Fixture))
 
-	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 5)
-	require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
+	runBlocks(t, lc, "2026-11-22T10:01:00Z", 5)
+	require.Empty(t, mismatchLogs(t, lc.Fixture))
 	require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"), "kept")
 	require.True(t, queued(t, lc, "2026-11-14"))
 	require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 299))
@@ -104,15 +106,16 @@ func TestClaimChunksKeptWithPruningOff(t *testing.T) {
 }
 
 // D-188, pruning on: the closing claim queues the date and the next blocks
-// prune its chunks with no kept event.
+// prune its chunks with nothing kept.
 func TestClaimChunksPrunedWithPruningOn(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
 	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 3)
 	require.True(t, queued(t, lc, "2026-11-14"))
-	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
-	require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
+	lc.Logs.Reset()
+	runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
+	require.Empty(t, mismatchLogs(t, lc.Fixture))
 	require.Zero(t, chunks(t, lc, "network", "2026-11-14"))
 	require.False(t, queued(t, lc, "2026-11-14"))
 	lc.roundTrip(t)
@@ -158,20 +161,29 @@ func TestClaimChunksKeptWhenClosedShort(t *testing.T) {
 // and claimed_reward_total = summary.reward_total, and both are the date's
 // own: a record stored under its key whose own type or date is another's is
 // never prunable, however right its figures. For each condition failing: the
-// chunks are kept, EventClaimChunksKept is emitted once, the date leaves the
-// queue and is not tried again. The records are written back under the
-// date's key, whatever their own fields say.
+// chunks are kept, one line in the node's log names the record, its key and
+// the fields that are wrong, distro_claim_chunks_kept counts it, the date
+// leaves the queue and is not tried again, so the line is not written again.
+// The records are written back under the date's key, whatever their own
+// fields say. No event is emitted.
 func TestClaimChunksPrePruneCheck(t *testing.T) {
-	for name, edit := range map[string]func(d *types.Distribution, c *types.DistributionClaims){
-		"not CLOSED":                   func(d *types.Distribution, _ *types.DistributionClaims) { d.Status = types.StatusFinalized },
-		"claimed_reward_count below R": func(_ *types.Distribution, c *types.DistributionClaims) { c.ClaimedRewardCount-- },
-		"claimed_reward_total below reward_total": func(_ *types.Distribution, c *types.DistributionClaims) {
+	type edit struct {
+		edit           func(d *types.Distribution, c *types.DistributionClaims)
+		record, fields string
+	}
+	for name, e := range map[string]edit{
+		"not CLOSED": {func(d *types.Distribution, _ *types.DistributionClaims) { d.Status = types.StatusFinalized }, "distribution", "status"},
+		"claimed_reward_count below R": {func(_ *types.Distribution, c *types.DistributionClaims) { c.ClaimedRewardCount-- },
+			"distribution_claims", "claimed_reward_count"},
+		"claimed_reward_total below reward_total": {func(_ *types.Distribution, c *types.DistributionClaims) {
 			c.ClaimedRewardTotal = c.ClaimedRewardTotal.SubRaw(1)
-		},
-		"distribution record of another date": func(d *types.Distribution, _ *types.DistributionClaims) { d.Day++ },
-		"distribution record of another type": func(d *types.Distribution, _ *types.DistributionClaims) { d.DistributionType = "staking" },
-		"claims record of another date":       func(_ *types.Distribution, c *types.DistributionClaims) { c.Day++ },
-		"claims record of another type":       func(_ *types.Distribution, c *types.DistributionClaims) { c.DistributionType = "staking" },
+		}, "distribution_claims", "claimed_reward_total"},
+		"distribution record of another date": {func(d *types.Distribution, _ *types.DistributionClaims) { d.Day++ }, "distribution", "day"},
+		"distribution record of another type": {func(d *types.Distribution, _ *types.DistributionClaims) { d.DistributionType = "staking" },
+			"distribution", "distribution_type"},
+		"claims record of another date": {func(_ *types.Distribution, c *types.DistributionClaims) { c.Day++ }, "distribution_claims", "day"},
+		"claims record of another type": {func(_ *types.Distribution, c *types.DistributionClaims) { c.DistributionType = "staking" },
+			"distribution_claims", "distribution_type"},
 	} {
 		r := sample.AccAddress()
 		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
@@ -179,24 +191,29 @@ func TestClaimChunksPrePruneCheck(t *testing.T) {
 		closeDate(t, lc, tr, r, "2026-11-22T10:00:00Z", 3)
 		require.True(t, queued(t, lc, "2026-11-14"), name)
 		d, c := lc.dist(t, "2026-11-14"), lc.claims(t, "2026-11-14")
-		edit(&d, &c)
+		e.edit(&d, &c)
 		key := collections.Join("network", day(t, "2026-11-14"))
 		require.NoError(t, lc.Keeper.Distributions.Set(lc.Ctx, key, d))
 		require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, key, c))
 
+		lc.Logs.Reset()
 		events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
-		kept := ofType(events, types.EventTypeClaimChunksKept)
-		require.Len(t, kept, 1, name)
-		require.Equal(t, d.Status.ShortName(), attr(t, kept[0], types.AttributeKeyStatus), name)
-		require.Equal(t, "network", attr(t, kept[0], types.AttributeKeyDistributionType), name+": the key's type")
-		require.Equal(t, "2026-11-14", attr(t, kept[0], types.AttributeKeyDate), name+": the key's date")
+		for _, removed := range removedEvents {
+			require.Empty(t, ofType(events, removed), name)
+		}
+		// The line names the key's type and date, whatever the records
+		// stored under it say.
+		l := requireMismatchLog(t, mismatchLogs(t, lc.Fixture), keeper.LogStepPruning, "network", "2026-11-14", e.record, e.fields)
+		require.Equal(t, "network/2026-11-14", l.Key, name)
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), name)
 		require.False(t, queued(t, lc, "2026-11-14"), name)
 		require.Zero(t, queuedCount(t, lc.Fixture), name)
 
-		// Not tried again: later blocks emit nothing and keep the chunks.
-		events = runBlocks(t, lc, "2026-11-22T10:02:00Z", 3)
-		require.Empty(t, ofType(events, types.EventTypeClaimChunksKept), name)
+		// Not tried again: later pruning blocks write no line and keep the
+		// chunks.
+		lc.Logs.Reset()
+		runBlocks(t, lc, "2026-11-22T10:02:00Z", 3)
+		require.Empty(t, mismatchLogs(t, lc.Fixture), name)
 		require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"), name)
 	}
 }
@@ -216,11 +233,18 @@ func TestClaimChunksToPruneChecksBounded(t *testing.T) {
 	}
 	require.Equal(t, 5, queuedCount(t, lc.Fixture))
 
-	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
-	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 2)
+	lc.Logs.Reset()
+	runBlocks(t, lc, "2026-11-22T10:01:00Z", 1)
+	require.Len(t, mismatchLogs(t, lc.Fixture), 2)
+	for _, l := range mismatchLogs(t, lc.Fixture) {
+		require.Equal(t, keeper.LogStepPruning, l.Step)
+		require.Equal(t, "distribution", l.Record)
+		require.Equal(t, "missing", l.Fields)
+	}
 	require.Equal(t, 3, queuedCount(t, lc.Fixture))
 
-	events = runBlocks(t, lc, "2026-11-22T10:02:00Z", 2)
-	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 3)
+	lc.Logs.Reset()
+	runBlocks(t, lc, "2026-11-22T10:02:00Z", 2)
+	require.Len(t, mismatchLogs(t, lc.Fixture), 3)
 	require.Zero(t, queuedCount(t, lc.Fixture))
 }

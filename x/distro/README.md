@@ -305,7 +305,7 @@ node logs it at start (see [Start-up checks](#start-up-checks)).
 
 ### Node options
 
-Each node's operator sets four options in that node's `app.toml`, in a
+Each node's operator sets five options in that node's `app.toml`, in a
 `[distro.queries]` section. They decide only what that node's query service
 answers: they are never stored, never reach consensus, and two nodes with
 different options keep the same state and emit the same events.
@@ -315,7 +315,8 @@ different options keep the same state and emit the same events.
 | `distro.queries.max-page-size` | 1000 | The largest page a paged query returns. At least 100: a smaller value stops the node at start, with the reason. A request above it fails with `ErrPageTooLarge` |
 | `distro.queries.tally-preview` | false | Whether the node answers `TallyPreview` |
 | `distro.queries.challenge-support` | false | Whether the node answers `ChallengeSupport` |
-| `distro.queries.audit` | false | Whether the node answers `Audit` |
+| `distro.queries.module-audit` | false | Whether the node answers `ModuleAudit` |
+| `distro.queries.distribution-audit` | false | Whether the node answers `DistributionAudit` |
 
 A query that is off fails with `ErrQueryDisabled`, which names its option,
 before it reads anything.
@@ -332,11 +333,25 @@ before it reads anything.
   `distro.queries.challenge-support = true`. Leave it off on a public node,
   where anyone could send it again and again. It never affects the chain or
   other nodes.
-- **`Audit`: it's off by default.** It reads everything, so it can take a
-  long time and slow the node that answers it. A node's operator turns it
-  on in that node's `app.toml`, with `distro.queries.audit = true`. Leave
-  it off on a public node, where anyone could send it again and again. It
-  never affects the chain or other nodes.
+- **`ModuleAudit`: it's off by default.** It reads everything, so it can
+  take a long time and slow the node that answers it. A node's operator
+  turns it on in that node's `app.toml`, with
+  `distro.queries.module-audit = true`. Leave it off on a public node,
+  where anyone could send it again and again. It never affects the chain or
+  other nodes.
+- **`DistributionAudit`: it's off by default.** It reads all of a
+  distribution's votes, vote counters and claim chunks each time. A node's
+  operator turns it on in that node's `app.toml`, with
+  `distro.queries.distribution-audit = true`. Leave it off on a public
+  node, where anyone could send it again and again. It never affects the
+  chain or other nodes.
+
+Until `v0.4.3-alpha.12` the module audit's option was
+`distro.queries.audit`. A node whose `app.toml` still has
+`distro.queries.audit = true` does not start, and the error names
+`distro.queries.module-audit`; `distro.queries.audit = false`, as an earlier
+`init` wrote it, is ignored. `FinalizationPreview` has no option: it reads
+only a few records, and is always on.
 
 These queries, and `VoteSummary`, also stop when the caller gives up or the
 node's own `query-gas-limit` (the SDK's, in `app.toml`) is reached: every
@@ -1030,14 +1045,20 @@ call:
   must be in `distro_bonds` already. Last, on the same copy, it runs `UpgradeAudit`, and keeps nothing
   if the audit finds a problem. Memory in the
   upgrade block grows with the size of the old store.
-- **`UpgradeAudit(ctx) error`** checks every invariant over everything the
-  module has stored, every type and date, closed ones included, and returns
+- **`UpgradeAudit(ctx) error`** runs the module audit (`Keeper.Audit`, the
+  one the `ModuleAudit` query runs): it checks every invariant over
+  everything the module has stored, every type and date, closed ones
+  included, and returns
   `ErrRecordMismatch` with how many problems it found and the first 10, or
   nil. Every upgrade that changes the module's state calls it last, after
   all its own changes, and returns its error, so nothing the upgrade wrote
   is kept. It only reads; its work grows with the whole state. It does not
   validate the state as genesis: a backfilling upgrade rightly leaves its
   dates to the first BeginBlock.
+- **`AuditDistribution(ctx, key, d)`** makes the module audit's checks of
+  one distribution and the records stored under its type and date, the
+  same code the module audit runs for each distribution, and returns its
+  problems and its record counts. The `DistributionAudit` query calls it.
 - **`CloseDistribution(ctx, type string, day uint32) (bool, error)`** runs
   the closing step (see [Closing](#closing)) on one date, for an upgrade
   that corrected why its closing was blocked: it closes it and returns
@@ -1263,10 +1284,13 @@ its type's `last_finalized_day`. `finalized_height` alone never makes a date
 finalized: only the status does. Before a block step creates, opens,
 approves or finalizes a date, it checks this; a date whose records disagree
 is skipped, its type's later dates wait, and the chain carries on. Creating,
-opening and tallying emit `record_mismatch` naming the record and field;
-finalizing emits `finalization_blocked` once, with the reason
+opening and tallying write a `record mismatch` line to the node's log in
+every block, naming the record and field (see
+[The node's log](#the-nodes-log)); no event is emitted, since nothing
+changes. Finalizing emits `finalization_blocked` once, with the reason
 `record_mismatch`. Opening also never overwrites a round record that is
-already there (`record_mismatch` with `fields` `exists`). A reset, and an
+already there: it writes the line with `record` `round` and `fields`
+`already_exists`, and leaves the record as it is. A reset, and an
 uphold that would make such a date stale, fail with `ErrRecordMismatch`
 before anything changes, the bond included.
 
@@ -1358,10 +1382,11 @@ failed), then the reasons the network's summary check gave, in its order
 does not match gives `candidate_root_mismatch` alone. Voter groups that
 break the voter-group rule give `invalid_voter_groups` alone, with no
 blocked root. `tally_run` says so in `blocked_root`, `blocked_reasons` and
-`limit_check` (`over`, `summary_check` or `unavailable`), and a failure of
-the rules or the check is written to the node's log as an error line (the
-distribution type, date and round, `source`, `reason` and the error's
-text); no event is emitted for it. Each tally rewrites the round's
+`limit_check` (`over`, `summary_check` or `unavailable`). A tally that gives
+any blocked reason also writes one `distribution blocked` line to the
+node's log, with every reason and what explains each, a failure of the
+rules or the check included (see [The node's log](#the-nodes-log)); no
+event is emitted for the failure itself. Each tally rewrites the round's
 root tallies and its `Tally`: the groups in force (only the enabled ones,
 each with its threshold and total eligible weight), `approved`,
 `approved_root`, `blocked_root` and `blocked_reasons`, read with the
@@ -1549,7 +1574,10 @@ If check 5 or 6 fails, or the rules or the summary check fail for the date,
 or the date's `AllocationForDay` or another type's allocation that date
 cannot be read, the date is not finalized, stays `APPROVED` and
 holds back the dates after it; the first block that finds it emits
-`finalization_blocked` and sets `finalization_blocked` on the date. A date
+`finalization_blocked`, writes one `distribution blocked` line to the
+node's log with what explains each reason, and sets `finalization_blocked`
+on the date. `FinalizationPreview` runs the same checks on request, and
+gives the same reasons and details, without saving anything. A date
 whose records disagree with its status (`record_mismatch`), or the date
 before it, is reported the same way. When every other check passes, its
 challenges are read too: one still `OPEN` or `UNDER_REVIEW` while
@@ -1639,8 +1667,9 @@ If all hold, it becomes `CLOSED` with `closed_height` and `closed_time` of
 the block, is added to `ClaimChunksToPrune` if it has claim chunks (whatever
 the pruning settings), and `distribution_closed` is emitted. If any fails,
 nothing is written and nothing halts: the claims stand, the date stays
-`FINALIZED` and keeps its chunks, and `closing_blocked` lists every reason
-that applies. It is not tried again by the block steps: only an upgrade
+`FINALIZED` and keeps its chunks, `closing_blocked` lists every reason
+that applies, and one `distribution blocked` line in the node's log gives
+them with what explains each. It is not tried again by the block steps: only an upgrade
 could correct the cause, and `Keeper.CloseDistribution(ctx, type, day)`
 runs the same step for that upgrade. Only `claimed_total_mismatch` can
 happen without a fault in the state: the approved tree's rewards add up to
@@ -1727,8 +1756,11 @@ pruning a date's chunks, in each block that reaches it, the module reads the
 distribution and its claims record again and prunes only if it is `CLOSED`
 with `claimed_reward_count` = R and `claimed_reward_total` =
 `summary.reward_total`; otherwise it keeps the chunks, takes the date out of
-`ClaimChunksToPrune` so it is not tried again, and emits `claim_chunks_kept`
-with the status and the figures. Pruning emits no other event.
+`ClaimChunksToPrune` so it is not tried again, writes one `record mismatch`
+line to the node's log, with the step `pruning`, naming the first record
+that is wrong (the distribution's `status`, or the claims record's
+`claimed_reward_count` or `claimed_reward_total`), and counts
+`distro_claim_chunks_kept`. Pruning emits no event.
 
 A query never answers from what pruning has left: once pruning of a date's
 votes has started, finished or not, `Vote`, `Votes` and `VoteSummary` fail
@@ -2535,8 +2567,8 @@ order, with their reasons, then how many more:
 
 A claim chunk is written only if a bit in it changed. Events: one
 `reward_claimed` per paid item, in message order, then `distribution_closed`
-for each date closed, and `claim_chunks_kept` for a date that closes with
-less paid than its total (see [Pruning](#pruning)).
+for each date closed, and `closing_blocked` for a fully paid date that a
+closing check keeps `FINALIZED` (see [Closing](#closing)).
 
 ```bash
 nodelabsd tx distro claim claim.json --from dev1 $FLAGS
@@ -2603,9 +2635,9 @@ HTTP annotations in `tx.proto` are not registered.
   finalized, `next_tally_time` once a date is no longer `VOTING`), a root a
   record does not have, a pause's `from_date` when it pauses every date,
   `max_supply` when there is none. A height that is not set is `"0"`. A
-  stored record with a time missing where its state needs one is reported
-  with a `record_mismatch` event naming the field, and the date is left as
-  it is.
+  stored record with a time missing where its state needs one is written
+  to the node's log as a `record mismatch` line naming the field, and the
+  date is left as it is.
 - **Something that does not exist** fails with the gRPC status `NotFound`,
   a 404 over REST, or with the module's own not-found error where one
   exists (`ErrDistributionNotFound`, `ErrChallengeNotFound`,
@@ -2626,8 +2658,8 @@ HTTP annotations in `tx.proto` are not registered.
   any node, either ask for 100 or fewer, or ask again with the maximum the
   error gives. Every paged query checks this first, before it reads
   anything, the grant queries included.
-- **Queries a node may not answer.** `TallyPreview`, `ChallengeSupport` and
-  `Audit` are off by default (see [Node options](#node-options)): a node
+- **Queries a node may not answer.** `TallyPreview`, `ChallengeSupport`,
+  `ModuleAudit` and `DistributionAudit` are off by default (see [Node options](#node-options)): a node
   that has not turned one on fails it with `ErrQueryDisabled`, which names
   the option, before reading anything. Each of them, and `VoteSummary`,
   stops when the caller gives up (the gRPC status `Canceled` or
@@ -2656,6 +2688,7 @@ HTTP annotations in `tx.proto` are not registered.
 | `Distributions` | `distributions --distribution-type --status --from-date --to-date` | `/nodelabs/distro/distributions` |
 | `Distribution` | `distribution [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}` |
 | `UnfinalizedDistributions` | `unfinalized-distributions --distribution-type` | `/nodelabs/distro/unfinalized_distributions` |
+| `FinalizationPreview` | `finalization-preview [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/finalization_preview` |
 | `DistributionRounds` | `distribution-rounds [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds` |
 | `DistributionRound` | `distribution-round [distribution-type] [date] [round]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/rounds/{round}` |
 | `ClaimedRewards` | `claimed-rewards [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/claimed_rewards` |
@@ -2673,7 +2706,8 @@ HTTP annotations in `tx.proto` are not registered.
 | `Challenge` | `challenge [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}` |
 | `ChallengeSupporters` | `challenge-supporters [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/supporters` |
 | `ChallengeSupport` | `challenge-support [challenge-id]` | `/nodelabs/distro/challenges/{challenge_id}/support` |
-| `Audit` | `audit` | `/nodelabs/distro/audit` |
+| `ModuleAudit` | `module-audit` | `/nodelabs/distro/audit` |
+| `DistributionAudit` | `distribution-audit [distribution-type] [date]` | `/nodelabs/distro/distributions/{distribution_type}/{date}/audit` |
 
 Each answer about a stored record is a view of it: every field of the
 record, in its order, with each day turned into a date
@@ -2850,21 +2884,63 @@ that node's `app.toml`, with `distro.queries.challenge-support = true`.
 Leave it off on a public node, where anyone could send it again and again.
 It never affects the chain or other nodes.
 
-**Audit.** `audit` runs the same audit an upgrade runs last (see
-[Upgrade helpers](#upgrade-helpers)) on the state at the query's height,
-changes nothing, and returns the `height`, `problem_count` and the first 100
-`problems`, each a `code` and a `detail`, sorted by code and then detail. A
-clean result means the records agree with each other: it cannot tell
-whether rewards were calculated correctly. Finding problems is not a
+**FinalizationPreview.** `finalization-preview` gives what would stop an
+`APPROVED` distribution from being finalized if it were checked now: the
+checks finalization itself makes (see [Finalization](#finalization)), with
+every check that can be made, and nothing saved, emitted or logged; it does
+not change `finalization_blocked`. It returns the `height`,
+`distribution_type`, `date`, `round` and `problems`, one for each reason in
+the order `finalization_blocked` gives them, each a `reason` and a `detail`
+that explains it (the amounts compared, the record that is wrong, or an
+error's message): the same detail the node's log line gives when the block
+finds it. An empty list means every check passes, not that the date is due:
+its challenge period, its open challenges, a pause and the time since the
+previous finalization are left out, and so is the check of its challenges
+themselves while its `open_challenge_count` is above 0. It fails with
+`ErrDistributionNotFound` when there is no distribution, and with
+`ErrDistributionNotApproved`, giving the status, when it is not `APPROVED`.
+It is always on.
+
+**ModuleAudit.** `module-audit` runs the same audit an upgrade runs last
+(see [Upgrade helpers](#upgrade-helpers)) on the state at the query's
+height, changes nothing, and returns the `height`, `problem_count` and the
+first 100 `problems`, each a `code` and a `detail`, sorted by code and then
+detail. A clean result means the records agree with each other: it cannot
+tell whether rewards were calculated correctly. Finding problems is not a
 failure. To check an earlier state, send the `x-cosmos-block-height` header
 to a node that still has that height. It fails, with no list, if it is
-stopped before it finishes, so an answer always covers everything.
+stopped before it finishes, so an answer always covers everything. Its REST
+path is still `/nodelabs/distro/audit`.
 
 **It's off by default.** It reads everything, so it can take a long time
 and slow the node that answers it. A node's operator turns it on in that
-node's `app.toml`, with `distro.queries.audit = true`. Leave it off on a
-public node, where anyone could send it again and again. It never affects
-the chain or other nodes.
+node's `app.toml`, with `distro.queries.module-audit = true`. Leave it off
+on a public node, where anyone could send it again and again. It never
+affects the chain or other nodes.
+
+**DistributionAudit.** `distribution-audit` checks everything stored for
+one distribution: its rounds, candidate roots, votes, vote counters,
+tallies, root tallies, challenges (through `ChallengesByDistribution`),
+claims record, claim chunks, pruning record and its place in
+`ClaimChunksToPrune`. Its checks are the module audit's for that
+distribution, written once and shared; it leaves out those that need more
+than one distribution or record kind beyond it (the order of a type's
+dates, the type's finalized run, the module totals, a challenge missing
+from the index, the bonds held). It returns the `height`,
+`distribution_type`, `date`, `problem_count`, the first 100 `problems`
+sorted as `ModuleAudit`'s, `record_counts` (how many rounds, candidate
+roots, votes, vote counters, tallies, root tallies, challenges and claim
+chunks are stored under its type and date now, counted for each request)
+and `pruning` (its `DistributionPruning` record's `votes`, `vote_counters`
+and `claim_chunks`, unchanged, each null until pruning that kind starts).
+It fails with `ErrDistributionNotFound` when there is no distribution, and
+stops as `ModuleAudit` does.
+
+**It's off by default.** It reads all of a distribution's votes, vote
+counters and claim chunks each time. A node's operator turns it on in that
+node's `app.toml`, with `distro.queries.distribution-audit = true`. Leave
+it off on a public node, where anyone could send it again and again. It
+never affects the chain or other nodes.
 
 ```bash
 nodelabsd query distro distributions --distribution-type network --status voting --status approved
@@ -2904,10 +2980,8 @@ RFC 3339 in UTC. An empty value means "none".
 | `distribution_closed` | distribution, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | A date is closed: by EndBlock once every reward is paid, or at finalization when it has no rewards (D-222). |
 | `closing_blocked` | distribution, `reason`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | EndBlock finds a fully paid date failing a closing check; it stays `FINALIZED`, its chunks are kept, and it is not tried again. `reason` lists, separated by commas and each once, `record_mismatch` (the date is not `FINALIZED`, its claims record is missing, its `claimed_reward_count` is not its `reward_count`, or its claim chunks do not hold exactly its paid rewards), `approved_root_mismatch` and `claimed_total_mismatch`. Never expected. |
 | `finalization_blocked` | distribution, `reason`,
- `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_date` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. With `record_mismatch` it also carries `record`, `key` and `fields`. `reason` lists, separated by commas and each once, `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, the date before it is missing, under another key, not finalized or without a `finalized_time`, its round record is missing or under another key, every other check passed and `open_challenge_count` is 0 but a challenge on the date is still `OPEN` or `UNDER_REVIEW`, or every other check passed but the date already has a claims record or a claim chunk, D-222), `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `CandidateRoots` record, or it has no summary), `wrong_algorithm` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable` (the limit rules failed, or the date's or another type's allocation could not be read), `summary_check_unavailable` (the summary check failed), `daily_allocation_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
+ `reward_total`, `root`, `summary_root`, `rewards_root`, then `distribution_type_allocation` (when read), `summary_check_reasons` (the reasons the network's summary check gave, separated by commas, when it gave any) and, if the limit rules or the summary check failed, `limit_source` (`limit_rules` or `summary_check`), `limit_reason`, `limit_detail`; then `allocation_for_date` (the date's `AllocationForDay`, when read), `allocations_total` (when every type's allocation was read), `approved_total`, and, if the date's or another type's allocation could not be read, `schedule_reason`, `schedule_detail`; and `finalized_total` (the module's, before the date) with `finalized_total_overflow` | A due date fails the checks at finalization; once per date, though it is checked again in later blocks. When the record that check 5 found wrong gives `record_mismatch`, it also carries `record`, `key` and `fields` (the fields that are wrong, or `missing`); the later `record_mismatch` checks add no attribute, and the node's log line gives what explains them. `reason` lists, separated by commas and each once, `record_mismatch` (the date's records disagree with its status, it has no `challenge_period_end_time`, the date before it is missing, under another key, not finalized or without a `finalized_time`, its round record is missing or under another key, every other check passed and `open_challenge_count` is 0 but a challenge on the date is still `OPEN` or `UNDER_REVIEW`, or every other check passed but the date already has a claims record or a claim chunk, D-222), `approved_root_mismatch` (its `root`, the join of its halves, or its `summary` does not match the round's approved root and its `CandidateRoots` record, or it has no summary), `wrong_algorithm` (the approved summary names an algorithm the code does not define or does not give for the date, D-194), `allocation_exceeded`, `summary_check` (the network's summary check gave reasons for the approved summary), `limit_unavailable` (the limit rules failed, or the date's or another type's allocation could not be read), `summary_check_unavailable` (the summary check failed), `daily_allocation_exceeded` (the date's allocations, or its approved, finalized and closed totals, together over its `AllocationForDay`; a sum that would not fit in 256 bits counts as over), and `finalized_total_overflow` (the module's finalized total with the date's reward_total added would not fit in 256 bits; the date is blocked, never wrapped). |
 
-| `record_mismatch` | distribution, `record`, `key`, `fields` | A tally finds a record not matching its key (`vote`, `candidate_root`, `round`, `distribution`), or a block step finds a date without a time its status needs (`fields` names it); or creating, opening or tallying finds a date whose records disagree with its status (`record` `distribution` with `fields` `finalized_height`, or `distribution_type` with `last_finalized_day`); or opening finds the new round's record already there (`record` `round`, `fields` `exists`). The date is skipped and its type's later dates wait. Never expected. |
-| `claim_chunks_kept` | distribution, `status`, `reward_count`, `claimed_reward_count`, `reward_total`, `claimed_reward_total` | With `pruning.claim_chunks` on, a date waiting in `ClaimChunksToPrune` fails the check before its chunks are pruned (not `CLOSED`, `claimed_reward_count` below R, or `claimed_reward_total` below its total): its chunks are kept and it is not tried again. |
 
 *Groups* are `groups_valid` (`false` only with `invalid_voter_groups`; the
 groups are coded config, checked when the keeper is built), `license_group`, `validator_group`,
@@ -2960,8 +3034,57 @@ end that moves; a ruling on a `VOTING` or `STALE` date moves no time.
 `snapshot_height`) for each snapshot imported or seeded, and
 `snapshot_corrected` (`date`, `snapshot_height`, `previous_snapshot_height`).
 
-Counters (the allowance, daily changes) and pruning emit no event, except
-`claim_chunks_kept`.
+Counters (the allowance, daily changes) and pruning emit no event. A step
+skipped because of a stored record emits none either: it is written to the
+node's log (see [The node's log](#the-nodes-log)).
+
+### The node's log
+
+The module writes two kinds of line to the node's log, each as an error,
+through the module's logger (`module=x/distro`). A line never affects a
+block: it reads nothing from the store, and the same block writes the same
+lines on every node that logs it.
+
+**`distribution blocked`**, once each time a distribution is blocked: at
+each tally that gives a blocked reason, when `finalization_blocked` is
+emitted (so not again in every block), and when `closing_blocked` is
+emitted. Its fields are `step` (`tally`, `finalization` or `closing`),
+`distribution_type`, `date`, `round`, `reasons` (every reason, separated by
+commas, as on the event) and `detail`, which explains them, separated by
+`; `: the amounts compared for a total over its limit (with the reward
+denom), the record and the fields that are wrong for a stored record, and
+the error's message, or that it panicked, for the limit rules or the
+summary check. At a tally the detail starts with `blocked_root` and the
+root, when there is one. For finalization it is the `detail` of every
+problem `FinalizationPreview` gives, in order. For example:
+
+```
+ERR distribution blocked module=x/distro step=finalization distribution_type=network date=2027-01-04 round=1 reasons=allocation_exceeded detail="reward_total 5000000000000000000000acoin is over the type's allocation, 4900000000000000000000acoin"
+```
+
+**`record mismatch`**, when a stored record that is missing or wrong makes
+the module skip a step: creating, opening or tallying a distribution (in
+every block, until the record is corrected), counting a vote (at each tally
+that skips it), and pruning a closed distribution's claim chunks (once,
+since it is not tried again). Its fields are `step` (`creation`,
+`opening`, `tally`, `finalization` for a distribution under another key
+that the finalize walk reads, or `pruning`), `distribution_type`, `date`
+and `round` of the distribution that was skipped or whose tally skipped
+the vote, then `record` (its kind: `distribution`, `distribution_type`,
+`distribution_claims`, `round`, `vote` and so on), `key` (the key it is
+stored under, such as `network/2027-01-04/1/cosmos1...` for a vote) and
+`fields` (the fields that are wrong, separated by commas, or `missing` or
+`already_exists`). For example:
+
+```
+ERR record mismatch module=x/distro step=tally distribution_type=network date=2027-01-04 round=1 record=vote key=network/2027-01-04/1/cosmos1... fields=operator
+```
+
+`distro_record_mismatch` counts these lines, but those of pruning, which
+`distro_claim_chunks_kept` counts. A candidate root that does not match its
+votes writes no line of its own: the tally's `distribution blocked` line
+gives `candidate_root_mismatch`, and `distro_record_mismatch` counts it with
+the record `candidate_root`.
 
 ## Metrics
 
@@ -3064,12 +3187,12 @@ network's code.
 | `distro_distribution_finalized` | counter | `distribution_type` | Dates finalized. |
 | `distro_distribution_closed` | counter | `distribution_type` | Dates closed, counted when they close: at finalization with no rewards, or at the end of the block in which their last reward was claimed (never by the claim itself). |
 | `distro_closing_blocked` | counter | `distribution_type`, `reason` | A date whose closing checks failed at the end of the block of its last claim, or from `CloseDistribution`, once per failed check, by the check's own name (`not_finalized`, `claims_record_missing`, `approved_root_mismatch`, `claimed_count_mismatch`, `claim_chunks_mismatch`, `claimed_total_mismatch`): the event gives several of them as one `record_mismatch`. Never expected: alert on any. |
-| `distro_claim_chunks_kept` | counter | `distribution_type` | A closed date whose claim chunks were not pruned because a check failed, counted when `claim_chunks_kept` is emitted. Never expected: alert on any. |
+| `distro_claim_chunks_kept` | counter | `distribution_type` | A closed date whose claim chunks were not pruned because a check failed, counted where the chunks are kept, with the `record mismatch` line of the step `pruning`. Never expected: alert on any. |
 | `distro_distribution_stale` | counter | `distribution_type` | Dates made `STALE` by an upheld challenge. |
 | `distro_finalization_blocked` | counter | `distribution_type`, `reason` | A due date failing its checks at finalization, once per date as the `finalization_blocked` event, and once per failed check, by the check's own name, which the event may give under another reason: `record_mismatch`, `round_record`, `open_challenge_mismatch` and `claims_already_recorded` (all `record_mismatch` on the event), `approved_root_mismatch`, `algorithm_mismatch` (`wrong_algorithm`), `allocation_exceeded`, `summary_check`, `limit_unavailable` (the limit rules or the summary check failed: `limit_unavailable` or `summary_check_unavailable`), `scheduled_emission_exceeded` (`daily_allocation_exceeded`), `schedule_unavailable` (`limit_unavailable`), `finalized_total_overflow`. |
 | `distro_summary_check_refused` | counter | `distribution_type`, `stage`, `reason` | A reason the network's summary check gave, by `stage`: `vote` (the vote was refused), `tally` or `finalization`. |
 | `distro_limit_unavailable` | counter | `distribution_type`, `stage`, `source`, `reason` | The network's limit rules or summary check failed: `stage` is `tally` or `finalization`, `source` `limit_rules` or `summary_check`, `reason` `error` or `panic`. |
-| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `candidate_root`, `round`, `distribution`), a date without a time its status needs, or creating, opening or tallying a date whose records disagree with its status (`distribution`, `distribution_type`) or opening onto a round record already there (`round`), as the `record_mismatch` event. Never expected: alert on any. |
+| `distro_record_mismatch` | counter | `distribution_type`, `record` | A record not matching its key (`vote`, `candidate_root`, `round`, `distribution`), a date without a time its status needs, or creating, opening or tallying a date whose records disagree with its status (`distribution`, `distribution_type`, `distribution_claims`) or opening onto a round record already there (`round`), with each `record mismatch` line in the node's log but those of pruning. Never expected: alert on any, then read the log. |
 | `distro_pruned` | counter | `distribution_type`, `record` | Records pruned: `vote`, `vote_counter` or `claim_chunk`. |
 | `distro_startup_limit_rules_failed` | counter | `distribution_type`, `reason` | The start-up check of a type's limit rules failed (`error` or `panic`). |
 | `distro_startup_license_type_missing` | counter | `license_type`, `reason` | The start-up check found a license type of the voter groups `missing` or could not read it (`read_failed`). |
@@ -3211,13 +3334,14 @@ statuses by their short names, such as `VOTING`.
 | 1209 | `ErrInvalidResolution` | A ruling's `resolution_summary` too long or `resolution_uri` not a valid `ipfs://` URI or too long. |
 | 1210 | `ErrNotSupporter` | Withdrawing support from a challenge the account does not support. |
 | 1211 | `ErrRecordsPruned` | A query needs records of a date whose pruning has started (`NotFound`): `Vote`, `Votes` and `VoteSummary`, once pruning of the date's votes has started. |
-| 1212 | `ErrQueryDisabled` | `TallyPreview`, `ChallengeSupport` or `Audit` on a node whose operator has not turned it on; the text names the `app.toml` option (see [Node options](#node-options)). Nothing is read. |
+| 1212 | `ErrQueryDisabled` | `TallyPreview`, `ChallengeSupport`, `ModuleAudit` or `DistributionAudit` on a node whose operator has not turned it on; the text names the `app.toml` option (see [Node options](#node-options)). Nothing is read. |
 | 1213 | `ErrPageTooLarge` | A paged query's `pagination.limit` is above the node's largest page (`distro.queries.max-page-size`, 1,000 unless changed); the text gives the maximum. Nothing is read. |
 | 1214 | `ErrWrongChallengeBond` | A filing's `bond` is not exactly `challenges.bond`; the text gives the current bond. No coin moves. Was `ErrChallengeBondMismatch`. |
 | 1215 | `ErrChallengeDistributionMismatch` | A message about a challenge names no distribution type, or a type or date that is not the challenge's. Nothing changes. |
 | 1216 | `ErrSummaryCheckUnavailable` | A vote whose summary the network's summary check could not check: it failed, panicked, or gave a reason it does not list (or one twice). A tally gives `summary_check_unavailable` in its `blocked_reasons` and logs the failure; finalization blocks the date with `summary_check_unavailable` (`limit_source` `summary_check`). |
 | 1217 | `ErrInvalidSnapshot` | A snapshot an upgrade or a genesis supplies is not valid: `SeedSnapshots` or `CorrectSnapshot` refused (the text gives the date and why), `ReplaceEarlierModule` refused the genesis's snapshots, or a genesis's snapshots have a gap or a height below 0. Replaces `ErrInvalidSeededSnapshot` (1182) and `ErrInvalidSnapshotCorrection` (1190). |
 | 1218 | `ErrClaimCheckUnavailable` | The network's claim check returned an error, or gave a reason its `Reasons` does not list. The whole claim fails whatever `skip` names, and nothing is paid; the text names the item and the check's error or reason. |
+| 1219 | `ErrDistributionNotApproved` | `FinalizationPreview` of a distribution that is not `APPROVED`; the text gives its status. Ask again once it is approved; a finalized one has nothing left to check. |
 
 Queries also return gRPC `NotFound` and `InvalidArgument` statuses.
 
@@ -4006,8 +4130,8 @@ the checks: `invalid_voter_groups` (was `voter_groups_invalid`),
 place of `summary_check` the reasons the network's summary check gave, or
 `summary_check_unavailable` when it failed (`limits_unavailable` covered
 both failures); a genesis accepts only these names. The
-`limit_unavailable` event is gone: the node logs a failure of the limit
-rules or the summary check at a tally as an error line. Finalization's
+`limit_unavailable` event is gone: a failure of the limit rules or the
+summary check at a tally is in the node's log. Finalization's
 reasons are `record_mismatch` (which now covers `round_record`,
 `open_challenge_mismatch` and `claims_already_recorded`),
 `approved_root_mismatch`, `wrong_algorithm` (was `algorithm_mismatch`),
@@ -4041,6 +4165,38 @@ with the code `invalid_voter_groups`. An attribute field's name must match
 moves the next date's `next_tally_time`: the spacing is applied when that
 date's tally comes due, so a chain must upgrade all its nodes together.
 The published fee-exempt figures are unchanged.
+
+Also after `v0.4.3-alpha.12`, the `record_mismatch` and `claim_chunks_kept`
+events are gone (`types.EventTypeRecordMismatch` and
+`types.EventTypeClaimChunksKept` with them): a step skipped because of a
+stored record, a vote a tally skips, and claim chunks kept at pruning each
+write a `record mismatch` line to the node's log instead, and a tally,
+finalization or closing that is blocked writes one `distribution blocked`
+line with every reason and what explains it (see
+[The node's log](#the-nodes-log)); the metrics keep their names, and
+`distro_claim_chunks_kept` is counted where the chunks are kept. The log's
+`fields` and the texts of `ErrRecordMismatch` from a reset or an uphold say
+`already_exists` where `exists` was said; the `finalization_blocked`
+event's attributes do not change. The tally's own line for a failure of the limit rules
+or the summary check is folded into its `distribution blocked` line. The
+`Audit` query is `ModuleAudit` (`QueryModuleAuditRequest`,
+`QueryModuleAuditResponse`, CLI `module-audit`), with the same REST path,
+`/nodelabs/distro/audit`; its option `distro.queries.audit` is
+`distro.queries.module-audit` (`types.QueryOptionAudit` and
+`QueryOptions.Audit` are `QueryOptionModuleAudit` and `ModuleAudit`), and a
+node whose `app.toml` still has `distro.queries.audit = true` does not
+start, the error naming the new option, while `false` is ignored. Two
+queries are new: `FinalizationPreview`, always on, which gives what would
+stop an `APPROVED` distribution from being finalized now, with the new
+`ErrDistributionNotApproved` (1219) for one that is not; and
+`DistributionAudit`, off unless `distro.queries.distribution-audit` is on,
+which runs the module audit's checks of one distribution, now written once
+for both (`Keeper.AuditDistribution`), and counts its records. The module
+audit counts a date's open challenges through `ChallengesByDistribution`,
+and, under a date with no distribution, checks the keys of the rounds,
+candidate roots, votes, vote counters, root tallies, tallies, claims records
+and pruning records and an approved round's tally, as it did, through the
+same per-record checks. The published fee-exempt figures are unchanged.
 
 Rules that are consensus and change only with a coordinated upgrade: the
 config, the algorithms, the limit rules, the fee-exempt figures, the tree format

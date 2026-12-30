@@ -214,10 +214,11 @@ func TestClaimChunksKeptWithOtherKindsOn(t *testing.T) {
 			require.True(t, queued(t, lc, "2026-11-14"))
 			require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"))
 
-			events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 6)
+			lc.Logs.Reset()
+			runBlocks(t, lc, "2026-11-22T10:01:00Z", 6)
 			require.Equal(t, 2, chunks(t, lc, "network", "2026-11-14"), "claim chunks kept")
 			require.True(t, queued(t, lc, "2026-11-14"), "still listed")
-			require.Empty(t, ofType(events, types.EventTypeClaimChunksKept))
+			require.Empty(t, mismatchLogs(t, lc.Fixture))
 			p := pruningOf(t, lc.Fixture, "network", "2026-11-14")
 			require.Nil(t, p.ClaimChunks, "no claim-chunk pruning progress")
 			require.NotNil(t, claimedRewards(t, lc.Fixture, "network", "2026-11-14").Bits)

@@ -100,3 +100,4 @@ after what the module adds. A code missing from the list is retired and is never
 | 1216 | `ErrSummaryCheckUnavailable` | summary check unavailable | Unknown |
 | 1217 | `ErrInvalidSnapshot` | invalid snapshot | Unknown |
 | 1218 | `ErrClaimCheckUnavailable` | claim check unavailable | Unknown |
+| 1219 | `ErrDistributionNotApproved` | distribution not approved | Unknown |

@@ -228,7 +228,14 @@ func TestAutoCLIQueryArguments(t *testing.T) {
 	proto.Merge(&support, s.Interface())
 	require.Equal(t, uint64(7), support.ChallengeId)
 
-	parse("Audit", nil)
+	for _, method := range []string{"FinalizationPreview", "DistributionAudit"} {
+		m := parse(method, []string{"network", "2026-11-14"})
+		fields := m.Descriptor().Fields()
+		require.Equal(t, "network", m.Get(fields.ByName("distribution_type")).String(), method)
+		require.Equal(t, "2026-11-14", m.Get(fields.ByName("date")).String(), method)
+	}
+
+	parse("ModuleAudit", nil)
 }
 
 func autocliQueryFlagBuilder() *flag.Builder {

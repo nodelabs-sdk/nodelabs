@@ -2,8 +2,10 @@ package keeper_test
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,9 +178,31 @@ func previewThenTally(t *testing.T, f *keepertest.Fixture, date string, tally fu
 		return bytes.Compare(a.Root, b.Root)
 	}), "by vote count, then root")
 
+	f.Logs.Reset()
 	tally()
 	rec, err := f.Keeper.Tallies.Get(f.Ctx, collections.Join3("network", day(t, date), prev.Round))
 	require.NoError(t, err, "the round was tallied")
+	// A tally with blocked reasons writes one line to the node's log, with
+	// those reasons and what explains them; one with none writes none.
+	var lines []logLine
+	for _, l := range blockedLogsAt(t, f, keeper.LogStepTally) {
+		if l.Date == date {
+			lines = append(lines, l)
+		}
+	}
+	if len(rec.BlockedReasons) == 0 {
+		require.Empty(t, lines)
+	} else {
+		require.NotEmpty(t, lines)
+		l := lines[len(lines)-1]
+		require.Equal(t, "error", l.Level)
+		require.Equal(t, strings.Join(rec.BlockedReasons, ","), l.Reasons)
+		require.Equal(t, rec.Round, l.Round)
+		require.NotEmpty(t, l.Detail)
+		if len(rec.BlockedRoot) > 0 {
+			require.True(t, strings.HasPrefix(l.Detail, "blocked_root "+hex.EncodeToString(rec.BlockedRoot)), l.Detail)
+		}
+	}
 	if rec.Approved {
 		require.Equal(t, rec.ApprovedRoot, prev.PassingRoot)
 	} else {
@@ -529,16 +553,16 @@ func TestChallengeSupportQuery(t *testing.T) {
 	}
 }
 
-// The Audit query: none on a sound state; several problems listed, sorted
+// The ModuleAudit query: none on a sound state; several problems listed, sorted
 // by code and detail, as the audit gives them; more than 100 counted, with
 // the first 100 listed; an earlier height audited as it was then.
 func TestAuditQuery(t *testing.T) {
 	cf := challengesInEveryState(t)
 	f := cf.Fixture
 	q := onQuerier(f)
-	res, err := q.Audit(f.Ctx, &types.QueryAuditRequest{})
+	res, err := q.ModuleAudit(f.Ctx, &types.QueryModuleAuditRequest{})
 	require.NoError(t, err)
-	require.Equal(t, &types.QueryAuditResponse{Height: f.Ctx.BlockHeight(), Problems: []types.AuditProblem{}}, res)
+	require.Equal(t, &types.QueryModuleAuditResponse{Height: f.Ctx.BlockHeight(), Problems: []types.AuditProblem{}}, res)
 	f.Store.Commit()
 	clean := f.Store.LastCommitID().Version
 
@@ -550,7 +574,7 @@ func TestAuditQuery(t *testing.T) {
 		}
 	}
 	orphan(3)
-	res, err = q.Audit(f.Ctx, &types.QueryAuditRequest{})
+	res, err = q.ModuleAudit(f.Ctx, &types.QueryModuleAuditRequest{})
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), res.ProblemCount)
 	require.Len(t, res.Problems, 3)
@@ -568,7 +592,7 @@ func TestAuditQuery(t *testing.T) {
 	}))
 
 	orphan(147)
-	res, err = q.Audit(f.Ctx, &types.QueryAuditRequest{})
+	res, err = q.ModuleAudit(f.Ctx, &types.QueryModuleAuditRequest{})
 	require.NoError(t, err)
 	require.Equal(t, uint64(150), res.ProblemCount)
 	require.Len(t, res.Problems, keeper.AuditQueryProblems)
@@ -579,7 +603,7 @@ func TestAuditQuery(t *testing.T) {
 	f.Store.Commit()
 	ms, err := f.Store.CacheMultiStoreWithVersion(clean)
 	require.NoError(t, err)
-	res, err = q.Audit(f.Ctx.WithMultiStore(ms).WithBlockHeight(clean), &types.QueryAuditRequest{})
+	res, err = q.ModuleAudit(f.Ctx.WithMultiStore(ms).WithBlockHeight(clean), &types.QueryModuleAuditRequest{})
 	require.NoError(t, err)
 	require.Zero(t, res.ProblemCount, "the earlier height had none")
 	require.Equal(t, clean, res.Height)

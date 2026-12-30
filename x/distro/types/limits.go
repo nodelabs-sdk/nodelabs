@@ -24,7 +24,8 @@ func CheckAllocation(total, allocation math.Int) error {
 }
 
 // The two pieces of a network's code whose failure is a limit failure
-// (D-150), on EventLimitUnavailable and EventFinalizationBlocked.
+// (D-150): finalization_blocked's limit_source, the metrics' source
+// label, and the node's log.
 const (
 	// LimitSourceRules: the network's limit rules (LimitRules).
 	LimitSourceRules = "limit_rules"

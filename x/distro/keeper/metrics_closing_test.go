@@ -129,9 +129,9 @@ func TestClosingBlockedMissingDistribution(t *testing.T) {
 	requireCounter(t, sink, 0, keeper.MetricDistributionClosed, net...)
 }
 
-// distro_claim_chunks_kept counts each claim_chunks_kept event: a closed
-// distribution whose claim chunks a pruning block keeps because a check
-// failed. A distribution pruned normally is not counted.
+// distro_claim_chunks_kept counts a closed distribution whose claim chunks a
+// pruning block keeps because a check failed, once, with the line in the
+// node's log. A distribution pruned normally is not counted.
 func TestMetricsClaimChunksKept(t *testing.T) {
 	r := sample.AccAddress()
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
@@ -144,9 +144,11 @@ func TestMetricsClaimChunksKept(t *testing.T) {
 	c.ClaimedRewardTotal = c.ClaimedRewardTotal.Sub(math.OneInt())
 	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", day(t, "2026-11-14")), c))
 
-	events := runBlocks(t, lc, "2026-11-22T10:01:00Z", 3)
-	require.Len(t, ofType(events, types.EventTypeClaimChunksKept), 1)
+	lc.Logs.Reset()
+	runBlocks(t, lc, "2026-11-22T10:01:00Z", 3)
+	require.Len(t, mismatchLogs(t, lc.Fixture), 1)
 	requireCounter(t, sink, 1, keeper.MetricClaimChunksKept, net...)
+	requireCounter(t, sink, 0, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "distribution_claims")...)
 	require.Equal(t, 1, chunks(t, lc, "network", "2026-11-14"))
 
 	// A date pruned normally counts nothing.

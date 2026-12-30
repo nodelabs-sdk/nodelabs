@@ -13,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
@@ -310,13 +311,18 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 
 			var blocked []sdk.Event
 			when := at(t, "2026-11-10T01:00:00Z")
+			f.Logs.Reset()
 			for i := 0; i < 6; i++ {
 				ctx := block(t, f, int64(101+i), when.Add(time.Duration(i)*time.Hour))
 				blocked = append(blocked, eventsOf(ctx, types.EventTypeFinalizationBlocked)...)
 				require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
-				require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
 			}
 			require.Len(t, blocked, 1, "reported once")
+			require.Empty(t, mismatchLogs(t, f), "a blocked finalization is not a skipped step")
+			logged := blockedLogsAt(t, f, keeper.LogStepFinalization)
+			require.Len(t, logged, 1, "logged once, with the event")
+			require.Equal(t, c.reason, logged[0].Reasons)
+			require.Equal(t, "2026-11-01", logged[0].Date)
 			require.Equal(t, "2026-11-01", attr(t, blocked[0], types.AttributeKeyDate))
 			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyReason))
 			require.True(t, distributionOf(t, f, "network", "2026-11-01").FinalizationBlocked)
@@ -730,8 +736,8 @@ func cloneGenesis(t *testing.T, f *keepertest.Fixture, gs *types.GenesisState) *
 // A distribution record read by the walk is checked against the key it was
 // read from. One stored under another date's key, whatever its status, is
 // not finalized, approved or opened; no date after it moves; the type's
-// last_finalized_day does not pass it; and the block reports it once with
-// EventRecordMismatch (record distribution), though three walks reach it.
+// last_finalized_day does not pass it; and the block writes it once to the
+// node's log (record distribution), though three walks reach it.
 // The date before it still finalizes, and the other type carries on.
 func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 	approved := at(t, "2026-11-10T00:00:05Z")
@@ -767,6 +773,7 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 				later[types.DateFromDay(d)] = distributionOf(t, f, "network", types.DateFromDay(d))
 			}
 
+			f.Logs.Reset()
 			ctx := block(t, f, 101, due)
 			require.Equal(t, []string{"network/2026-11-01"}, eventDays(t, eventsOf(ctx, types.EventTypeDistributionFinalized)))
 			require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
@@ -792,13 +799,9 @@ func TestDistributionRecordUnderWrongKeyEndsWalk(t *testing.T) {
 				require.Equal(t, "staking", attr(t, e, types.AttributeKeyDistributionType))
 			}
 			require.Equal(t, types.StatusWaiting, statusOf(t, f, "network", "2026-11-12"))
-			mm := eventsOf(ctx, types.EventTypeRecordMismatch)
-			require.Len(t, mm, 1, "reported once")
-			require.Equal(t, "distribution", attr(t, mm[0], types.AttributeKeyRecord))
-			require.Equal(t, "network/2026-11-02", attr(t, mm[0], types.AttributeKeyKey))
-			require.Equal(t, "day", attr(t, mm[0], types.AttributeKeyFields))
-			require.Equal(t, "network", attr(t, mm[0], types.AttributeKeyDistributionType))
-			require.Equal(t, "2026-11-02", attr(t, mm[0], types.AttributeKeyDate))
+			require.Empty(t, eventsOf(ctx, removedEvents[0]))
+			l := requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepFinalization, "network", "2026-11-02", "distribution", "day")
+			require.Equal(t, "network/2026-11-02", l.Key, "logged once in the block")
 		})
 	}
 }
@@ -925,11 +928,17 @@ func TestFinalizeHeldWhenLastFinalizedDateIsWrong(t *testing.T) {
 			require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
 			c.breakIt(t, f)
 
+			// FinalizationPreview reads the date before as the walk does.
+			res := previewOf(t, f, "2026-11-02")
+			f.Logs.Reset()
 			ctx := block(t, f, 102, at(t, "2026-11-10T02:00:00Z"))
+			requirePreviewIsFinalization(t, f, ctx, "2026-11-02", res)
+			require.Equal(t, "distribution network/2026-11-01: "+c.fields, res.Problems[0].Detail)
 			require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-02"), "held")
 			require.Equal(t, day(t, "2026-11-01"), lastFinalizedDay(t, f, "network"))
-			require.Empty(t, eventsOf(ctx, types.EventTypeRecordMismatch))
+			require.Empty(t, mismatchLogs(t, f), "a blocked finalization is not a skipped step")
+			require.Len(t, blockedLogsAt(t, f, keeper.LogStepFinalization), 1)
 			mm := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, mm, 1)
 			require.Equal(t, types.BlockedRecordMismatch, attr(t, mm[0], types.AttributeKeyReason))
@@ -1009,4 +1018,25 @@ func TestGenesisFinalizedDatesNeedApprovingRecords(t *testing.T) {
 			require.ErrorContains(t, gs.ValidateWithTypes(defs), c.want, "%s: %s", date, name)
 		}
 	}
+}
+
+// The walk that first reads a distribution stored under a wrong key names
+// itself in the node's log: when the finalize walk stops at a date whose
+// challenge period has not ended, the tally walk is the one that reads the
+// next date, and its line says step=tally.
+func TestWrongKeyMetByTallyWalkLogsTally(t *testing.T) {
+	approved := at(t, "2026-11-10T00:00:05Z")
+	due := at(t, "2026-11-13T00:00:00Z") // after every date's tally is due
+	f := approvedChain(t, 0)
+	approveByHand(t, f, "network", "2026-11-01", approved, at(t, "2026-11-20T00:00:00Z"), 1)
+	wrong := distributionOf(t, f, "network", "2026-11-02")
+	require.Equal(t, types.StatusVoting, wrong.Status)
+	wrong.Day = day(t, "2026-11-03")
+	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join("network", day(t, "2026-11-02")), wrong))
+
+	f.Logs.Reset()
+	ctx := block(t, f, 101, due)
+	require.Empty(t, eventsOf(ctx, types.EventTypeDistributionFinalized))
+	l := requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepTally, "network", "2026-11-02", "distribution", "day")
+	require.Equal(t, "tally", l.Step)
 }

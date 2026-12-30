@@ -23,8 +23,9 @@ import (
 )
 
 // The node reads its distro query options from app.toml: not set, they are
-// the defaults; set, the keeper has them; a largest page below 100 stops
-// the node with the reason.
+// the defaults; set, the keeper has them; a largest page below 100, or the
+// audit query's old option still on, stops the node with the reason, and the
+// old option off is ignored.
 func TestDistroQueryOptionsFromAppOptions(t *testing.T) {
 	if !inOwnProcess(t) {
 		return
@@ -36,17 +37,23 @@ func TestDistroQueryOptionsFromAppOptions(t *testing.T) {
 	}
 	require.Equal(t, distrotypes.DefaultQueryOptions(), build(simtestutil.AppOptionsMap{}).DistroKeeper.QueryOptions())
 	got := build(simtestutil.AppOptionsMap{
-		distrotypes.QueryOptionMaxPageSize:      int64(250),
-		distrotypes.QueryOptionAudit:            true,
-		distrotypes.QueryOptionChallengeSupport: "true",
+		distrotypes.QueryOptionMaxPageSize:       int64(250),
+		distrotypes.QueryOptionModuleAudit:       true,
+		distrotypes.QueryOptionDistributionAudit: true,
+		distrotypes.QueryOptionChallengeSupport:  "true",
+		"distro.queries.audit":                   false,
 	}).DistroKeeper.QueryOptions()
-	require.Equal(t, distrotypes.QueryOptions{MaxPageSize: 250, Audit: true, ChallengeSupport: true}, got)
+	require.Equal(t, distrotypes.QueryOptions{MaxPageSize: 250, ModuleAudit: true, DistributionAudit: true, ChallengeSupport: true}, got)
 	require.PanicsWithValue(t,
 		"distro: the node cannot start: distro.queries.max-page-size is 99 in app.toml, but it must be at least 100: every node answers pages of 100 entries, the page a request with no limit gets",
 		func() { build(simtestutil.AppOptionsMap{distrotypes.QueryOptionMaxPageSize: int64(99)}) })
+	// The audit query's option before it was renamed, still on.
+	require.PanicsWithValue(t,
+		"distro: the node cannot start: distro.queries.audit = true in app.toml is no longer read: it was renamed distro.queries.module-audit; set distro.queries.module-audit = true instead and remove distro.queries.audit",
+		func() { build(simtestutil.AppOptionsMap{"distro.queries.audit": true}) })
 }
 
-// The Audit query through the node's ABCI query, as a client asks it: off
+// The ModuleAudit query through the node's ABCI query, as a client asks it: off
 // by default; on, at the latest height and at an earlier one, each audited
 // as it was; and with a query gas limit below what it needs, it fails with
 // out of gas and no list.
@@ -56,15 +63,15 @@ func TestDistroAuditOverABCI(t *testing.T) {
 	}
 	start := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	audit := func(c *distroChain, height int64) *abci.ResponseQuery {
-		bz, err := (&distrotypes.QueryAuditRequest{}).Marshal()
+		bz, err := (&distrotypes.QueryModuleAuditRequest{}).Marshal()
 		require.NoError(t, err)
-		out, err := c.app.Query(context.Background(), &abci.RequestQuery{Path: "/distro.v2.Query/Audit", Data: bz, Height: height})
+		out, err := c.app.Query(context.Background(), &abci.RequestQuery{Path: "/distro.v2.Query/ModuleAudit", Data: bz, Height: height})
 		require.NoError(t, err)
 		return out
 	}
-	c := newDistroChainWith(t, start, simtestutil.AppOptionsMap{distrotypes.QueryOptionAudit: true})
+	c := newDistroChainWith(t, start, simtestutil.AppOptionsMap{distrotypes.QueryOptionModuleAudit: true})
 	c.blockAt(t, start.Add(time.Hour))
-	require.True(t, c.app.DistroKeeper.QueryOptions().Audit)
+	require.True(t, c.app.DistroKeeper.QueryOptions().ModuleAudit)
 
 	// Off: the same node restarted without the option.
 	require.NoError(t, c.app.DistroKeeper.SetQueryOptions(distrotypes.DefaultQueryOptions()))
@@ -73,9 +80,9 @@ func TestDistroAuditOverABCI(t *testing.T) {
 	// gRPCErrorToSDKError), so the module's code is in the log only.
 	require.NotZero(t, out.Code)
 	require.Contains(t, out.Log, "query disabled on this node")
-	require.Contains(t, out.Log, distrotypes.QueryOptionAudit+" = true")
+	require.Contains(t, out.Log, distrotypes.QueryOptionModuleAudit+" = true")
 	require.Empty(t, out.Value)
-	require.NoError(t, c.app.DistroKeeper.SetQueryOptions(distrotypes.QueryOptions{MaxPageSize: 1000, Audit: true}))
+	require.NoError(t, c.app.DistroKeeper.SetQueryOptions(distrotypes.QueryOptions{MaxPageSize: 1000, ModuleAudit: true}))
 	clean := c.height
 	// A supporter of a challenge that does not exist, written straight to
 	// the store, and committed with the next block.
@@ -88,7 +95,7 @@ func TestDistroAuditOverABCI(t *testing.T) {
 	for height, want := range map[int64]uint64{clean: 0, c.height: 1} {
 		out := audit(c, height)
 		require.Zero(t, out.Code, out.Log)
-		var res distrotypes.QueryAuditResponse
+		var res distrotypes.QueryModuleAuditResponse
 		require.NoError(t, res.Unmarshal(out.Value))
 		require.Equal(t, height, res.Height)
 		require.Equal(t, want, res.ProblemCount, "height %d", height)
@@ -130,6 +137,7 @@ func TestDistroNodeQueriesOverREST(t *testing.T) {
 		distrotypes.Vote{DistributionType: "network", Day: day, Round: 1, Operator: operator, Agent: f.key.addr.String(), Root: root, Height: 41, Time: at}))
 	require.NoError(t, k.Challenges.Set(ctx, 1, distrotypes.Challenge{Id: 1, DistributionType: "network", Day: day, Round: 1,
 		Challenger: operator, Status: distrotypes.ChallengeOpen, FiledHeight: 9, FiledTime: at}))
+	require.NoError(t, k.ChallengesByDistribution.Set(ctx, collections.Join3("network", day, uint64(1))))
 	require.NoError(t, k.ChallengeSupporters.Set(ctx, collections.Join(uint64(1), operator),
 		distrotypes.ChallengeSupporter{ChallengeId: 1, Address: operator, SupportedHeight: 9, SupportedTime: at}))
 	h := restGateway(t, f)
@@ -137,7 +145,8 @@ func TestDistroNodeQueriesOverREST(t *testing.T) {
 	paths := map[string]string{
 		"/nodelabs/distro/distributions/network/2026-01-10/tally_preview": distrotypes.QueryOptionTallyPreview,
 		"/nodelabs/distro/challenges/1/support":                           distrotypes.QueryOptionChallengeSupport,
-		"/nodelabs/distro/audit":                                          distrotypes.QueryOptionAudit,
+		"/nodelabs/distro/audit":                                          distrotypes.QueryOptionModuleAudit,
+		"/nodelabs/distro/distributions/network/2026-01-10/audit":         distrotypes.QueryOptionDistributionAudit,
 	}
 	for path, option := range paths {
 		code, body := get(t, h, path)
@@ -150,7 +159,12 @@ func TestDistroNodeQueriesOverREST(t *testing.T) {
 	require.Contains(t, body["message"], "this node returns at most 1000 entries a page")
 	require.Contains(t, body["message"], "page too large")
 
-	require.NoError(t, k.SetQueryOptions(distrotypes.QueryOptions{MaxPageSize: 2000, Audit: true, TallyPreview: true, ChallengeSupport: true}))
+	// FinalizationPreview is always on; the date is VOTING, not APPROVED.
+	code, body = get(t, h, "/nodelabs/distro/distributions/network/2026-01-10/finalization_preview")
+	require.NotEqual(t, http.StatusOK, code)
+	require.Contains(t, body["message"], "distribution not approved: network 2026-01-10 is VOTING")
+
+	require.NoError(t, k.SetQueryOptions(distrotypes.QueryOptions{MaxPageSize: 2000, ModuleAudit: true, DistributionAudit: true, TallyPreview: true, ChallengeSupport: true}))
 	code, body = get(t, h, "/nodelabs/distro/snapshots?pagination.limit=1001")
 	require.Equal(t, http.StatusOK, code, body)
 
@@ -185,6 +199,17 @@ func TestDistroNodeQueriesOverREST(t *testing.T) {
 	require.Contains(t, body, "problem_count")
 	require.IsType(t, []any{}, body["problems"])
 	require.Equal(t, http.StatusOK, code)
+
+	code, body = get(t, h, "/nodelabs/distro/distributions/network/2026-01-10/audit")
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, "network", body["distribution_type"])
+	require.Equal(t, "2026-01-10", body["date"])
+	require.Contains(t, body, "problem_count")
+	counts := body["record_counts"].(map[string]any)
+	require.Equal(t, "1", counts["round_count"])
+	require.Equal(t, "1", counts["vote_count"])
+	require.Equal(t, "1", counts["challenge_count"])
+	require.Equal(t, map[string]any{"votes": nil, "vote_counters": nil, "claim_chunks": nil}, body["pruning"])
 
 	code, body = get(t, h, "/nodelabs/distro/challenges/2/support")
 	require.NotEqual(t, http.StatusOK, code)

@@ -125,8 +125,11 @@ var heavyQueries = []struct {
 	name, option string
 	call         func(q keeper.Querier, ctx context.Context) (any, error)
 }{
-	{"Audit", types.QueryOptionAudit, func(q keeper.Querier, ctx context.Context) (any, error) {
-		return q.Audit(ctx, &types.QueryAuditRequest{})
+	{"ModuleAudit", types.QueryOptionModuleAudit, func(q keeper.Querier, ctx context.Context) (any, error) {
+		return q.ModuleAudit(ctx, &types.QueryModuleAuditRequest{})
+	}},
+	{"DistributionAudit", types.QueryOptionDistributionAudit, func(q keeper.Querier, ctx context.Context) (any, error) {
+		return q.DistributionAudit(ctx, &types.QueryDistributionAuditRequest{DistributionType: "network", Date: voteDate})
 	}},
 	{"TallyPreview", types.QueryOptionTallyPreview, func(q keeper.Querier, ctx context.Context) (any, error) {
 		return q.TallyPreview(ctx, &types.QueryTallyPreviewRequest{DistributionType: "network", Date: voteDate})
@@ -136,7 +139,8 @@ var heavyQueries = []struct {
 	}},
 }
 
-// Audit, TallyPreview and ChallengeSupport are off by default: each fails
+// ModuleAudit, DistributionAudit, TallyPreview and ChallengeSupport are off
+// by default: each fails
 // with ErrQueryDisabled, naming its option, and reads nothing. Each is on
 // once its own option is, and only then. A largest page below 100 is
 // refused.
@@ -156,8 +160,10 @@ func TestHeavyQueriesOffByDefault(t *testing.T) {
 	for _, h := range heavyQueries {
 		o := types.DefaultQueryOptions()
 		switch h.option {
-		case types.QueryOptionAudit:
-			o.Audit = true
+		case types.QueryOptionModuleAudit:
+			o.ModuleAudit = true
+		case types.QueryOptionDistributionAudit:
+			o.DistributionAudit = true
 		case types.QueryOptionTallyPreview:
 			o.TallyPreview = true
 		case types.QueryOptionChallengeSupport:
@@ -199,7 +205,13 @@ func TestHeavyQueriesStop(t *testing.T) {
 		return q.VoteSummary(ctx, &types.QueryVoteSummaryRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	}})
 	// TallyPreview needs a VOTING date: network Nov 16 is.
-	queries[1].call = func(q keeper.Querier, ctx context.Context) (any, error) {
+	i := slices.IndexFunc(queries, func(h struct {
+		name, option string
+		call         func(q keeper.Querier, ctx context.Context) (any, error)
+	}) bool {
+		return h.name == "TallyPreview"
+	})
+	queries[i].call = func(q keeper.Querier, ctx context.Context) (any, error) {
 		return q.TallyPreview(ctx, &types.QueryTallyPreviewRequest{DistributionType: "network", Date: "2026-11-16"})
 	}
 	require.Equal(t, types.StatusVoting, statusOf(t, f, "network", "2026-11-16"))
@@ -274,14 +286,14 @@ func TestAuditCanceledAtEachRead(t *testing.T) {
 	f := tf.Fixture
 	q := onQuerier(f)
 	reads := 0
-	want, err := q.Audit(counted(f.Ctx, &reads), &types.QueryAuditRequest{})
+	want, err := q.ModuleAudit(counted(f.Ctx, &reads), &types.QueryModuleAuditRequest{})
 	require.NoError(t, err)
 	canceled := 0
 	for n := 1; n <= reads; n++ {
 		parent, cancel := context.WithCancel(context.Background())
 		left := n
 		ctx := f.Ctx.WithGasMeter(cancelAfter{GasMeter: storetypes.NewInfiniteGasMeter(), n: &left, cancel: cancel})
-		res, err := q.Audit(asGRPC(parent, ctx), &types.QueryAuditRequest{})
+		res, err := q.ModuleAudit(asGRPC(parent, ctx), &types.QueryModuleAuditRequest{})
 		cancel()
 		if err == nil {
 			require.Equal(t, want, res, "canceled at read %d of %d", n, reads)
@@ -499,7 +511,7 @@ func TestQueryOptionsNeverReachConsensus(t *testing.T) {
 	baseBank.Balances = maps.Clone(lc.Bank.Balances)
 	keepers := map[string]keeper.Keeper{
 		"defaults": lc.Keeper,
-		"changed":  lc.KeeperWith(types.QueryOptions{MaxPageSize: 5000, Audit: true, TallyPreview: true, ChallengeSupport: true}),
+		"changed":  lc.KeeperWith(types.QueryOptions{MaxPageSize: 5000, ModuleAudit: true, TallyPreview: true, ChallengeSupport: true}),
 	}
 	require.Equal(t, types.DefaultQueryOptions(), keepers["defaults"].QueryOptions())
 
@@ -521,7 +533,7 @@ func TestQueryOptionsNeverReachConsensus(t *testing.T) {
 		var n node
 		ask := func(ctx sdk.Context) {
 			// Every query a node may answer, answered or not: none may write.
-			_, _ = q.Audit(ctx, &types.QueryAuditRequest{})
+			_, _ = q.ModuleAudit(ctx, &types.QueryModuleAuditRequest{})
 			_, _ = q.TallyPreview(ctx, &types.QueryTallyPreviewRequest{DistributionType: "network", Date: "2026-11-14"})
 			_, _ = q.ChallengeSupport(ctx, &types.QueryChallengeSupportRequest{ChallengeId: 1})
 			_, _ = q.VoteSummary(ctx, &types.QueryVoteSummaryRequest{DistributionType: "network", Date: "2026-11-14", Round: 1})

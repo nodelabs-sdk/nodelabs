@@ -156,19 +156,17 @@ func setLastFinalizedDay(t *testing.T, lc *liveChain, date string) func() {
 	return func() { require.NoError(t, lc.Keeper.DistributionTypes.Set(lc.Ctx, "network", saved)) }
 }
 
-// requireMismatch checks one record_mismatch event for date naming record
-// and fields.
-func requireMismatch(t *testing.T, events []sdk.Event, date, record, fields string) {
+// requireMismatch checks one record mismatch line in the node's log, at
+// step, for date, naming record and fields.
+func requireMismatch(t *testing.T, lc *liveChain, step, date, record, fields string) {
 	t.Helper()
-	var found bool
-	for _, e := range events {
-		if attr(t, e, types.AttributeKeyDate) == date {
-			require.Equal(t, record, attr(t, e, types.AttributeKeyRecord))
-			require.Equal(t, fields, attr(t, e, types.AttributeKeyFields))
-			found = true
+	var mine []logLine
+	for _, l := range mismatchLogs(t, lc.Fixture) {
+		if l.Date == date {
+			mine = append(mine, l)
 		}
 	}
-	require.True(t, found, "a record_mismatch event for %s", date)
+	requireMismatchLog(t, mine, step, "network", date, record, fields)
 }
 
 // Before each step the records must agree with the status: a date that is
@@ -181,10 +179,15 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 	t.Run("creating", func(t *testing.T) {
 		lc := recordsChain(t)
 		restore := setLastFinalizedDay(t, lc, "2026-12-08")
-		ctx := lc.blockAt(t, at(t, "2026-12-09T00:00:02Z"))
+		lc.Logs.Reset()
+		lc.blockAt(t, at(t, "2026-12-09T00:00:02Z"))
 		_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-12-08")))
 		require.ErrorIs(t, err, collections.ErrNotFound, "not created")
-		requireMismatch(t, eventsOf(ctx, types.EventTypeRecordMismatch), "2026-12-08", "distribution_type", "last_finalized_day")
+		requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", "distribution_type", "last_finalized_day")
+		// In every block until the record is corrected.
+		lc.Logs.Reset()
+		lc.blockAt(t, at(t, "2026-12-09T00:00:04Z"))
+		requireMismatch(t, lc, keeper.LogStepCreation, "2026-12-08", "distribution_type", "last_finalized_day")
 		restore()
 		lc.blockAt(t, at(t, "2026-12-09T00:00:07Z"))
 		require.Equal(t, uint32(1), lc.dist(t, "2026-12-08").Round, "created, and opened, once the record is put back")
@@ -211,7 +214,7 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				key := collections.Join3("network", r.Day, uint32(2))
 				require.NoError(t, lc.Keeper.DistributionRounds.Set(lc.Ctx, key, r))
 				return func() { require.NoError(t, lc.Keeper.DistributionRounds.Remove(lc.Ctx, key)) }
-			}, "round", "exists"},
+			}, "round", "already_exists"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				lc := recordsChain(t)
@@ -220,12 +223,22 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 				require.NoError(t, lc.reset(ctx, "2026-12-03"))
 				require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-03").Status)
 				restore := c.break_(lc)
-				ctx = lc.blockAt(t, at(t, "2026-12-08T10:00:05Z"))
+				lc.Logs.Reset()
+				lc.blockAt(t, at(t, "2026-12-08T10:00:05Z"))
 				d := lc.dist(t, "2026-12-03")
 				require.Equal(t, types.StatusWaiting, d.Status, "not opened")
 				require.Equal(t, uint32(1), d.Round)
 				if c.record != "" {
-					requireMismatch(t, eventsOf(ctx, types.EventTypeRecordMismatch), "2026-12-03", c.record, c.fields)
+					requireMismatch(t, lc, keeper.LogStepOpening, "2026-12-03", c.record, c.fields)
+				} else {
+					require.Empty(t, mismatchLogs(t, lc.Fixture))
+				}
+				// In every block until the record is corrected.
+				lc.Logs.Reset()
+				lc.blockAt(t, at(t, "2026-12-08T10:00:07Z"))
+				require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-12-03").Status)
+				if c.record != "" {
+					requireMismatch(t, lc, keeper.LogStepOpening, "2026-12-03", c.record, c.fields)
 				}
 				restore()
 				lc.blockAt(t, at(t, "2026-12-08T10:00:10Z"))
@@ -240,21 +253,25 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 		saved := setFinalizedHeight(t, lc, "2026-12-05", 9)
 		due := *lc.dist(t, "2026-12-05").NextTallyTime
 		tallied := false
-		var mismatched bool
+		mismatched := 0
+		lc.Logs.Reset()
 		lc.run(t, at(t, "2026-12-08T10:00:02Z"), due.Add(2*time.Hour), time.Hour, func(ctx sdk.Context) {
 			for _, e := range eventsFor(t, ctx, types.EventTypeTallyRun, "2026-12-05") {
 				_ = e
 				tallied = true
 			}
-			for _, e := range eventsOf(ctx, types.EventTypeRecordMismatch) {
-				if attr(t, e, types.AttributeKeyDate) == "2026-12-05" {
-					require.Equal(t, "finalized_height", attr(t, e, types.AttributeKeyFields))
-					mismatched = true
+			for _, l := range mismatchLogs(t, lc.Fixture) {
+				if l.Date == "2026-12-05" {
+					require.Equal(t, keeper.LogStepTally, l.Step)
+					require.Equal(t, "distribution", l.Record)
+					require.Equal(t, "finalized_height", l.Fields)
+					mismatched++
 				}
 			}
+			lc.Logs.Reset()
 		})
 		require.False(t, tallied, "not tallied")
-		require.True(t, mismatched)
+		require.GreaterOrEqual(t, mismatched, 2, "in every block while the tally is due")
 		d := lc.dist(t, "2026-12-05")
 		require.Equal(t, types.StatusVoting, d.Status)
 		require.Empty(t, d.Root)

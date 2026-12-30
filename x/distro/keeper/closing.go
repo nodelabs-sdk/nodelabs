@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -112,49 +113,62 @@ type closingCheck struct {
 // failed store read.
 func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, uint32]) (closingCheck, error) {
 	var c closingCheck
+	where := distributionKeyString(key)
 	d, err := k.Distributions.Get(ctx, key)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
 		c.d = types.Distribution{DistributionType: key.K1(), Day: key.K2()}
-		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized, recordFault{"distribution", where, faultMissing}.detail())
 		return c, nil
 	case err != nil:
 		return c, err
 	}
 	c.d = d
-	if d.Status != types.StatusFinalized || distributionKeyMismatch(key, d) != "" {
-		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized)
+	if fields := distributionKeyMismatch(key, d); fields != "" {
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized, recordFault{"distribution", where, fields}.detail())
+	} else if d.Status != types.StatusFinalized {
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized,
+			fmt.Sprintf("distribution %s: status is %s, not FINALIZED", where, d.Status.ShortName()))
 	}
 	claims, err := k.DistributionClaims.Get(ctx, key)
+	claimsFault := ""
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
+		claimsFault = faultMissing
 	case err != nil:
 		return c, err
-	case types.ClaimsKeyMismatch(key.K1(), key.K2(), claims) == "":
-		c.claims = &claims
+	default:
+		if claimsFault = types.ClaimsKeyMismatch(key.K1(), key.K2(), claims); claimsFault == "" {
+			c.claims = &claims
+		}
 	}
 	if c.claims == nil {
-		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimsRecordMissing)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimsRecordMissing, recordFault{"distribution_claims", where, claimsFault}.detail())
 	}
 	round, roundFault, err := k.roundRecord(ctx, d)
 	if err != nil {
 		return c, err
 	}
-	rootFault := roundFault
-	if rootFault == "" {
-		if rootFault, err = k.approvedRootFault(ctx, d, round); err != nil {
+	if roundFault != "" {
+		c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch,
+			recordFault{"round", roundKeyString(collections.Join3(d.DistributionType, d.Day, d.Round)), roundFault}.detail())
+	} else {
+		rootFault, err := k.approvedRootFault(ctx, d, round)
+		if err != nil {
 			return c, err
 		}
-	}
-	if rootFault != "" {
-		c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch)
+		if rootFault != "" {
+			c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch,
+				"it does not match its round's approved root: "+rootFault)
+		}
 	}
 	if d.Summary == nil {
 		return c, nil
 	}
 	r := d.Summary.RewardCount
 	if c.claims != nil && c.claims.ClaimedRewardCount != r {
-		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimedCountMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimedCountMismatch,
+			fmt.Sprintf("distribution_claims %s: claimed_reward_count is %d, and it has %d rewards", where, c.claims.ClaimedRewardCount, r))
 	}
 	bits, chunks, chunkFault, err := k.countClaimedBits(ctx, key, r)
 	if err != nil {
@@ -162,11 +176,14 @@ func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, 
 	}
 	c.bits, c.chunks = bits, chunks
 	if chunkFault || bits != r {
-		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimChunksMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimChunksMismatch,
+			fmt.Sprintf("claim chunks %s: %d bits set below its %d rewards, in %d chunks (a faulty chunk: %t)", where, bits, r, chunks, chunkFault))
 	}
 	if c.claims != nil && (c.claims.ClaimedRewardTotal.IsNil() || d.Summary.RewardTotal.IsNil() ||
 		!c.claims.ClaimedRewardTotal.Equal(d.Summary.RewardTotal)) {
-		c.failed.add(types.ClosingClaimedTotalMismatch, ClosingCheckClaimedTotalMismatch)
+		c.failed.add(types.ClosingClaimedTotalMismatch, ClosingCheckClaimedTotalMismatch,
+			fmt.Sprintf("claimed_reward_total is %s, and its summary's reward_total is %s",
+				k.coinText(c.claims.ClaimedRewardTotal), k.coinText(d.Summary.RewardTotal)))
 	}
 	return c, nil
 }
@@ -208,8 +225,9 @@ func (k Keeper) countClaimedBits(ctx context.Context, key collections.Pair[strin
 // closed_time of this block; if it has claim chunks it is added to
 // ClaimChunksToPrune, whether or not pruning is on; and
 // EventDistributionClosed is emitted. Otherwise nothing is written: it stays
-// FINALIZED, keeps its claim chunks, and EventClosingBlocked gives every
-// reason that applies. It never halts the chain and never undoes a claim:
+// FINALIZED, keeps its claim chunks, EventClosingBlocked gives every
+// reason that applies, and one line in the node's log gives them with what
+// explains each (logBlocked). It never halts the chain and never undoes a claim:
 // each reward passed its own checks before it was paid. It returns whether
 // it closed and the distribution as it leaves it.
 func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[string, uint32]) (bool, types.Distribution, error) {
@@ -227,6 +245,7 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClosingBlocked, append(append(distributionAttrs(named),
 			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(c.failed.reasons(), ","))),
 			claimedAttrs(d, c.claims)...)...))
+		k.logBlocked(LogStepClosing, named, c.failed.reasons(), c.failed.detail())
 		recordClosingBlocked(ctx, key.K1(), c.failed)
 		return false, d, nil
 	}

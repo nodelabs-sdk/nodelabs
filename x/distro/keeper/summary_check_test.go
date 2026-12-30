@@ -273,9 +273,7 @@ func TestTallySummaryCheck(t *testing.T) {
 			requireBlockedReasons(t, lc, ctx, []string{"summary_check_unavailable"})
 			logged := tallyFaultLogs(t, lc.Fixture)
 			require.Len(t, logged, 1)
-			require.Equal(t, tallyFaultLog{Level: "error", DistributionType: "network", Date: "2026-11-14", Round: 1,
-				Source: types.LimitSourceSummaryCheck, Reason: c.reason, Error: tallyFaultText(c.reason, c.detail)}, logged[0].withoutMessage())
-			require.Contains(t, logged[0].Message, "summary check failed at a tally")
+			requireTallyFaultLog(t, logged[0], types.TallySummaryCheckUnavailable, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail))
 			require.NotContains(t, lc.Logs.String(), "secret")
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
@@ -315,22 +313,17 @@ func TestTallySummaryCheck(t *testing.T) {
 				require.Len(t, runs, 1)
 				require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
 				requireBlockedReasons(t, lc, ctx, []string{"limit_unavailable", "summary_check_unavailable"})
+				// One line, with both reasons and both failures.
 				logged := tallyFaultLogs(t, lc.Fixture)
-				require.Len(t, logged, 2)
-				ruleReason := types.LimitReasonError
+				require.Len(t, logged, 1)
+				ruleText := tallyFaultText(types.LimitSourceRules, types.LimitReasonError, "rules broken")
 				if rules == "panic" {
-					ruleReason = types.LimitReasonPanic
+					ruleText = tallyFaultText(types.LimitSourceRules, types.LimitReasonPanic, "")
 				}
-				require.Equal(t, types.LimitSourceRules, logged[0].Source)
-				require.Equal(t, ruleReason, logged[0].Reason)
-				if rules == "panic" {
-					require.Equal(t, "it panicked", logged[0].Error)
-				} else {
-					require.Contains(t, logged[0].Error, "rules broken")
-				}
-				require.Equal(t, types.LimitSourceSummaryCheck, logged[1].Source)
-				require.Equal(t, c.reason, logged[1].Reason)
-				require.Equal(t, tallyFaultText(c.reason, c.detail), logged[1].Error)
+				requireTallyFaultLog(t, logged[0], "limit_unavailable,summary_check_unavailable",
+					ruleText, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail))
+				require.Less(t, strings.Index(logged[0].Detail, ruleText),
+					strings.Index(logged[0].Detail, tallyFaultText(types.LimitSourceSummaryCheck, c.reason, c.detail)), "the limit rules' first")
 				require.NotContains(t, lc.Logs.String(), "secret")
 				d := lc.dist(t, "2026-11-14")
 				require.Equal(t, types.StatusVoting, d.Status)

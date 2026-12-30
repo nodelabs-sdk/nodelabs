@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -162,7 +164,8 @@ func TestApprovalsSpacedWithSeveralVoting(t *testing.T) {
 }
 
 // A vote stored under a key its own fields do not give is not counted, and
-// is reported by EventRecordMismatch and by the invariant.
+// is reported in the node's log, at each tally that skips it, naming the
+// distribution whose tally skipped it, and by the invariant.
 func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
@@ -177,17 +180,28 @@ func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrRecordMismatch)
 	require.ErrorContains(t, err, "is stored under")
 
+	tf.Logs.Reset()
 	ctx := tf.blockAt(t, firstTally)
 	rec := tf.record(t, "network", voteDate, 1)
 	require.False(t, rec.Approved)
 	require.Zero(t, rec.VotesCounted)
 	require.Zero(t, rec.Roots)
-	ev := eventsOf(ctx, types.EventTypeRecordMismatch)
-	require.Len(t, ev, 1)
-	require.Equal(t, "vote", attr(t, ev[0], types.AttributeKeyRecord))
-	require.Equal(t, "network/"+voteDate+"/1/"+wrong.K4(), attr(t, ev[0], types.AttributeKeyKey))
-	require.Equal(t, "operator", attr(t, ev[0], types.AttributeKeyFields))
-	require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
+	for _, e := range removedEvents {
+		require.Empty(t, eventsOf(ctx, e))
+	}
+	l := requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "vote", "operator")
+	require.Equal(t, "network/"+voteDate+"/1/"+wrong.K4(), l.Key)
+	require.Equal(t, uint32(1), l.Round)
+
+	// Logged again at the next tally that skips it, and not in a block
+	// with no tally.
+	next := distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime
+	require.NotNil(t, next)
+	tf.Logs.Reset()
+	tf.blockAtTime(t, next.Add(-time.Second))
+	require.Empty(t, mismatchLogs(t, tf.Fixture), "no tally, no line")
+	tf.blockAtTime(t, *next)
+	requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "vote", "operator")
 }
 
 // A root whose candidate root does not join to it, or that has none, is not
@@ -221,22 +235,34 @@ func TestCandidateRootMismatchNotApproved(t *testing.T) {
 			c.breakIt(tf, key)
 			require.Error(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
-			ctx := tf.blockAt(t, firstTally)
+			tf.Logs.Reset()
+			tf.blockAt(t, firstTally)
 			rec := tf.record(t, "network", voteDate, 1)
 			require.False(t, rec.Approved)
 			require.Equal(t, uint64(1), rec.VotesCounted, "the vote counts; the root cannot be approved")
 			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
-			ev := eventsOf(ctx, types.EventTypeRecordMismatch)
-			require.Len(t, ev, 1)
-			require.Equal(t, "candidate_root", attr(t, ev[0], types.AttributeKeyRecord))
-			require.Equal(t, c.fields, attr(t, ev[0], types.AttributeKeyFields))
+			// No line of its own: it is a blocked reason, in the tally's
+			// line, with the record and its fields.
+			require.Empty(t, mismatchLogs(t, tf.Fixture))
+			logged := blockedLogsAt(t, tf.Fixture, keeper.LogStepTally)
+			var mine []logLine
+			for _, l := range logged {
+				if l.DistributionType == "network" && l.Date == voteDate {
+					mine = append(mine, l)
+				}
+			}
+			require.Len(t, mine, 1)
+			require.Equal(t, types.TallyCandidateRootMismatch, mine[0].Reasons)
+			require.Contains(t, mine[0].Detail, "candidate_root network/"+voteDate+"/1/")
+			require.True(t, strings.HasSuffix(mine[0].Detail, ": "+c.fields), mine[0].Detail)
 		})
 	}
 }
 
 // A round record that is missing, or stored under a key its own fields do
 // not give, does not stop the chain: the date is not tallied, the record is
-// reported by EventRecordMismatch, and other dates and types carry on.
+// named in the node's log in every block, and other dates and types carry
+// on.
 func TestRoundRecordFaultSkipsDate(t *testing.T) {
 	key := collections.Join3("network", day(t, voteDate), uint32(1))
 	for name, c := range map[string]struct {
@@ -264,23 +290,21 @@ func TestRoundRecordFaultSkipsDate(t *testing.T) {
 			c.breakIt(tf)
 			require.Error(t, tf.Keeper.CheckInvariants(tf.Ctx))
 
-			ctx := tf.blockAt(t, firstTally)
+			tf.Logs.Reset()
+			tf.blockAt(t, firstTally)
 			require.False(t, tf.hasRecord(t, "network", voteDate, 1), "not tallied")
 			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
-			ev := eventsOf(ctx, types.EventTypeRecordMismatch)
-			require.Len(t, ev, 1)
-			require.Equal(t, "round", attr(t, ev[0], types.AttributeKeyRecord))
-			require.Equal(t, "network/"+voteDate+"/1", attr(t, ev[0], types.AttributeKeyKey))
-			require.Equal(t, c.fields, attr(t, ev[0], types.AttributeKeyFields))
-			require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
+			l := requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "round", c.fields)
+			require.Equal(t, "network/"+voteDate+"/1", l.Key)
 			// The other type is tallied, and the type's later dates open.
 			require.True(t, tf.hasRecord(t, "staking", voteDate, 1))
 			for _, date := range []string{"2026-11-15", "2026-11-16", "2026-11-17"} {
 				require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", date).Status, date)
 			}
 			// The next block reports it again and still does not tally it.
-			ctx = tf.blockAt(t, "2026-11-18T00:00:07Z")
-			require.Len(t, eventsOf(ctx, types.EventTypeRecordMismatch), 1)
+			tf.Logs.Reset()
+			tf.blockAt(t, "2026-11-18T00:00:07Z")
+			requireMismatchLog(t, mismatchLogs(t, tf.Fixture), keeper.LogStepTally, "network", voteDate, "round", c.fields)
 			require.False(t, tf.hasRecord(t, "network", voteDate, 1))
 		})
 	}
@@ -295,12 +319,18 @@ func TestPreviousRoundRecordMissingSkipsOpening(t *testing.T) {
 	setApprovedDate(t, f, "network", "2026-11-13", types.StatusApproved, at(t, "2026-11-14T20:00:00Z"))
 	require.NoError(t, f.Keeper.DistributionRounds.Remove(f.Ctx, collections.Join3("network", day(t, "2026-11-13"), uint32(1))))
 
-	ctx := block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
+	f.Logs.Reset()
+	block(t, f, 11, at(t, "2026-11-15T00:00:01Z"))
 	require.Equal(t, types.StatusWaiting, distributionOf(t, f, "network", "2026-11-14").Status)
 	require.Equal(t, types.StatusVoting, distributionOf(t, f, "staking", "2026-11-14").Status)
-	ev := eventsOf(ctx, types.EventTypeRecordMismatch)
-	require.Len(t, ev, 1)
-	require.Equal(t, "round", attr(t, ev[0], types.AttributeKeyRecord))
-	require.Equal(t, "network/2026-11-13/1", attr(t, ev[0], types.AttributeKeyKey))
-	require.Equal(t, "missing", attr(t, ev[0], types.AttributeKeyFields))
+	// The line names the date not opened, Nov 14; the key names the
+	// record at fault, Nov 13's round.
+	l := requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepOpening, "network", "2026-11-14", "round", "missing")
+	require.Equal(t, "network/2026-11-13/1", l.Key)
+	require.Equal(t, uint32(0), l.Round)
+
+	// In every block until it is corrected.
+	f.Logs.Reset()
+	block(t, f, 12, at(t, "2026-11-15T00:00:02Z"))
+	requireMismatchLog(t, mismatchLogs(t, f), keeper.LogStepOpening, "network", "2026-11-14", "round", "missing")
 }

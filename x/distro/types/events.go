@@ -105,15 +105,6 @@ const (
 	// and the round cannot change once rewards can be claimed. An item a
 	// claim skips (its reasons named in skip) emits nothing (D-180).
 	EventTypeRewardClaimed = "reward_claimed"
-	// EventTypeClaimChunksKept is EventClaimChunksKept (Technical reference
-	// 8.6, D-188), a block-level event: a date's claim chunks are kept for
-	// good because, read again before they are pruned, the date is not
-	// CLOSED with claimed_reward_count equal to R and claimed_reward_total
-	// equal to its summary's reward_total. The date leaves
-	// ClaimChunksToPrune, so it is not tried again. With the distribution's
-	// attributes, its status, claimed_reward_count, reward_count (R),
-	// claimed_reward_total and reward_total.
-	EventTypeClaimChunksKept = "claim_chunks_kept"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
 	// check made at finalization (Technical reference 8.5; Error reference
@@ -223,17 +214,6 @@ const (
 	// from the distributions; each APPROVED date whose challenge period end
 	// moved also gets challenge_period_extended with cause resume.
 	EventTypeDistributionsResumed = "distributions_resumed"
-	// EventTypeRecordMismatch is EventRecordMismatch, a block-level event: a
-	// tally did not count a vote, or did not approve a root, or a date was
-	// not tallied, opened or finalized, because a stored record is missing,
-	// does not match the key it is stored under or does not join to its
-	// root. The block's walk emits it for a distribution record that does
-	// not match the key it is read from, which ends the type's walk in that
-	// block, and the finalize pass for a type whose last finalized date is
-	// missing or not finalized, which holds the type's next date back. The
-	// CheckRecordKeys invariant reports the records under a wrong key, and
-	// genesis validation (CheckExportedGenesis) the missing ones.
-	EventTypeRecordMismatch = "record_mismatch"
 	// EventTypeVotingAgentAuthorized is EventVotingAgentAuthorized: the
 	// operator and the agent.
 	EventTypeVotingAgentAuthorized = "voting_agent_authorized"
@@ -307,12 +287,18 @@ const (
 	// summary check gave, or invalid_voter_groups.
 	AttributeKeyBlockedRoot    = "blocked_root"
 	AttributeKeyBlockedReasons = "blocked_reasons"
-	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
-	// record mismatch: the record's kind (vote, candidate_root, round or
-	// distribution), the key it is stored under, and the fields that do not
-	// match, separated by commas, or "missing" when there is no record under
-	// the key. The finalize pass gives "status" for a type's last finalized
-	// date that is not FINALIZED or CLOSED.
+	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields name, on
+	// finalization_blocked, the record check 5 found wrong (the date's own
+	// records, its challenge_period_end_time, or the date before it): the
+	// record's kind (distribution or distribution_type), the key it is
+	// stored under, and the fields that do not match, separated by commas,
+	// or "missing" when there is no record under the key. The finalize pass
+	// gives "status" for a type's last finalized date that is not FINALIZED
+	// or CLOSED. The later record_mismatch checks (the round record, an open
+	// challenge, a claims record already there) add a reason and a detail,
+	// no attributes. A step skipped for a record writes the same three to
+	// the node's log instead (record mismatch), with no event; there fields
+	// can also be "already_exists".
 	AttributeKeyRecord = "record"
 	AttributeKeyKey    = "key"
 	AttributeKeyFields = "fields"

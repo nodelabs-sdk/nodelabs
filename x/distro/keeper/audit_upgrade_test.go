@@ -14,6 +14,7 @@ import (
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -43,10 +44,69 @@ func TestUpgradeAuditRefusesDamage(t *testing.T) {
 	p := populatedChain(t)
 	gs, err := p.Keeper.ExportGenesis(p.Ctx)
 	require.NoError(t, err)
-	for _, c := range []struct {
-		name, code, record string
-		damage             func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context)
-	}{
+	for _, c := range auditDamages() {
+		t.Run(c.name, func(t *testing.T) {
+			f := importGenesis(t, p.liveChain, gs)
+			before, err := f.Keeper.ExportGenesis(f.Ctx)
+			require.NoError(t, err)
+			err = runUpgrade(f.Ctx, f.Keeper, func(ctx sdk.Context) { c.damage(t, f, ctx) })
+			require.ErrorIs(t, err, types.ErrRecordMismatch)
+			msg := err.Error()
+			require.Contains(t, msg, c.code+": ", "the code")
+			require.Contains(t, msg, c.record, "the record")
+			after, err := f.Keeper.ExportGenesis(f.Ctx)
+			require.NoError(t, err)
+			require.Equal(t, before, after, "nothing written")
+			require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
+		})
+	}
+}
+
+// An upgrade with nothing wrong passes, and its writes are kept; so does one
+// on a chain with a distribution whose closing was blocked by
+// claimed_total_mismatch, the one reason that is no fault in the state (its
+// tree's rewards add up to less than its summary's total).
+func TestUpgradeAuditPasses(t *testing.T) {
+	t.Run("nothing wrong", func(t *testing.T) {
+		p := populatedChain(t)
+		require.NoError(t, runUpgrade(p.Ctx, p.Keeper, func(ctx sdk.Context) {
+			require.NoError(t, p.Keeper.Snapshots.Set(ctx, day(t, "2026-11-30"), types.Snapshot{Day: day(t, "2026-11-30"), Height: 99}))
+		}))
+		has, err := p.Keeper.Snapshots.Has(p.Ctx, day(t, "2026-11-30"))
+		require.NoError(t, err)
+		require.True(t, has, "kept")
+	})
+	t.Run("closing blocked", func(t *testing.T) {
+		r := sample.AccAddress()
+		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
+		editApprovedSummary(t, lc.Fixture, "network", "2026-11-14", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(13) })
+		mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
+		require.NoError(t, err)
+		mt.FinalizedTotal = mt.FinalizedTotal.AddRaw(1)
+		require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, mt))
+		ctx := lc.tx(t, "2026-11-22T10:00:00Z")
+		_, err = lc.ms.Claim(ctx, tr.claim(r, 0, 1, 2))
+		require.NoError(t, err)
+		require.Len(t, eventsOf(ctx, types.EventTypeClosingBlocked), 1)
+		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
+		problems, err := lc.Keeper.Audit(lc.Ctx)
+		require.NoError(t, err)
+		require.Empty(t, problems)
+		require.NoError(t, runUpgrade(lc.Ctx, lc.Keeper, func(sdk.Context) {}))
+	})
+}
+
+// auditDamage is a damage to one record of populatedChain's state, the
+// code of the problem the audit reports for it, and a part of its detail.
+type auditDamage struct {
+	name, code, record string
+	damage             func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context)
+}
+
+// auditDamages are the damages TestUpgradeAuditRefusesDamage makes, one at a
+// time.
+func auditDamages() []auditDamage {
+	return []auditDamage{
 		{"distribution under another key", types.AuditRecordMismatch, "distribution network/20773 is stored under network/20772", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
 			d := getDist(t, f, "2026-11-15")
 			d.Day++
@@ -118,62 +178,127 @@ func TestUpgradeAuditRefusesDamage(t *testing.T) {
 			require.NoError(t, f.Keeper.ChallengeSupporters.Set(ctx, collections.Join(uint64(999), s),
 				types.ChallengeSupporter{ChallengeId: 999, Address: s}))
 		}},
+		{"candidate root under another key", types.AuditRecordMismatch, "candidate root network/2026-11-15/1/", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			var key collections.Quad[string, uint32, uint32, []byte]
+			var r types.CandidateRoot
+			require.NoError(t, f.Keeper.CandidateRoots.Walk(ctx, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, []byte]("network", day(t, "2026-11-15")),
+				func(k collections.Quad[string, uint32, uint32, []byte], v types.CandidateRoot) (bool, error) {
+					key, r = k, v
+					return true, nil
+				}))
+			require.NotEmpty(t, r.Root)
+			r.Round++
+			require.NoError(t, f.Keeper.CandidateRoots.Set(ctx, key, r))
+		}},
+		{"vote counter under another key", types.AuditRecordMismatch, "vote counter of", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			var key collections.Quad[string, uint32, uint32, string]
+			var c types.VoteCounter
+			require.NoError(t, f.Keeper.VoteCounters.Walk(ctx, collections.NewSuperPrefixedQuadRange[string, uint32, uint32, string]("network", day(t, "2026-11-15")),
+				func(k collections.Quad[string, uint32, uint32, string], v types.VoteCounter) (bool, error) {
+					key, c = k, v
+					return true, nil
+				}))
+			require.NotEmpty(t, c.Agent)
+			c.Round++
+			require.NoError(t, f.Keeper.VoteCounters.Set(ctx, key, c))
+		}},
+		// Module audit only, as are the two after it: there is no
+		// distribution on the date to ask DistributionAudit about.
+		{"approved round with no distribution and no tally", types.AuditTallyMismatch, "approved round 1 of network 2026-12-20 has no tally", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			d := day(t, "2026-12-20")
+			require.NoError(t, f.Keeper.DistributionRounds.Set(ctx, collections.Join3("network", d, uint32(1)), types.DistributionRound{
+				DistributionType: "network", Day: d, Round: 1, ApprovedRoot: votetest.Word("orphan"), ApprovedHeight: 5,
+				ApprovedTime: types.TimeRef(at(t, "2026-11-20T00:00:00Z")),
+			}))
+		}},
+		{"round with no distribution under another key", types.AuditRecordMismatch, "round record of network/20808 round 1 is stored under network/20807 round 1", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			d := day(t, "2026-12-20")
+			require.NoError(t, f.Keeper.DistributionRounds.Set(ctx, collections.Join3("network", d, uint32(1)),
+				types.DistributionRound{DistributionType: "network", Day: d + 1, Round: 1}))
+		}},
+		{"vote with no distribution under another key", types.AuditRecordMismatch, "is stored under network/2026-12-20", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			var v types.Vote
+			require.NoError(t, f.Keeper.Votes.Walk(ctx, nil, func(_ collections.Quad[string, uint32, uint32, string], vv types.Vote) (bool, error) {
+				v = vv
+				return true, nil
+			}))
+			d := day(t, "2026-12-20")
+			v.DistributionType, v.Day, v.Round = "network", d, 2
+			require.NoError(t, f.Keeper.Votes.Set(ctx, collections.Join4("network", d, uint32(1), v.Operator), v))
+		}},
+		{"challenge index entry with no challenge", types.AuditRecordMismatch, "the challenge index entry network 2026-11-15/999 has no matching challenge", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			require.NoError(t, f.Keeper.ChallengesByDistribution.Set(ctx, collections.Join3("network", day(t, "2026-11-15"), uint64(999))))
+		}},
+		{"open_challenge_count too high", types.AuditOpenChallengeMismatch, "network 2026-11-15 has open_challenge_count 1, and 0 challenges OPEN or UNDER_REVIEW", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			d := getDist(t, f, "2026-11-15")
+			d.OpenChallengeCount = 1
+			require.NoError(t, f.Keeper.Distributions.Set(ctx, collections.Join("network", d.Day), d))
+		}},
+		{"open_challenge_count too low", types.AuditOpenChallengeMismatch, "network 2026-11-17 has open_challenge_count 1, and 2 challenges OPEN or UNDER_REVIEW", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			d := getDist(t, f, "2026-11-17")
+			require.Equal(t, uint64(2), d.OpenChallengeCount)
+			d.OpenChallengeCount = 1
+			require.NoError(t, f.Keeper.Distributions.Set(ctx, collections.Join("network", d.Day), d))
+		}},
+		{"challenge OPEN on a FINALIZED date", types.AuditChallengeStillOpen, "challenge 998 on network 2026-11-15 is OPEN, but the date is FINALIZED", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			moveChallenge(t, f, ctx, types.ChallengeOpen, "2026-11-15", 998)
+		}},
+		// The challenge is named by the id it is stored and indexed under,
+		// not by its own id field.
+		{"challenge OPEN on a FINALIZED date, with another id", types.AuditChallengeStillOpen, "challenge 997 on network 2026-11-15 is OPEN, but the date is FINALIZED", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			moveChallenge(t, f, ctx, types.ChallengeOpen, "2026-11-15", 997)
+			c, err := f.Keeper.Challenges.Get(ctx, 997)
+			require.NoError(t, err)
+			c.Id = 998
+			require.NoError(t, f.Keeper.Challenges.Set(ctx, 997, c))
+		}},
+		{"challenge UNDER_REVIEW on a CLOSED date", types.AuditChallengeStillOpen, "challenge 998 on network 2026-11-14 is UNDER_REVIEW, but the date is CLOSED", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			moveChallenge(t, f, ctx, types.ChallengeUnderReview, "2026-11-14", 998)
+		}},
+		{"CLOSED with claim chunks left, not in ClaimChunksToPrune", types.AuditPruningMismatch, "network 2026-11-14 is CLOSED with claim chunks left, but is not in ClaimChunksToPrune", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			key := collections.Join("network", day(t, "2026-11-14"))
+			has, err := f.Keeper.ClaimChunksToPrune.Has(ctx, key)
+			require.NoError(t, err)
+			require.True(t, has)
+			require.NoError(t, f.Keeper.ClaimChunksToPrune.Remove(ctx, key))
+		}},
+		{"claims record under another key, on a STALE date", types.AuditRecordMismatch, "the claims record under network 2026-11-17 does not match its key", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			require.NoError(t, f.Keeper.DistributionClaims.Set(ctx, collections.Join("network", day(t, "2026-11-17")),
+				types.NewDistributionClaims("network", day(t, "2026-11-18"))))
+		}},
+		{"claims record under another key, of a distribution under another key", types.AuditRecordMismatch, "the claims record under network 2026-11-15 does not match its key", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
+			key := collections.Join("network", day(t, "2026-11-15"))
+			d := getDist(t, f, "2026-11-15")
+			d.Day++
+			require.NoError(t, f.Keeper.Distributions.Set(ctx, key, d))
+			c, err := f.Keeper.DistributionClaims.Get(ctx, key)
+			require.NoError(t, err)
+			c.Day++
+			require.NoError(t, f.Keeper.DistributionClaims.Set(ctx, key, c))
+		}},
 		{"type record", types.AuditRecordMismatch, "network", func(t *testing.T, f *keepertest.Fixture, ctx sdk.Context) {
 			s, err := f.Keeper.DistributionTypes.Get(ctx, "network")
 			require.NoError(t, err)
 			s.LastFinalizedDay--
 			require.NoError(t, f.Keeper.DistributionTypes.Set(ctx, "network", s))
 		}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := importGenesis(t, p.liveChain, gs)
-			before, err := f.Keeper.ExportGenesis(f.Ctx)
-			require.NoError(t, err)
-			err = runUpgrade(f.Ctx, f.Keeper, func(ctx sdk.Context) { c.damage(t, f, ctx) })
-			require.ErrorIs(t, err, types.ErrRecordMismatch)
-			msg := err.Error()
-			require.Contains(t, msg, c.code+": ", "the code")
-			require.Contains(t, msg, c.record, "the record")
-			after, err := f.Keeper.ExportGenesis(f.Ctx)
-			require.NoError(t, err)
-			require.Equal(t, before, after, "nothing written")
-			require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
-		})
 	}
 }
 
-// An upgrade with nothing wrong passes, and its writes are kept; so does one
-// on a chain with a distribution whose closing was blocked by
-// claimed_total_mismatch, the one reason that is no fault in the state (its
-// tree's rewards add up to less than its summary's total).
-func TestUpgradeAuditPasses(t *testing.T) {
-	t.Run("nothing wrong", func(t *testing.T) {
-		p := populatedChain(t)
-		require.NoError(t, runUpgrade(p.Ctx, p.Keeper, func(ctx sdk.Context) {
-			require.NoError(t, p.Keeper.Snapshots.Set(ctx, day(t, "2026-11-30"), types.Snapshot{Day: day(t, "2026-11-30"), Height: 99}))
-		}))
-		has, err := p.Keeper.Snapshots.Has(p.Ctx, day(t, "2026-11-30"))
-		require.NoError(t, err)
-		require.True(t, has, "kept")
-	})
-	t.Run("closing blocked", func(t *testing.T) {
-		r := sample.AccAddress()
-		lc, tr := claimChain(t, "2026-11-14", "2026-11-14", fill(3, r, "network.node.lite", 4))
-		editApprovedSummary(t, lc.Fixture, "network", "2026-11-14", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(13) })
-		mt, err := lc.Keeper.GetModuleTotals(lc.Ctx)
-		require.NoError(t, err)
-		mt.FinalizedTotal = mt.FinalizedTotal.AddRaw(1)
-		require.NoError(t, lc.Keeper.ModuleTotals.Set(lc.Ctx, mt))
-		ctx := lc.tx(t, "2026-11-22T10:00:00Z")
-		_, err = lc.ms.Claim(ctx, tr.claim(r, 0, 1, 2))
-		require.NoError(t, err)
-		require.Len(t, eventsOf(ctx, types.EventTypeClosingBlocked), 1)
-		require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
-		problems, err := lc.Keeper.Audit(lc.Ctx)
-		require.NoError(t, err)
-		require.Empty(t, problems)
-		require.NoError(t, runUpgrade(lc.Ctx, lc.Keeper, func(sdk.Context) {}))
-	})
+// moveChallenge stores a copy of one of the chain's challenges as id, on
+// network's date, in round 1, with the status given, and indexes it under
+// the date. The date's open_challenge_count is not changed.
+func moveChallenge(t *testing.T, f *keepertest.Fixture, ctx sdk.Context, status types.ChallengeStatus, date string, id uint64) {
+	t.Helper()
+	var c types.Challenge
+	require.NoError(t, f.Keeper.Challenges.Walk(ctx, nil, func(_ uint64, v types.Challenge) (bool, error) {
+		c = v
+		return true, nil
+	}))
+	d := day(t, date)
+	c.Id, c.DistributionType, c.Day, c.Round, c.Status = id, "network", d, 1, status
+	require.NoError(t, f.Keeper.Challenges.Set(ctx, id, c))
+	require.NoError(t, f.Keeper.ChallengesByDistribution.Set(ctx, collections.Join3("network", d, id)))
 }
 
 // requireProblem checks that problems hold one with code whose detail is

@@ -452,8 +452,9 @@ func TestMetricsRecordMismatch(t *testing.T) {
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join("network", day(t, "2026-11-02")), wrong))
 	inBlockExecution(f)
 	sink := useMetricsSink(t)
-	ctx := block(t, f, 101, due)
-	require.Len(t, eventsOf(ctx, types.EventTypeRecordMismatch), 1)
+	f.Logs.Reset()
+	block(t, f, 101, due)
+	require.Len(t, mismatchLogs(t, f), 1)
 	requireCounter(t, sink, 1, keeper.MetricRecordMismatch, with(keeper.LabelRecord, "distribution")...)
 	requireCounter(t, sink, 1, keeper.MetricDistributionFinalized, net...)
 }

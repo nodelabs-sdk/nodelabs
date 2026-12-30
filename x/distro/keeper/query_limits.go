@@ -62,8 +62,8 @@ func requireOn(on bool, name, option string) error {
 	return types.ErrQueryDisabled.Wrapf("this node does not answer %s: its operator turns it on with %s = true in the node's app.toml", name, option)
 }
 
-// boundedQuery runs a query that can read a lot (Audit, TallyPreview,
-// ChallengeSupport, VoteSummary) so that it stops, and fails, when its caller
+// boundedQuery runs a query that can read a lot (ModuleAudit,
+// DistributionAudit, TallyPreview, ChallengeSupport, VoteSummary) so that it stops, and fails, when its caller
 // gives up or the node's query gas limit is reached. It never returns what
 // it had found so far as if it had finished.
 //

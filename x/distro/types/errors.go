@@ -231,9 +231,9 @@ var (
 	// the codes.
 	// ErrRecordMismatch: a stored record's key fields do not match the key it
 	// is stored under, or a record does not join to its root, or records
-	// disagree with each other. A state fault, which the CheckRecordKeys
-	// invariant reports and claims, rulings, resets, the tally and genesis
-	// import return.
+	// disagree with each other. A state fault, which the audit and the
+	// CheckRecordKeys invariant report and claims, rulings, resets, the tally
+	// and genesis import return.
 	ErrRecordMismatch = errors.Register(ModuleName, 1183, "record mismatch")
 	// ErrApprovedRootMismatch: a distribution's summary and rewards roots do
 	// not join to its round's approved root. Genesis validation refuses such
@@ -353,8 +353,8 @@ var (
 	// started. Older state, from before the distribution was finalized, is
 	// on a node that keeps it.
 	ErrRecordsPruned = errors.RegisterWithGRPCCode(ModuleName, 1211, grpccodes.NotFound, "records pruned")
-	// ErrQueryDisabled: the Audit, TallyPreview or ChallengeSupport query
-	// sent to a node that does not answer it (Technical reference 9). Each is
+	// ErrQueryDisabled: the ModuleAudit, DistributionAudit, TallyPreview or
+	// ChallengeSupport query sent to a node that does not answer it (Technical reference 9). Each is
 	// off unless the node's operator turns it on in the node's own app.toml;
 	// the text names the option. Nothing is read first.
 	ErrQueryDisabled = errors.Register(ModuleName, 1212, "query disabled on this node")
@@ -384,9 +384,10 @@ var (
 	// snapshot that is not valid (Technical reference 12.3). A seeded
 	// snapshot (Keeper.SeedSnapshots, D-135) overlaps one already recorded,
 	// leaves a gap, is for a date that has not ended, or has a height out of
-	// order; a correction (Keeper.CorrectSnapshot) breaks one of its rules;
-	// or the module's state is set up with a type whose dates lack
-	// snapshots. The text says which date and why.
+	// order; or a correction (Keeper.CorrectSnapshot) breaks one of its
+	// rules. A genesis whose snapshots have a gap or a height below 0 gives
+	// it too. The text says which date and why. A type whose dates lack
+	// snapshots when the state is set up is ErrInvalidConfig.
 	ErrInvalidSnapshot = errors.Register(ModuleName, 1217, "invalid snapshot")
 	// ErrClaimCheckUnavailable: the network's claim check returned an error,
 	// or gave a reason its Reasons does not list, so a reward could not be
@@ -394,4 +395,9 @@ var (
 	// nothing is paid. The text names the item and gives the check's error
 	// or the reason.
 	ErrClaimCheckUnavailable = errors.Register(ModuleName, 1218, "claim check unavailable")
+	// ErrDistributionNotApproved: a FinalizationPreview is asked for a
+	// distribution that is not APPROVED. The text gives its status. Only an
+	// APPROVED distribution is finalized; a finalized one has nothing left to
+	// check.
+	ErrDistributionNotApproved = errors.Register(ModuleName, 1219, "distribution not approved")
 )

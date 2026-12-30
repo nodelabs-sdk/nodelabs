@@ -17,13 +17,25 @@ const (
 	// QueryOptionMaxPageSize is the most entries one page of a paged query
 	// returns. A larger limit fails with ErrPageTooLarge.
 	QueryOptionMaxPageSize = "distro.queries.max-page-size"
-	// QueryOptionAudit turns the Audit query on.
-	QueryOptionAudit = "distro.queries.audit"
+	// QueryOptionModuleAudit turns the ModuleAudit query on.
+	QueryOptionModuleAudit = "distro.queries.module-audit"
+	// QueryOptionDistributionAudit turns the DistributionAudit query on.
+	QueryOptionDistributionAudit = "distro.queries.distribution-audit"
 	// QueryOptionTallyPreview turns the TallyPreview query on.
 	QueryOptionTallyPreview = "distro.queries.tally-preview"
 	// QueryOptionChallengeSupport turns the ChallengeSupport query on.
 	QueryOptionChallengeSupport = "distro.queries.challenge-support"
 )
+
+// RetiredQueryOptions are option keys the module once read and no longer
+// does, each with the key that replaced it. A node whose app options still
+// turn one on does not start (ReadQueryOptions), so a query its operator
+// turned on is never left off without a word. One set to false, as the
+// app.toml a node's init wrote before the rename has it, is ignored: the
+// query it named is off by default.
+var RetiredQueryOptions = []struct{ Key, ReplacedBy string }{
+	{"distro.queries.audit", QueryOptionModuleAudit},
+}
 
 const (
 	// DefaultMaxPageSize is max-page-size when it is not set.
@@ -42,16 +54,17 @@ type QueryOptions struct {
 	// MaxPageSize is the most entries a page of any paged query of the
 	// module returns, at least MinMaxPageSize.
 	MaxPageSize uint64 `mapstructure:"max-page-size"`
-	// Audit, TallyPreview and ChallengeSupport turn those queries on. Each is
-	// off by default.
-	Audit            bool `mapstructure:"audit"`
-	TallyPreview     bool `mapstructure:"tally-preview"`
-	ChallengeSupport bool `mapstructure:"challenge-support"`
+	// ModuleAudit, DistributionAudit, TallyPreview and ChallengeSupport turn
+	// those queries on. Each is off by default.
+	ModuleAudit       bool `mapstructure:"module-audit"`
+	DistributionAudit bool `mapstructure:"distribution-audit"`
+	TallyPreview      bool `mapstructure:"tally-preview"`
+	ChallengeSupport  bool `mapstructure:"challenge-support"`
 }
 
 // DefaultQueryOptions are the options of a node whose app.toml does not set
-// them: pages of up to 1,000 entries, and Audit, TallyPreview and
-// ChallengeSupport off.
+// them: pages of up to 1,000 entries, and ModuleAudit, DistributionAudit,
+// TallyPreview and ChallengeSupport off.
 func DefaultQueryOptions() QueryOptions {
 	return QueryOptions{MaxPageSize: DefaultMaxPageSize}
 }
@@ -77,14 +90,30 @@ type AppOptions interface {
 // servertypes.AppOptions the node's app constructor is given: each option
 // not set keeps its default (DefaultQueryOptions). A value of the wrong
 // kind, or a max-page-size below MinMaxPageSize, is an error that names the
-// option, and the node must not start with it. A nil opts gives the
-// defaults.
+// option, and the node must not start with it. So is a retired option set to
+// true (RetiredQueryOptions), such as distro.queries.audit: the error names
+// the option that replaced it. A retired option set to false is ignored. A
+// nil opts gives the defaults.
 //
 // An app passes the result to Keeper.SetQueryOptions once, when it is built.
 func ReadQueryOptions(opts AppOptions) (QueryOptions, error) {
 	o := DefaultQueryOptions()
 	if opts == nil {
 		return o, nil
+	}
+	for _, r := range RetiredQueryOptions {
+		v := opts.Get(r.Key)
+		if v == nil {
+			continue
+		}
+		on, err := optionBool(v)
+		if err != nil {
+			return o, fmt.Errorf("%s in app.toml: %w", r.Key, err)
+		}
+		if on {
+			return o, fmt.Errorf("%s = true in app.toml is no longer read: it was renamed %s; set %s = true instead and remove %s",
+				r.Key, r.ReplacedBy, r.ReplacedBy, r.Key)
+		}
 	}
 	if v := opts.Get(QueryOptionMaxPageSize); v != nil {
 		n, err := optionUint(v)
@@ -97,7 +126,8 @@ func ReadQueryOptions(opts AppOptions) (QueryOptions, error) {
 		key string
 		dst *bool
 	}{
-		{QueryOptionAudit, &o.Audit},
+		{QueryOptionModuleAudit, &o.ModuleAudit},
+		{QueryOptionDistributionAudit, &o.DistributionAudit},
 		{QueryOptionTallyPreview, &o.TallyPreview},
 		{QueryOptionChallengeSupport, &o.ChallengeSupport},
 	} {
@@ -194,11 +224,20 @@ const QueryOptionsTemplate = `
 # node's own choice and never affects the chain.
 max-page-size = {{ .Distro.Queries.MaxPageSize }}
 
-# audit turns on the Audit query, which checks everything the module has
-# stored. It reads everything, so it can take a long time and slow this node.
-# Off by default. Leave it off on a public node, where anyone could send it
-# again and again. It never affects the chain or other nodes.
-audit = {{ .Distro.Queries.Audit }}
+# module-audit turns on the ModuleAudit query, which checks everything the
+# module has stored. It reads everything, so it can take a long time and slow
+# this node. Off by default. Leave it off on a public node, where anyone could
+# send it again and again. It never affects the chain or other nodes. Up to
+# v0.4.3-alpha.12 it was called audit: a node whose app.toml still has
+# audit = true does not start, and audit = false is ignored.
+module-audit = {{ .Distro.Queries.ModuleAudit }}
+
+# distribution-audit turns on the DistributionAudit query, which checks
+# everything stored for one distribution and counts its records. It reads all
+# of the distribution's votes, vote counters and claim chunks each time. Off
+# by default. Leave it off on a public node, where anyone could send it again
+# and again. It never affects the chain or other nodes.
+distribution-audit = {{ .Distro.Queries.DistributionAudit }}
 
 # tally-preview turns on the TallyPreview query, which works out what a
 # distribution's tally would find if it ran now. It reads every vote in the

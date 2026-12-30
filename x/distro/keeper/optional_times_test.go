@@ -13,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/gogoproto/proto"
 
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -228,7 +229,7 @@ func containsString(list []string, s string) bool {
 }
 
 // A time a date needs in its status that is missing is a mismatch between
-// records: the block reports it with EventRecordMismatch, naming the
+// records: the block writes it to the node's log, naming the
 // field, and leaves the date, without a panic. A VOTING date without a
 // next tally is not tallied; an APPROVED one without a challenge period
 // end is not finalized.
@@ -259,12 +260,9 @@ func TestMissingRequiredTimeIsAMismatch(t *testing.T) {
 	require.NoError(t, lc.Keeper.Distributions.Set(lc.Ctx, collections.Join("network", a.Day), a))
 
 	var ctx = lc.Ctx
+	lc.Logs.Reset()
 	require.NotPanics(t, func() { ctx = lc.blockAt(t, at(t, "2026-12-30T00:00:00Z")) })
-	fields := map[string]string{}
-	for _, e := range eventsOf(ctx, types.EventTypeRecordMismatch) {
-		fields[attr(t, e, types.AttributeKeyDate)] = attr(t, e, types.AttributeKeyFields)
-	}
-	require.Equal(t, "next_tally_time", fields[voting])
+	requireMismatchLog(t, mismatchLogs(t, lc.Fixture), keeper.LogStepTally, "network", voting, "distribution", "next_tally_time")
 	// Finalizing reports its date with EventFinalizationBlocked, reason
 	// record_mismatch, once.
 	blocked := map[string]sdk.Event{}
