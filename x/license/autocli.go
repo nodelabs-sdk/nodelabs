@@ -18,7 +18,7 @@ func (am AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 				{
 					RpcMethod: "Actions",
 					Use:       "actions",
-					Short:     "Query the action vocabulary this module recognises",
+					Short:     "Query the action vocabulary this module recognises, with each action's scope type",
 				},
 				{
 					RpcMethod: "Grants",

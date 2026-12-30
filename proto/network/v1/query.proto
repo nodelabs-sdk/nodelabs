@@ -6,6 +6,7 @@ import "cosmos/base/query/v1beta1/pagination.proto";
 import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
+import "google/protobuf/wrappers.proto";
 import "network/v1/network.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/network/types";
@@ -17,9 +18,10 @@ service Query {
     option (google.api.http).get = "/nodelabs/network/params";
   }
 
-  // Actions queries the action vocabulary this module recognises. It is
-  // compiled into the binary rather than stored, so the answer is the same for
-  // every node running this version.
+  // Actions queries the action vocabulary this module recognises, with the
+  // type of scope each action's grants name. It is compiled into the binary
+  // rather than stored, so the answer is the same for every node running this
+  // version.
   rpc Actions(QueryActionsRequest) returns (QueryActionsResponse) {
     option (google.api.http).get = "/nodelabs/network/actions";
   }
@@ -97,11 +99,22 @@ message QueryActionsRequest {}
 
 // QueryActionsResponse is the response type for the Query/Actions RPC method.
 // The vocabulary is compiled in rather than stored, so this query is not
-// paginated. There is no unscoped list: this module does not scope its
-// actions, so every action is module-wide.
+// paginated.
 message QueryActionsResponse {
-  // actions is the full vocabulary, in ascending order.
-  repeated string actions = 1;
+  // 1 held the action names.
+  reserved 1;
+  // actions is every action that can be granted, in ascending order of id.
+  repeated Action actions = 2 [(gogoproto.nullable) = false];
+}
+
+// Action is an action that can be granted. It is never stored.
+message Action {
+  // id is the action's name, as a grant's action gives it.
+  string id = 1;
+  // scope_type is what a grant's scope has to name. Unset (null) for an
+  // action that takes no scope, which is every action of this module: none
+  // is scoped, so each covers the whole module.
+  google.protobuf.StringValue scope_type = 2 [(gogoproto.wktpointer) = true];
 }
 
 // QueryGrantsRequest is the request type for the Query/Grants RPC method.

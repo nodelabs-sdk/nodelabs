@@ -37,11 +37,17 @@ func (q Querier) Params(ctx context.Context, _ *types.QueryParamsRequest) (*type
 	return &types.QueryParamsResponse{Params: params}, nil
 }
 
-// Actions returns the module's action vocabulary. It is compiled in rather
-// than stored, so this reads no state. There is no unscoped list: this module
-// does not scope its actions, so every action is module-wide.
+// Actions returns every action that can be granted, in ascending order of
+// id. It is compiled in rather than stored, so this reads no state. This
+// module does not scope its actions (its access Spec checks no scopes), so
+// every action is module-wide and scope_type is unset (null) for each.
 func (q Querier) Actions(_ context.Context, _ *types.QueryActionsRequest) (*types.QueryActionsResponse, error) {
-	return &types.QueryActionsResponse{Actions: q.Keeper.Grants.Spec().SortedActions()}, nil
+	names := q.Keeper.Grants.Spec().SortedActions()
+	actions := make([]types.Action, 0, len(names))
+	for _, n := range names {
+		actions = append(actions, types.Action{Id: n})
+	}
+	return &types.QueryActionsResponse{Actions: actions}, nil
 }
 
 func (q Querier) Grants(ctx context.Context, req *types.QueryGrantsRequest) (*types.QueryGrantsResponse, error) {

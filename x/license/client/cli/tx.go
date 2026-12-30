@@ -192,8 +192,8 @@ func CmdGrantAccess() *cobra.Command {
 [actions]  Comma-delimited list of actions to grant. Query the vocabulary with:
            nodelabsd query license actions
 [scopes]   Comma-delimited list of license type ids these actions apply to, or
-           "-" for a module-wide grant. Module-wide actions (see the "unscoped"
-           field of the actions query) reject a non-empty scope.
+           "-" for a module-wide grant. Module-wide actions (those the actions
+           query lists with no scope_type) reject a non-empty scope.
 
 One entry is created per action, each covering all specified scopes. Granting a
 mix of scoped and module-wide actions therefore takes two invocations — one

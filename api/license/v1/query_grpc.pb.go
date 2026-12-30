@@ -40,9 +40,10 @@ const (
 type QueryClient interface {
 	// Params queries the module parameters, including the module owner.
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary this module recognises. It is
-	// compiled into the binary rather than stored, so the answer is the same for
-	// every node running this version.
+	// Actions queries the action vocabulary this module recognises, with the
+	// type of scope each action's grants name. It is compiled into the binary
+	// rather than stored, so the answer is the same for every node running this
+	// version.
 	Actions(ctx context.Context, in *QueryActionsRequest, opts ...grpc.CallOption) (*QueryActionsResponse, error)
 	// Grants queries every access grant in the module.
 	Grants(ctx context.Context, in *QueryGrantsRequest, opts ...grpc.CallOption) (*QueryGrantsResponse, error)
@@ -205,9 +206,10 @@ func (c *queryClient) LicensesByHolderAndType(ctx context.Context, in *QueryLice
 type QueryServer interface {
 	// Params queries the module parameters, including the module owner.
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
-	// Actions queries the action vocabulary this module recognises. It is
-	// compiled into the binary rather than stored, so the answer is the same for
-	// every node running this version.
+	// Actions queries the action vocabulary this module recognises, with the
+	// type of scope each action's grants name. It is compiled into the binary
+	// rather than stored, so the answer is the same for every node running this
+	// version.
 	Actions(context.Context, *QueryActionsRequest) (*QueryActionsResponse, error)
 	// Grants queries every access grant in the module.
 	Grants(context.Context, *QueryGrantsRequest) (*QueryGrantsResponse, error)
