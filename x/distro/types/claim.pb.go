@@ -4,7 +4,11 @@
 package types
 
 import (
+	cosmossdk_io_math "cosmossdk.io/math"
 	fmt "fmt"
+	_ "github.com/cosmos/cosmos-proto"
+	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
+	_ "github.com/cosmos/gogoproto/gogoproto"
 	proto "github.com/cosmos/gogoproto/proto"
 	io "io"
 	math "math"
@@ -22,13 +26,89 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
+// DistributionClaims is what a finalized distribution's claims have paid
+// (D-67, D-222). Key (distribution_type, day). Every FINALIZED or CLOSED
+// distribution has one, and no other distribution does. It is created once,
+// with nothing claimed, when the distribution is finalized, and never
+// deleted or overwritten: a claim only updates it, and never creates it. If
+// it is missing, or its type and date are not the distribution's, claims for
+// the distribution fail with ErrRecordMismatch, the queries that return the
+// distribution fail too, and nothing recreates it.
+type DistributionClaims struct {
+	// distribution_type is the type's id.
+	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
+	// day is the Unix day number.
+	Day uint32 `protobuf:"varint,2,opt,name=day,proto3" json:"day,omitempty"`
+	// claimed_reward_count is how many rewards have been claimed. When it
+	// reaches the summary's reward_count, the distribution is closed at the
+	// end of the block, if the closing checks pass.
+	ClaimedRewardCount uint64 `protobuf:"varint,3,opt,name=claimed_reward_count,json=claimedRewardCount,proto3" json:"claimed_reward_count,omitempty"`
+	// claimed_reward_total is how much its claims have minted, in base units.
+	// Never above the summary's reward_total (D-148).
+	ClaimedRewardTotal cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=claimed_reward_total,json=claimedRewardTotal,proto3,customtype=cosmossdk.io/math.Int" json:"claimed_reward_total"`
+}
+
+func (m *DistributionClaims) Reset()         { *m = DistributionClaims{} }
+func (m *DistributionClaims) String() string { return proto.CompactTextString(m) }
+func (*DistributionClaims) ProtoMessage()    {}
+func (*DistributionClaims) Descriptor() ([]byte, []int) {
+	return fileDescriptor_ef6d4af43fc4e8f7, []int{0}
+}
+func (m *DistributionClaims) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *DistributionClaims) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_DistributionClaims.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *DistributionClaims) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_DistributionClaims.Merge(m, src)
+}
+func (m *DistributionClaims) XXX_Size() int {
+	return m.Size()
+}
+func (m *DistributionClaims) XXX_DiscardUnknown() {
+	xxx_messageInfo_DistributionClaims.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_DistributionClaims proto.InternalMessageInfo
+
+func (m *DistributionClaims) GetDistributionType() string {
+	if m != nil {
+		return m.DistributionType
+	}
+	return ""
+}
+
+func (m *DistributionClaims) GetDay() uint32 {
+	if m != nil {
+		return m.Day
+	}
+	return 0
+}
+
+func (m *DistributionClaims) GetClaimedRewardCount() uint64 {
+	if m != nil {
+		return m.ClaimedRewardCount
+	}
+	return 0
+}
+
 // ClaimChunk is the claim bits of 256 leaves of a distribution (D-75). Key
 // (distribution_type, day, chunk). Leaf i is in chunk i / 256 at position
 // b = i % 256, and position b is bit b % 8, counting from the least
 // significant bit, of byte b / 8 of bits: a chunk whose only claimed leaf is
 // its first reads 01 00 ... 00. A chunk exists only once one of its leaves is
-// claimed. Chunks of a CLOSED date are pruned by the block step (Technical
-// reference 8.6).
+// claimed. A network can turn on pruning the chunks of a CLOSED distribution
+// (Technical reference 8.6, D-188).
 type ClaimChunk struct {
 	// distribution_type is the type's id.
 	DistributionType string `protobuf:"bytes,1,opt,name=distribution_type,json=distributionType,proto3" json:"distribution_type,omitempty"`
@@ -44,7 +124,7 @@ func (m *ClaimChunk) Reset()         { *m = ClaimChunk{} }
 func (m *ClaimChunk) String() string { return proto.CompactTextString(m) }
 func (*ClaimChunk) ProtoMessage()    {}
 func (*ClaimChunk) Descriptor() ([]byte, []int) {
-	return fileDescriptor_ef6d4af43fc4e8f7, []int{0}
+	return fileDescriptor_ef6d4af43fc4e8f7, []int{1}
 }
 func (m *ClaimChunk) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -102,27 +182,86 @@ func (m *ClaimChunk) GetBits() []byte {
 }
 
 func init() {
+	proto.RegisterType((*DistributionClaims)(nil), "distro.v2.DistributionClaims")
 	proto.RegisterType((*ClaimChunk)(nil), "distro.v2.ClaimChunk")
 }
 
 func init() { proto.RegisterFile("distro/v2/claim.proto", fileDescriptor_ef6d4af43fc4e8f7) }
 
 var fileDescriptor_ef6d4af43fc4e8f7 = []byte{
-	// 214 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xe2, 0x12, 0x4d, 0xc9, 0x2c, 0x2e,
-	0x29, 0xca, 0xd7, 0x2f, 0x33, 0xd2, 0x4f, 0xce, 0x49, 0xcc, 0xcc, 0xd5, 0x2b, 0x28, 0xca, 0x2f,
-	0xc9, 0x17, 0xe2, 0x84, 0x08, 0xeb, 0x95, 0x19, 0x29, 0x95, 0x72, 0x71, 0x39, 0x83, 0x64, 0x9c,
-	0x33, 0x4a, 0xf3, 0xb2, 0x85, 0xb4, 0xb9, 0x04, 0xc1, 0x52, 0x99, 0x49, 0xa5, 0x25, 0x99, 0xf9,
-	0x79, 0xf1, 0x25, 0x95, 0x05, 0xa9, 0x12, 0x8c, 0x0a, 0x8c, 0x1a, 0x9c, 0x41, 0x02, 0xc8, 0x12,
-	0x21, 0x95, 0x05, 0xa9, 0x42, 0x02, 0x5c, 0xcc, 0x29, 0x89, 0x95, 0x12, 0x4c, 0x0a, 0x8c, 0x1a,
-	0xbc, 0x41, 0x20, 0xa6, 0x90, 0x08, 0x17, 0x6b, 0x32, 0xc8, 0x1c, 0x09, 0x66, 0x05, 0x46, 0x0d,
-	0x96, 0x20, 0x08, 0x47, 0x48, 0x88, 0x8b, 0x25, 0x29, 0xb3, 0xa4, 0x58, 0x82, 0x45, 0x81, 0x51,
-	0x83, 0x27, 0x08, 0xcc, 0x76, 0xf2, 0x3c, 0xf1, 0x48, 0x8e, 0xf1, 0xc2, 0x23, 0x39, 0xc6, 0x07,
-	0x8f, 0xe4, 0x18, 0x27, 0x3c, 0x96, 0x63, 0xb8, 0xf0, 0x58, 0x8e, 0xe1, 0xc6, 0x63, 0x39, 0x86,
-	0x28, 0xfd, 0xf4, 0xcc, 0x92, 0x8c, 0xd2, 0x24, 0xbd, 0xe4, 0xfc, 0x5c, 0xfd, 0xbc, 0xfc, 0x94,
-	0xd4, 0x9c, 0xc4, 0xa4, 0x62, 0xdd, 0xe2, 0x94, 0x6c, 0x38, 0x47, 0xbf, 0x42, 0x1f, 0xea, 0x2b,
-	0x90, 0xeb, 0x8a, 0x93, 0xd8, 0xc0, 0x7e, 0x32, 0x06, 0x04, 0x00, 0x00, 0xff, 0xff, 0xaf, 0xa8,
-	0x09, 0xc5, 0xec, 0x00, 0x00, 0x00,
+	// 351 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xa4, 0x92, 0xc1, 0x6a, 0xc2, 0x30,
+	0x18, 0xc7, 0x9b, 0xe9, 0x06, 0x86, 0x0d, 0x34, 0x28, 0x74, 0x1e, 0xaa, 0x78, 0x92, 0x0d, 0x1b,
+	0x71, 0x6f, 0xa0, 0xbb, 0x78, 0x2d, 0x9e, 0x76, 0x29, 0x6d, 0x53, 0x34, 0x68, 0xfb, 0x49, 0x93,
+	0xba, 0xf9, 0x16, 0x7b, 0x8c, 0x1d, 0x77, 0xd8, 0x43, 0x78, 0x94, 0x9d, 0xc6, 0x0e, 0x32, 0xf4,
+	0x30, 0xf6, 0x16, 0x23, 0x49, 0x19, 0xb2, 0x1d, 0x77, 0x09, 0xdf, 0xff, 0xff, 0x23, 0xdf, 0xf7,
+	0xfd, 0x49, 0x70, 0x83, 0x71, 0x21, 0x33, 0xa0, 0xab, 0x01, 0x8d, 0x16, 0x01, 0x4f, 0xdc, 0x65,
+	0x06, 0x12, 0x48, 0xc5, 0xd8, 0xee, 0x6a, 0xd0, 0xac, 0x05, 0x09, 0x4f, 0x81, 0xea, 0xd3, 0xd0,
+	0xe6, 0x65, 0x04, 0x22, 0x01, 0xe1, 0x6b, 0x45, 0x8d, 0x28, 0x50, 0x7d, 0x0a, 0x53, 0x30, 0xbe,
+	0xaa, 0x8c, 0xdb, 0xf9, 0x42, 0x98, 0xdc, 0xaa, 0x8e, 0x3c, 0xcc, 0x25, 0x87, 0x74, 0xa4, 0x46,
+	0x09, 0x72, 0x8d, 0x6b, 0xec, 0xc8, 0xf5, 0xe5, 0x7a, 0x19, 0xdb, 0xa8, 0x8d, 0xba, 0x15, 0xaf,
+	0x7a, 0x0c, 0x26, 0xeb, 0x65, 0x4c, 0xaa, 0xb8, 0xc4, 0x82, 0xb5, 0x7d, 0xd2, 0x46, 0xdd, 0x0b,
+	0x4f, 0x95, 0xa4, 0x8f, 0xeb, 0x7a, 0xe7, 0x98, 0xf9, 0x59, 0x7c, 0x1f, 0x64, 0xcc, 0x8f, 0x20,
+	0x4f, 0xa5, 0x5d, 0x6a, 0xa3, 0x6e, 0xd9, 0x23, 0x05, 0xf3, 0x34, 0x1a, 0x29, 0x42, 0xc2, 0x3f,
+	0x37, 0x24, 0xc8, 0x60, 0x61, 0x97, 0xd5, 0xcc, 0x61, 0x7f, 0xb3, 0x6b, 0x59, 0xef, 0xbb, 0x56,
+	0xc3, 0x24, 0x12, 0x6c, 0xee, 0x72, 0xa0, 0x49, 0x20, 0x67, 0xee, 0x38, 0x95, 0xaf, 0x2f, 0x3d,
+	0x5c, 0x44, 0x1d, 0xa7, 0xf2, 0xe9, 0xf3, 0xf9, 0x0a, 0xfd, 0x9a, 0x31, 0x51, 0xbd, 0x3a, 0x39,
+	0xc6, 0x3a, 0xde, 0x68, 0x96, 0xa7, 0xf3, 0xff, 0x46, 0xac, 0xe3, 0xd3, 0x48, 0xf5, 0x29, 0x32,
+	0x19, 0x41, 0x08, 0x2e, 0x87, 0x5c, 0x0a, 0xbd, 0xf6, 0xb9, 0xa7, 0xeb, 0xe1, 0x78, 0xb3, 0x77,
+	0xd0, 0x76, 0xef, 0xa0, 0x8f, 0xbd, 0x83, 0x1e, 0x0f, 0x8e, 0xb5, 0x3d, 0x38, 0xd6, 0xdb, 0xc1,
+	0xb1, 0xee, 0xe8, 0x94, 0xcb, 0x59, 0x1e, 0xba, 0x11, 0x24, 0x34, 0x05, 0x16, 0x2f, 0x82, 0x50,
+	0xf4, 0x04, 0x9b, 0xff, 0x08, 0xfa, 0x40, 0x8b, 0x5f, 0xa0, 0xb6, 0x13, 0xe1, 0x99, 0x7e, 0xb4,
+	0x9b, 0xef, 0x00, 0x00, 0x00, 0xff, 0xff, 0x69, 0x27, 0x51, 0xb8, 0x1c, 0x02, 0x00, 0x00,
+}
+
+func (m *DistributionClaims) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *DistributionClaims) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *DistributionClaims) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.ClaimedRewardTotal.Size()
+		i -= size
+		if _, err := m.ClaimedRewardTotal.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintClaim(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	if m.ClaimedRewardCount != 0 {
+		i = encodeVarintClaim(dAtA, i, uint64(m.ClaimedRewardCount))
+		i--
+		dAtA[i] = 0x18
+	}
+	if m.Day != 0 {
+		i = encodeVarintClaim(dAtA, i, uint64(m.Day))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.DistributionType) > 0 {
+		i -= len(m.DistributionType)
+		copy(dAtA[i:], m.DistributionType)
+		i = encodeVarintClaim(dAtA, i, uint64(len(m.DistributionType)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
 }
 
 func (m *ClaimChunk) Marshal() (dAtA []byte, err error) {
@@ -183,6 +322,27 @@ func encodeVarintClaim(dAtA []byte, offset int, v uint64) int {
 	dAtA[offset] = uint8(v)
 	return base
 }
+func (m *DistributionClaims) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.DistributionType)
+	if l > 0 {
+		n += 1 + l + sovClaim(uint64(l))
+	}
+	if m.Day != 0 {
+		n += 1 + sovClaim(uint64(m.Day))
+	}
+	if m.ClaimedRewardCount != 0 {
+		n += 1 + sovClaim(uint64(m.ClaimedRewardCount))
+	}
+	l = m.ClaimedRewardTotal.Size()
+	n += 1 + l + sovClaim(uint64(l))
+	return n
+}
+
 func (m *ClaimChunk) Size() (n int) {
 	if m == nil {
 		return 0
@@ -211,6 +371,160 @@ func sovClaim(x uint64) (n int) {
 }
 func sozClaim(x uint64) (n int) {
 	return sovClaim(uint64((x << 1) ^ uint64((int64(x) >> 63))))
+}
+func (m *DistributionClaims) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowClaim
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: DistributionClaims: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: DistributionClaims: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionType", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowClaim
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthClaim
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthClaim
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionType = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Day", wireType)
+			}
+			m.Day = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowClaim
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Day |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ClaimedRewardCount", wireType)
+			}
+			m.ClaimedRewardCount = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowClaim
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.ClaimedRewardCount |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ClaimedRewardTotal", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowClaim
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthClaim
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthClaim
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.ClaimedRewardTotal.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipClaim(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthClaim
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
 }
 func (m *ClaimChunk) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)

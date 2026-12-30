@@ -8,8 +8,8 @@ import (
 )
 
 // validateVoting checks the voting agents, the daily counts of
-// voting-agent changes, votes, voted roots and vote counters: exactly what
-// the handlers and the block step can produce. Votes, voted roots and counters belong to a round from 1 to
+// voting-agent changes, votes, candidate roots and vote counters: exactly what
+// the handlers and the block step can produce. Votes, candidate roots and counters belong to a round from 1 to
 // their distribution's current one: votes are kept per round (D-168), a
 // reset keeps the ended round's records until the date is finalized
 // (D-169), and a distribution not yet reopened, WAITING, keeps its ended
@@ -18,13 +18,11 @@ import (
 // earlier than its round opened, and one in a round that was approved was
 // recorded before the block that approved it, since votes are refused from
 // that block on; one in a round that was reset was recorded no later than
-// the reset, since a STALE date refuses votes. No vote and no vote counter,
-// of any round, is left for a date up to its type's votes_pruned_day:
-// pruning removed them once the date was finalized (Technical reference
-// 8.6, D-169). A date after it may have been pruned in part: pruning works
-// in batches, so a finalized date's records may be any subset of what it
-// had.
-func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, states map[string]DistributionTypeState) error {
+// the reset, since a STALE date refuses votes. A finalized date's votes and
+// counters may have been pruned, in whole or in part: pruning works in
+// batches, so they may be any subset of what it had. Its pruning record
+// says which (validatePruning).
+func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound) error {
 	if err := gs.validateVotingAgents(); err != nil {
 		return err
 	}
@@ -49,19 +47,19 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 		day, round uint32
 		root       string
 	}
-	summaries := make(map[summaryKey]struct{}, len(gs.VotedRoots))
-	for _, r := range gs.VotedRoots {
+	summaries := make(map[summaryKey]struct{}, len(gs.CandidateRoots))
+	for _, r := range gs.CandidateRoots {
 		k := summaryKey{r.DistributionType, r.Day, r.Round, string(r.Root)}
 		if _, dup := summaries[k]; dup {
-			return fmt.Errorf("voted root %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
+			return fmt.Errorf("candidate root %s %s round %d root %X listed twice", r.DistributionType, DateFromDay(r.Day), r.Round, r.Root)
 		}
 		summaries[k] = struct{}{}
-		d, err := voting("voted root", r.DistributionType, r.Day, r.Round)
+		d, err := voting("candidate root", r.DistributionType, r.Day, r.Round)
 		if err != nil {
 			return err
 		}
-		if err := gs.validateVotedRoot(r, d); err != nil {
-			return fmt.Errorf("voted root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
+		if err := gs.validateCandidateRoot(r, d); err != nil {
+			return fmt.Errorf("candidate root %s %s root %X: %w", r.DistributionType, DateFromDay(r.Day), r.Root, err)
 		}
 	}
 
@@ -80,15 +78,11 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 		if _, err := voting("vote", v.DistributionType, v.Day, v.Round); err != nil {
 			return err
 		}
-		if v.Day <= states[v.DistributionType].VotesPrunedDay {
-			return fmt.Errorf("vote of %s on %s %s: its type's votes are pruned to %s", v.Operator, v.DistributionType, DateFromDay(v.Day),
-				DateFromDay(states[v.DistributionType].VotesPrunedDay))
-		}
 		if err := gs.validateVote(v, rounds[roundKey{v.DistributionType, v.Day, v.Round}]); err != nil {
 			return fmt.Errorf("vote of %s on %s %s: %w", v.Operator, v.DistributionType, DateFromDay(v.Day), err)
 		}
 		if _, ok := summaries[summaryKey{v.DistributionType, v.Day, v.Round, string(v.Root)}]; !ok {
-			return fmt.Errorf("vote of %s on %s %s: no voted root for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
+			return fmt.Errorf("vote of %s on %s %s: no candidate root for its root", v.Operator, v.DistributionType, DateFromDay(v.Day))
 		}
 	}
 
@@ -106,10 +100,6 @@ func (gs GenesisState) validateVoting(rounds map[roundKey]DistributionRound, sta
 		counters[k] = struct{}{}
 		if _, err := voting("vote counter", c.DistributionType, c.Day, c.Round); err != nil {
 			return err
-		}
-		if c.Day <= states[c.DistributionType].VotesPrunedDay {
-			return fmt.Errorf("vote counter of %s on %s %s: its type's votes and counters are pruned to %s", c.Agent, c.DistributionType,
-				DateFromDay(c.Day), DateFromDay(states[c.DistributionType].VotesPrunedDay))
 		}
 		if err := ValidateAddress("vote counter agent", c.Agent); err != nil {
 			return err
@@ -182,7 +172,7 @@ func (gs GenesisState) validateAgentChangeCounters() error {
 // round opened, before the round's approval and no later than its reset, a
 // 32-byte root, and an implementation that is empty (the vote sent none) or
 // valid. Its agent need not be a voting agent now: a revoke deletes the
-// voting agent and keeps the vote, which then does not count (P-20).
+// voting agent and keeps the vote, which keeps counting (D-221).
 func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	if err := ValidateAddress("vote operator", v.Operator); err != nil {
 		return err
@@ -195,10 +185,10 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	if v.Height < 1 || v.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than its round opened")
 	}
-	if round.ApprovedHeight != 0 && !v.Time.Before(round.ApprovedTime) {
+	if round.ApprovedTime != nil && !v.Time.Before(*round.ApprovedTime) {
 		return fmt.Errorf("recorded at or after its round's approval")
 	}
-	if round.ResetHeight != 0 && v.Time.After(round.ResetTime) {
+	if TimeBefore(round.ResetTime, &v.Time) {
 		return fmt.Errorf("recorded after its round was reset")
 	}
 	if len(v.Root) != merkle.WordSize {
@@ -210,7 +200,7 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 	return nil
 }
 
-// validateVotedRoot checks a voted root as the vote that wrote it was
+// validateCandidateRoot checks a candidate root as the vote that wrote it was
 // checked: 32-byte roots whose join is the root, a valid summary, totals
 // that add up, and reward types named for the distribution's type (their
 // ids start with its id and a dot). Neither the summary's algorithm nor its
@@ -221,7 +211,7 @@ func (gs GenesisState) validateVote(v Vote, round DistributionRound) error {
 // limits are not checked: they are not stored, and import never calls the
 // network's limit rules (D-148). The summary root cannot be rebuilt without
 // the vote's proof.
-func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
+func (gs GenesisState) validateCandidateRoot(r CandidateRoot, d Distribution) error {
 	if len(r.Root) != merkle.WordSize || len(r.SummaryRoot) != merkle.WordSize || len(r.RewardsRoot) != merkle.WordSize {
 		return fmt.Errorf("root, summary_root and rewards_root must be %d bytes", merkle.WordSize)
 	}
@@ -238,8 +228,8 @@ func (gs GenesisState) validateVotedRoot(r VotedRoot, d Distribution) error {
 		})
 }
 
-// roundOfDistribution returns the distribution a vote, voted root, counter,
-// tally record or root tally names, checking the record is for a round from
+// roundOfDistribution returns the distribution a vote, candidate root, counter,
+// tally or root tally names, checking the record is for a round from
 // 1 to the distribution's current one: a round that has opened.
 func roundOfDistribution(dists map[string]map[uint32]Distribution, what, typ string, day, round uint32) (Distribution, error) {
 	d, ok := dists[typ][day]

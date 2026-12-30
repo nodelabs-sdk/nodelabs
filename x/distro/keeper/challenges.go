@@ -25,18 +25,21 @@ import (
 //	                              --reject--> REJECTED
 //	                              --close---> CLOSED
 //
-// A challenge takes challenges.bond from the challenger into the module
-// account, and its date's open_challenges counts it while it is OPEN or
+// A challenge takes challenges.bond from the challenger into the bond
+// account, distro_bonds (D-226), and its date's open_challenge_count counts
+// it while it is OPEN or
 // UNDER_REVIEW. The finalize walk reads that count from the date it already
 // holds, so a challenge holds back its date's finalization, and the dates
-// after it, at no extra read. A ruling returns the bond, less any slash, and
-// takes the challenge off the count.
+// after it, at no extra read. A ruling returns the bond from distro_bonds,
+// less any slash, and takes the challenge off the count. No bond ever moves
+// through the distro account, which only mints and pays rewards.
 
-// moduleAddress returns the module account's address from the app's module
-// account permission map. NewKeeper refuses to build without the map's entry,
-// so it is never nil. It reads and writes nothing.
-func (k Keeper) moduleAddress() sdk.AccAddress {
-	addr, _ := k.bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+// moduleAddress returns a module account's address from the app's module
+// account permission map: the distro account's or the bond account's.
+// NewKeeper refuses to build without either entry, so it is never nil. It
+// reads and writes nothing.
+func (k Keeper) moduleAddress(name string) sdk.AccAddress {
+	addr, _ := k.bonds.Account.GetModuleAddressAndPermissions(name)
 	return addr
 }
 
@@ -45,36 +48,38 @@ func (k Keeper) moduleAddress() sdk.AccAddress {
 // the settings change (UpdateParams), at genesis (InitGenesis), and again
 // when a ruling slashes, and reads, in order:
 //
-//  1. the account stored at the module address, with the account keeper's
-//     GetAccount, which never creates one. An account stored there that is
-//     not a module account makes every destination unavailable: the bank
-//     keeper would panic on it.
-//  2. for BURN, the Burner permission: on the stored module account when
-//     there is one, since that is what the bank keeper's BurnCoins loads and
-//     panics without; otherwise in the app's permission map, from which the
-//     bank keeper creates the account on first use.
+//  1. the account stored at the bond account's address, distro_bonds, with
+//     the account keeper's GetAccount, which never creates one. An account
+//     stored there that is not a module account makes every destination
+//     unavailable: the bank keeper would panic on it. InitGenesis turns such
+//     an account into the bond account before it checks.
+//  2. for BURN, the Burner permission of distro_bonds, which slashes are
+//     burned from: on the stored module account when there is one, since
+//     that is what the bank keeper's BurnCoins loads and panics without;
+//     otherwise in the app's permission map, from which the bank keeper
+//     creates the account on first use.
 //  3. for COMMUNITY_POOL, that a community pool keeper was given; for
 //     RECIPIENT, an address the bank module sends to.
 func (k Keeper) checkSlashDestination(ctx context.Context, s types.Slashing) error {
-	addr, perms := k.bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
+	addr, perms := k.bonds.Account.GetModuleAddressAndPermissions(types.BondAccountName)
 	stored := k.bonds.Account.GetAccount(ctx, addr)
 	var macc sdk.ModuleAccountI
 	if stored != nil {
 		var ok bool
 		if macc, ok = stored.(sdk.ModuleAccountI); !ok {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the account stored at the %s module address %s is not a module account, so no slash can be sent from it",
-				s.Destination, types.ModuleName, addr)
+				s.Destination, types.BondAccountName, addr)
 		}
 	}
 	switch s.Destination {
 	case types.SlashDestination_SLASH_DESTINATION_BURN:
 		if macc != nil && !macc.HasPermission(authtypes.Burner) {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the stored %s module account has no %s permission",
-				s.Destination, types.ModuleName, authtypes.Burner)
+				s.Destination, types.BondAccountName, authtypes.Burner)
 		}
 		if macc == nil && !slices.Contains(perms, authtypes.Burner) {
 			return types.ErrSlashDestinationUnavailable.Wrapf("%s: the app gives the %s module account no %s permission",
-				s.Destination, types.ModuleName, authtypes.Burner)
+				s.Destination, types.BondAccountName, authtypes.Burner)
 		}
 	case types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL:
 		if k.bonds.CommunityPool == nil {
@@ -101,9 +106,10 @@ func bondSplit(c types.Challenge, fraction sdkmath.LegacyDec) (slashed, returned
 	return slashed, sdk.NewCoin(c.Bond.Denom, c.Bond.Amount.Sub(slashed.Amount))
 }
 
-// settleBond pays out a ruled challenge's bond from the module account:
-// the slash to the slash destination in force now, and the rest back to the
-// challenger (bondSplit). The caller has checked the destination
+// settleBond pays out a ruled challenge's bond from the bond account,
+// distro_bonds: the slash to the slash destination in force now, and the
+// rest back to the challenger (bondSplit). Every destination is paid
+// straight from distro_bonds. The caller has checked the destination
 // (checkSlashDestination) when the slash is above nothing; a slash of
 // nothing sends nothing to the destination, so it is not checked.
 func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, returned sdk.Coin, s types.Slashing) error {
@@ -112,111 +118,146 @@ func (k Keeper) settleBond(ctx context.Context, c types.Challenge, slashed, retu
 		coins := sdk.NewCoins(slashed)
 		switch s.Destination {
 		case types.SlashDestination_SLASH_DESTINATION_BURN:
-			err = k.bonds.Bank.BurnCoins(ctx, types.ModuleName, coins)
+			err = k.bonds.Bank.BurnCoins(ctx, types.BondAccountName, coins)
 		case types.SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL:
-			err = k.bonds.CommunityPool.FundCommunityPool(ctx, coins, k.moduleAddress())
+			err = k.bonds.CommunityPool.FundCommunityPool(ctx, coins, k.moduleAddress(types.BondAccountName))
 		case types.SlashDestination_SLASH_DESTINATION_RECIPIENT:
-			err = k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.ModuleName, sdk.MustAccAddressFromBech32(s.Recipient), coins)
+			err = k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.BondAccountName, sdk.MustAccAddressFromBech32(s.Recipient), coins)
 		}
 		if err != nil {
 			return err
 		}
 	}
 	if returned.IsPositive() {
-		return k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.ModuleName,
+		return k.bonds.Bank.SendCoinsFromModuleToAccount(ctx, types.BondAccountName,
 			sdk.MustAccAddressFromBech32(c.Challenger), sdk.NewCoins(returned))
 	}
 	return nil
 }
 
-// applyMinRemaining makes sure at least minRemaining is left of a date's
-// challenge period from now (D-50 to D-52). On an APPROVED date the end
-// moves to now + minRemaining if that is later. On a VOTING or STALE date,
-// whose end is set at approval, the minimum moves to now + minRemaining if
-// that is later, and approval applies it. On a STALE date that was approved
-// only the minimum moves too, as the Technical reference words it: the
-// stored end is left as it was until a reset clears both, so the minimum
-// may then be after the end (genesis compares them only on a date APPROVED
-// or later). A time left already at least
-// minRemaining changes nothing, so repeated rulings do not add up. It writes
-// the date and emits EventChallengePeriodExtended only when something
-// moved.
-func (k Keeper) applyMinRemaining(ctx context.Context, d *types.Distribution, minRemaining time.Duration,
-	cause, challengeID, signer string,
-) error {
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	least := sdkCtx.BlockTime().UTC().Add(minRemaining)
-	endAttr := ""
-	switch {
-	case d.Status == types.StatusApproved:
-		if !d.ChallengePeriodEndTime.Before(least) {
-			return nil
-		}
-		d.ChallengePeriodEndTime = least
-		endAttr = formatTime(least)
-	case types.IsChallengeable(d.Status):
-		if !d.MinChallengePeriodEndTime.Before(least) {
-			return nil
-		}
-		d.MinChallengePeriodEndTime = least
-	default:
-		return nil
+// extendChallengePeriod moves an APPROVED date's challenge_period_end_time
+// to least if that is later (D-50 to D-52), writes the date and reports
+// whether it moved. It never moves the end earlier, so rulings and
+// extensions do not add up. The caller has checked that the date is
+// APPROVED with an end (requireChallengePeriodEnd); any other date is left
+// as it is, since approval starts a full challenge period.
+func (k Keeper) extendChallengePeriod(ctx context.Context, d *types.Distribution, least time.Time) (bool, error) {
+	if d.Status != types.StatusApproved || d.ChallengePeriodEndTime == nil || !d.ChallengePeriodEndTime.Before(least) {
+		return false, nil
 	}
-	if err := k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d); err != nil {
-		return err
+	d.ChallengePeriodEndTime = types.TimeRef(least)
+	return true, k.Distributions.Set(ctx, collections.Join(d.DistributionType, d.Day), *d)
+}
+
+// requireChallengePeriodEnd fails with ErrRecordMismatch for an APPROVED
+// date with no challenge_period_end_time: approval sets the end, so one
+// without it is a mismatch between records, refused rather than set.
+func requireChallengePeriodEnd(d types.Distribution) error {
+	if d.Status == types.StatusApproved && d.ChallengePeriodEndTime == nil {
+		return types.ErrRecordMismatch.Wrapf("distribution %s: APPROVED with no challenge_period_end_time",
+			distributionKeyString(collections.Join(d.DistributionType, d.Day)))
 	}
-	sdkCtx.EventManager().EmitEvent(challengePeriodExtendedEvent(*d, cause, challengeID, signer, minRemaining, endAttr))
 	return nil
 }
 
-// challengePeriodExtendedEvent is EventChallengePeriodExtended for d after
-// its times moved: the cause, the challenge (empty for none), the signer,
-// the hold applied, challenge_period_end as given (empty when it did not
-// move) and d's min_challenge_period_end_time (empty when unset). A ruling,
-// a close and a resume all emit it through this one builder.
-func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string, minRemaining time.Duration, endAttr string) sdk.Event {
-	minAttr := ""
-	if !d.MinChallengePeriodEndTime.IsZero() {
-		minAttr = formatTime(d.MinChallengePeriodEndTime)
-	}
+// challengePeriodExtendedEvent is EventChallengePeriodExtended for an
+// APPROVED date whose challenge period end moved later: the cause, the
+// challenge (empty for none), the signer and the new
+// challenge_period_end_time. An extension, a rejection, a close and a
+// resume all emit it through this one builder.
+func challengePeriodExtendedEvent(d types.Distribution, cause, challengeID, signer string) sdk.Event {
 	return sdk.NewEvent(types.EventTypeChallengePeriodExtended, append(distributionAttrs(d),
 		sdk.NewAttribute(types.AttributeKeyCause, cause),
 		sdk.NewAttribute(types.AttributeKeyChallengeID, challengeID),
 		sdk.NewAttribute(types.AttributeKeySigner, signer),
-		sdk.NewAttribute(types.AttributeKeyMinRemaining, minRemaining.String()),
-		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, endAttr),
-		sdk.NewAttribute(types.AttributeKeyMinChallengePeriodEnd, minAttr))...)
+		sdk.NewAttribute(types.AttributeKeyChallengePeriodEnd, formatOptionalTime(d.ChallengePeriodEndTime)))...)
 }
 
-// supporterWeights reads a supporter's weight in each enabled voter group,
-// as a tally in this block would (D-22 to D-24, D-154, D-122): the capped license
-// weight, the last validator power, the stake delegated to bonded
-// validators (each delegation's tokens truncated), and trusted membership.
-// A disabled group's weight is not read and is zero. For the stakeholder
-// group it reads only the validators of the supporter's own delegations
-// (lookupValidators), not every bonded validator as a tally does.
-func (k Keeper) supporterWeights(ctx context.Context, supporter string) (types.ChallengeSupport, error) {
-	s := types.ChallengeSupport{Supporter: supporter, Stake: sdkmath.ZeroInt(), LicenseWeight: sdkmath.LegacyZeroDec()}
+// supportWeights is one supporter's weight in each enabled voter group now.
+// Support stores no weights (D-223): the queries work them out when asked.
+type supportWeights struct {
+	license sdkmath.LegacyDec
+	power   int64
+	stake   sdkmath.Int
+	trusted bool
+}
+
+// newSupportWeights is the weight reader for one query's supporters. For the
+// stakeholder group it reads only the validators of each supporter's own
+// delegations (lookupValidators), not every bonded validator as a tally
+// does, and keeps each validator it read for the next supporter.
+func (k Keeper) newSupportWeights() *blockWeights {
 	b := newBlockWeights(k)
 	if sk := k.stakingKeeper; sk != nil && b.groups.Stakeholder.Enabled {
 		b.validatorCodec = sk.ValidatorAddressCodec()
 		b.validators = map[string]*bondedValidator{}
 		b.lookupValidators = true
 	}
+	return b
+}
+
+// supporterWeights reads a supporter's weight in each enabled voter group,
+// as a tally in this block would (D-22 to D-24, D-154, D-122): the capped
+// license weight, the last validator power, the stake delegated to bonded
+// validators (each delegation's tokens truncated), and trusted membership.
+// A disabled group's weight is not read and is zero.
+func (k Keeper) supporterWeights(ctx context.Context, b *blockWeights, supporter string) (supportWeights, error) {
+	s := supportWeights{license: sdkmath.LegacyZeroDec(), stake: sdkmath.ZeroInt()}
 	w, err := b.weights(ctx, supporter)
 	if err != nil {
 		return s, err
 	}
-	s.LicenseWeight, s.ValidatorPower = w.license, w.power
+	s.license, s.power = w.license, w.power
 	for _, d := range w.delegations {
-		s.Stake = s.Stake.Add(d.tokens)
+		s.stake = s.stake.Add(d.tokens)
 	}
-	if b.groups.Trusted.Enabled {
-		if s.Trusted, err = k.TrustedMembers.Has(ctx, supporter); err != nil {
+	if b.groups.TrustedOperator.Enabled {
+		if s.trusted, err = k.TrustedOperators.Has(ctx, supporter); err != nil {
 			return s, err
 		}
 	}
 	return s, nil
+}
+
+// challengeSupportTotals is the weight a challenge's supporters have now in
+// each voter group, as ChallengeSupport gives it.
+type challengeSupportTotals struct {
+	// supporters counts the supporters with weight in an enabled group.
+	supporters uint32
+	license    sdkmath.LegacyDec
+	power      sdkmath.Int
+	stake      sdkmath.Int
+	trusted    sdkmath.Int
+}
+
+// supportTotals sums the weight each of a challenge's supporters has now in
+// each enabled voter group (supporterWeights, D-223), reading each
+// supporter's weight once. Weights are read from current state, so stake or
+// a license that moved from one supporter to another counts once, for the
+// account that holds it now. A supporter with no weight in any enabled group
+// adds nothing and is not counted. A disabled group's total is 0.
+func (k Keeper) supportTotals(ctx context.Context, challengeID uint64) (challengeSupportTotals, error) {
+	t := challengeSupportTotals{license: sdkmath.LegacyZeroDec(), power: sdkmath.ZeroInt(), stake: sdkmath.ZeroInt(), trusted: sdkmath.ZeroInt()}
+	b := k.newSupportWeights()
+	err := k.ChallengeSupporters.Walk(ctx, collections.NewPrefixedPairRange[uint64, string](challengeID),
+		func(key collections.Pair[uint64, string], _ types.ChallengeSupporter) (bool, error) {
+			w, err := k.supporterWeights(ctx, b, key.K2())
+			if err != nil {
+				return true, err
+			}
+			if !w.license.IsPositive() && w.power <= 0 && !w.stake.IsPositive() && !w.trusted {
+				return false, nil
+			}
+			t.supporters++
+			t.license = t.license.Add(w.license)
+			t.power = t.power.Add(sdkmath.NewInt(w.power))
+			t.stake = t.stake.Add(w.stake)
+			if w.trusted {
+				t.trusted = t.trusted.AddRaw(1)
+			}
+			return false, nil
+		})
+	return t, err
 }
 
 // getChallenge reads a challenge, failing with ErrChallengeNotFound.
@@ -243,18 +284,18 @@ func (k Keeper) getDistribution(ctx context.Context, typ string, day uint32) (ty
 
 // setChallenge writes a challenge and its index entry.
 func (k Keeper) setChallenge(ctx context.Context, c types.Challenge) error {
-	if err := k.Challenges.Set(ctx, c.ChallengeId, c); err != nil {
+	if err := k.Challenges.Set(ctx, c.Id, c); err != nil {
 		return err
 	}
-	return k.ChallengesByDistribution.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.ChallengeId))
+	return k.ChallengesByDistribution.Set(ctx, collections.Join3(c.DistributionType, c.Day, c.Id))
 }
 
 // challengeAttrs are the attributes every challenge event carries.
 func challengeAttrs(c types.Challenge) []sdk.Attribute {
 	return []sdk.Attribute{
-		sdk.NewAttribute(types.AttributeKeyChallengeID, strconv.FormatUint(c.ChallengeId, 10)),
+		sdk.NewAttribute(types.AttributeKeyChallengeID, strconv.FormatUint(c.Id, 10)),
 		sdk.NewAttribute(types.AttributeKeyDistributionType, c.DistributionType),
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(c.Day)),
+		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(c.Day)),
 		sdk.NewAttribute(types.AttributeKeyRound, strconv.FormatUint(uint64(c.Round), 10)),
 	}
 }

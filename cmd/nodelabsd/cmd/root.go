@@ -120,7 +120,7 @@ func NewRootCmd() *cobra.Command {
 				return err
 			}
 
-			customAppTemplate, customAppConfig := evmconfig.InitAppConfig(types.DefaultEVMExtendedDenom, evmconfig.EVMChainID)
+			customAppTemplate, customAppConfig := appconfig.InitAppConfig(types.DefaultEVMExtendedDenom, evmconfig.EVMChainID)
 			customTMConfig := initCometConfig()
 
 			return sdkserver.InterceptConfigsPreRunHandler(cmd, customAppTemplate, customAppConfig, customTMConfig)

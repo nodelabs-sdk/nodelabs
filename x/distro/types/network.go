@@ -123,20 +123,15 @@ func validateCheckReasons(what string, reasons []string) error {
 	return nil
 }
 
-// NetworkAction is one of a network's own actions (D-182): a name and
-// whether it is scoped to a distribution type. A network's actions join the
-// module's vocabulary and are granted, revoked, queried and checked like
-// the module's own; a network's code checks one with Keeper.RequireAction
-// or Keeper.HasAction.
+// NetworkAction is one of a network's own actions (D-182). A network's
+// actions join the module's vocabulary and are granted, revoked, queried and
+// checked like the module's own, module-wide, with an empty scope; a
+// network's code checks one with Keeper.RequireAction or Keeper.HasAction.
 type NetworkAction struct {
 	// Name is the action's name: at least two dot-separated parts, each of
 	// lowercase letters, digits, '_' and '-', starting with the network's
 	// name, for example "example.rewards.release" (D-183).
 	Name string
-	// Scoped is whether the action is scoped to a distribution type, as the
-	// module's distribution and challenge actions are. An unscoped action is
-	// granted module-wide, with an empty scope.
-	Scoped bool
 }
 
 // ModuleActionCategories are the first parts the module's own action names
@@ -207,17 +202,12 @@ func (td TypeDefinitions) WithNetworkActions(actions []NetworkAction) (TypeDefin
 	return td, nil
 }
 
-// ActionSpecLists returns the vocabulary for td: the module's own actions
-// followed by the network's, and the unscoped ones among them, each a fresh
-// slice.
-func (td TypeDefinitions) ActionSpecLists() (actions, unscoped []string) {
-	actions = append([]string(nil), ValidActions...)
-	unscoped = append([]string(nil), UnscopedActions...)
+// ActionList returns the vocabulary for td, a fresh slice: the module's own
+// actions followed by the network's, in the order its code lists them.
+func (td TypeDefinitions) ActionList() []string {
+	actions := append([]string(nil), ValidActions...)
 	for _, a := range td.networkActions {
 		actions = append(actions, a.Name)
-		if !a.Scoped {
-			unscoped = append(unscoped, a.Name)
-		}
 	}
-	return actions, unscoped
+	return actions
 }

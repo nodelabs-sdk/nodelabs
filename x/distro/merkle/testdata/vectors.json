@@ -823,7 +823,7 @@
     {
       "name": "staking summary, totals in one order",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -854,7 +854,7 @@
     {
       "name": "staking summary, totals reversed (same leaf)",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -885,7 +885,7 @@
     {
       "name": "staking summary, totals rotated (same leaf)",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -916,7 +916,7 @@
     {
       "name": "staking summary, duplicated reward type is rejected",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -946,7 +946,7 @@
     {
       "name": "empty tree summary",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -964,7 +964,7 @@
     {
       "name": "summary with two further summary leaves",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -987,7 +987,7 @@
     {
       "name": "staking summary paid in a 32-byte denomination",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -1018,7 +1018,7 @@
     {
       "name": "staking summary, a 33-byte denomination is rejected",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -1048,7 +1048,7 @@
     {
       "name": "network summary whose reward types sort otherwise by hash",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "network",
         "day": 20406,
@@ -1075,7 +1075,7 @@
     {
       "name": "largest reward total, 2^256 - 1, in one reward type",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -1098,7 +1098,7 @@
     {
       "name": "every field away from its default: algorithm 3, snapshot height 2^63 - 1",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -1125,7 +1125,7 @@
     {
       "name": "network summary with reward type IDs of 31, 32 and 33 bytes",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "network",
         "day": 20406,
@@ -1156,7 +1156,7 @@
     {
       "name": "summary of a 32-byte distribution type id, plain",
       "input": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "distribution_type_of_32_bytes_ab",
         "day": 20406,
@@ -2313,7 +2313,7 @@
     {
       "name": "three rewards, summary alone in its subtree",
       "summary": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -2393,7 +2393,7 @@
     {
       "name": "three rewards, summary plus two further summary leaves",
       "summary": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,
@@ -2479,7 +2479,7 @@
     {
       "name": "empty tree: nothing to pay",
       "summary": {
-        "tree_format_version": 1,
+        "tree_format": 1,
         "chain_id": "example-chain-1",
         "distribution_type": "staking",
         "day": 20406,

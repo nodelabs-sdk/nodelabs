@@ -40,9 +40,10 @@ func TestClaimPaddedRecipientRefused(t *testing.T) {
 	require.Equal(t, sends, lc.Bank.Sends, "nothing sent")
 	_, ok := chunkOf(t, lc, "network", "2026-11-14", 0)
 	require.False(t, ok, "no chunk written")
-	d := lc.dist(t, "2026-11-14")
-	require.Zero(t, d.LeavesClaimed)
-	require.True(t, d.AmountClaimed.IsNil() || d.AmountClaimed.IsZero())
+	c := lc.claims(t, "2026-11-14")
+	require.Zero(t, c.ClaimedRewardCount)
+	require.True(t, c.ClaimedRewardTotal.IsZero())
+
 	require.True(t, mintedTotal(t, lc.Fixture).IsZero())
 
 	// r's own leaf still pays r, whoever claims it.
@@ -66,19 +67,19 @@ func claimChunkCount(t testing.TB, lc *liveChain, date string) int {
 	return n
 }
 
-// A date of 600 leaves (3 chunks) closes with max_prune_per_block = 1. The
+// A date of 600 leaves (3 chunks) closes with max_records_per_block = 1. The
 // chunks go at most one a block; after the closing claim and after every
 // later block, genesis round-trips, ClaimedRewards answers true for the first
-// and the last leaf, and closed_days_to_prune is 1 until the last chunk
-// goes, then 0.
+// and the last leaf, and the date stays in ClaimChunksToPrune until the
+// last chunk goes.
 func TestScenarioClosedDatePrunesOneChunkPerBlock(t *testing.T) {
 	filler := sample.AccAddress()
 	specs := fill(600, filler, "network.node.lite", 1)
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs)
 	lc.setConfig(func(c *types.Config) {
 		c.Limits.MaxClaimsPerMsg = 500
-		c.Performance.MaxPrunePerBlock = 1
-		c.Performance.PruneClaimChunks = true
+		c.Pruning.MaxRecordsPerBlock = 1
+		c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1
 	})
 	all := make([]int, 600)
 	for i := range all {
@@ -90,7 +91,7 @@ func TestScenarioClosedDatePrunesOneChunkPerBlock(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-14").Status)
 	require.Equal(t, 3, claimChunkCount(t, lc, "2026-11-14"))
-	require.Equal(t, uint32(1), lc.state(t).ClosedDaysToPrune)
+	require.Equal(t, 1, queuedCount(t, lc.Fixture))
 	require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 599))
 	lc.roundTrip(t)
 
@@ -104,9 +105,9 @@ func TestScenarioClosedDatePrunesOneChunkPerBlock(t *testing.T) {
 		require.True(t, n == prev || n == prev-1, "at most one chunk a block: %d then %d", prev, n)
 		prev = n
 		if n > 0 {
-			require.Equal(t, uint32(1), lc.state(t).ClosedDaysToPrune)
+			require.Equal(t, 1, queuedCount(t, lc.Fixture))
 		} else {
-			require.Zero(t, lc.state(t).ClosedDaysToPrune, "the last chunk takes the count to 0")
+			require.Zero(t, queuedCount(t, lc.Fixture), "the last chunk takes the count to 0")
 		}
 		require.Equal(t, []bool{true, true}, claimedAt(t, lc, "2026-11-14", 0, 599))
 		lc.roundTrip(t)

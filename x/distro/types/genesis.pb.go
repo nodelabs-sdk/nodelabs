@@ -28,26 +28,26 @@ const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 // GenesisState is the distro module's genesis state. The algorithms, with
 // their distribution types and reward types, are not in it: they come from
 // the network's code (D-137, D-191, D-192), and so does the coded
-// configuration. Params, the trusted members, access grants, module totals,
+// configuration. Params, the trusted operators, access grants, module totals,
 // the sequences, each type's state, snapshots, distributions in every
 // status with their votes, tallies and round records, voting agents, the
-// daily counts of voting-agent changes, challenges with their supports,
-// and claim chunks are imported and exported;
-// vote_limit_raises must be empty until the stage that owns it.
+// daily counts of voting-agent changes, challenges with their supporters,
+// claim chunks, claims records and pruning records are imported and
+// exported.
 type GenesisState struct {
 	// params are the module parameters, including the owner.
 	Params Params `protobuf:"bytes,1,opt,name=params,proto3" json:"params"`
-	// trusted_members are the trusted group's members (D-154): unique
+	// trusted_operators are the trusted group's members (D-154): unique
 	// canonical account addresses.
-	TrustedMembers []string `protobuf:"bytes,2,rep,name=trusted_members,json=trustedMembers,proto3" json:"trusted_members,omitempty"`
-	// grants are the module's access grants; scoped grants name a
-	// distribution type defined in code.
+	TrustedOperators []string `protobuf:"bytes,2,rep,name=trusted_operators,json=trustedOperators,proto3" json:"trusted_operators,omitempty"`
+	// grants are the module's access grants. The module's actions take no
+	// scope, so every grant's scope is empty.
 	Grants []types.Grant `protobuf:"bytes,3,rep,name=grants,proto3" json:"grants"`
 	// module_totals are the running totals.
 	ModuleTotals ModuleTotals `protobuf:"bytes,5,opt,name=module_totals,json=moduleTotals,proto3" json:"module_totals"`
-	// type_states are the states of the types the module has seen. A type
-	// defined in code with no state here gets one at import.
-	TypeStates []DistributionTypeState `protobuf:"bytes,6,rep,name=type_states,json=typeStates,proto3" json:"type_states"`
+	// distribution_types are the records of the types the module has seen. A
+	// type defined in code with no record here gets one at import.
+	DistributionTypes []DistributionType `protobuf:"bytes,6,rep,name=distribution_types,json=distributionTypes,proto3" json:"distribution_types"`
 	// snapshots are the snapshot records: an unbroken run of dates. A type
 	// whose first date has passed needs a snapshot for each of its dates; a
 	// genesis may carry them (D-135).
@@ -58,16 +58,14 @@ type GenesisState struct {
 	DistributionRounds []DistributionRound `protobuf:"bytes,10,rep,name=distribution_rounds,json=distributionRounds,proto3" json:"distribution_rounds"`
 	// votes are the vote records.
 	Votes []Vote `protobuf:"bytes,11,rep,name=votes,proto3" json:"votes"`
-	// voted_roots are the roots voted for, with their summaries.
-	VotedRoots []VotedRoot `protobuf:"bytes,12,rep,name=voted_roots,json=votedRoots,proto3" json:"voted_roots"`
+	// candidate_roots are the roots voted for, with their summaries.
+	CandidateRoots []CandidateRoot `protobuf:"bytes,12,rep,name=candidate_roots,json=candidateRoots,proto3" json:"candidate_roots"`
 	// root_tallies are the root tallies.
 	RootTallies []RootTally `protobuf:"bytes,13,rep,name=root_tallies,json=rootTallies,proto3" json:"root_tallies"`
-	// tally_records are the latest tally of each round tallied.
-	TallyRecords []TallyRecord `protobuf:"bytes,14,rep,name=tally_records,json=tallyRecords,proto3" json:"tally_records"`
+	// tallies are the latest tally of each round tallied.
+	Tallies []Tally `protobuf:"bytes,14,rep,name=tallies,proto3" json:"tallies"`
 	// vote_counters are the per-round vote counters.
 	VoteCounters []VoteCounter `protobuf:"bytes,15,rep,name=vote_counters,json=voteCounters,proto3" json:"vote_counters"`
-	// vote_limit_raises are the vote-limit raises.
-	VoteLimitRaises []VoteLimitRaise `protobuf:"bytes,16,rep,name=vote_limit_raises,json=voteLimitRaises,proto3" json:"vote_limit_raises"`
 	// voting_agents are the voting agents, one record per agent (D-16).
 	VotingAgents []VotingAgent `protobuf:"bytes,17,rep,name=voting_agents,json=votingAgents,proto3" json:"voting_agents"`
 	// agent_change_counters are the operators' daily counts of authorize and
@@ -75,17 +73,27 @@ type GenesisState struct {
 	AgentChangeCounters []AgentChangeCounter `protobuf:"bytes,18,rep,name=agent_change_counters,json=agentChangeCounters,proto3" json:"agent_change_counters"`
 	// challenges are every challenge, in every status, in id order. Their
 	// index by distribution is not exported: import rebuilds it. The bonds of
-	// the OPEN and UNDER_REVIEW ones are in the module account's balance,
-	// which the bank module exports.
+	// the OPEN and UNDER_REVIEW ones are in the bond account's balance,
+	// distro_bonds', which the bank module exports.
 	Challenges []Challenge `protobuf:"bytes,19,rep,name=challenges,proto3" json:"challenges"`
-	// challenge_supports are every support record.
-	ChallengeSupports []ChallengeSupport `protobuf:"bytes,20,rep,name=challenge_supports,json=challengeSupports,proto3" json:"challenge_supports"`
+	// challenge_supporters are every support record, with no weights
+	// (D-223).
+	ChallengeSupporters []ChallengeSupporter `protobuf:"bytes,20,rep,name=challenge_supporters,json=challengeSupporters,proto3" json:"challenge_supporters"`
 	// challenge_seq is the last challenge id given out, 0 before the first:
 	// the next challenge is challenge_seq + 1. No challenge's id is above it.
 	ChallengeSeq uint64 `protobuf:"varint,21,opt,name=challenge_seq,json=challengeSeq,proto3" json:"challenge_seq,omitempty"`
 	// claim_chunks are the claim chunks, in key order: those of FINALIZED
-	// dates and those of CLOSED dates the block step has not pruned yet.
+	// dates and those of CLOSED dates whose chunks have not been pruned. The
+	// list of CLOSED dates whose chunks can be pruned (ClaimChunksToPrune) is
+	// not exported: an import rebuilds it from the CLOSED dates that have
+	// claim chunks.
 	ClaimChunks []ClaimChunk `protobuf:"bytes,24,rep,name=claim_chunks,json=claimChunks,proto3" json:"claim_chunks"`
+	// distribution_claims are the claims records, one for every FINALIZED or
+	// CLOSED distribution and none for any other (D-222).
+	DistributionClaims []DistributionClaims `protobuf:"bytes,25,rep,name=distribution_claims,json=distributionClaims,proto3" json:"distribution_claims"`
+	// distribution_pruning are the pruning records: which of a distribution's
+	// records have been pruned (D-222).
+	DistributionPruning []DistributionPruning `protobuf:"bytes,26,rep,name=distribution_pruning,json=distributionPruning,proto3" json:"distribution_pruning"`
 }
 
 func (m *GenesisState) Reset()         { *m = GenesisState{} }
@@ -128,9 +136,9 @@ func (m *GenesisState) GetParams() Params {
 	return Params{}
 }
 
-func (m *GenesisState) GetTrustedMembers() []string {
+func (m *GenesisState) GetTrustedOperators() []string {
 	if m != nil {
-		return m.TrustedMembers
+		return m.TrustedOperators
 	}
 	return nil
 }
@@ -149,9 +157,9 @@ func (m *GenesisState) GetModuleTotals() ModuleTotals {
 	return ModuleTotals{}
 }
 
-func (m *GenesisState) GetTypeStates() []DistributionTypeState {
+func (m *GenesisState) GetDistributionTypes() []DistributionType {
 	if m != nil {
-		return m.TypeStates
+		return m.DistributionTypes
 	}
 	return nil
 }
@@ -184,9 +192,9 @@ func (m *GenesisState) GetVotes() []Vote {
 	return nil
 }
 
-func (m *GenesisState) GetVotedRoots() []VotedRoot {
+func (m *GenesisState) GetCandidateRoots() []CandidateRoot {
 	if m != nil {
-		return m.VotedRoots
+		return m.CandidateRoots
 	}
 	return nil
 }
@@ -198,9 +206,9 @@ func (m *GenesisState) GetRootTallies() []RootTally {
 	return nil
 }
 
-func (m *GenesisState) GetTallyRecords() []TallyRecord {
+func (m *GenesisState) GetTallies() []Tally {
 	if m != nil {
-		return m.TallyRecords
+		return m.Tallies
 	}
 	return nil
 }
@@ -208,13 +216,6 @@ func (m *GenesisState) GetTallyRecords() []TallyRecord {
 func (m *GenesisState) GetVoteCounters() []VoteCounter {
 	if m != nil {
 		return m.VoteCounters
-	}
-	return nil
-}
-
-func (m *GenesisState) GetVoteLimitRaises() []VoteLimitRaise {
-	if m != nil {
-		return m.VoteLimitRaises
 	}
 	return nil
 }
@@ -240,9 +241,9 @@ func (m *GenesisState) GetChallenges() []Challenge {
 	return nil
 }
 
-func (m *GenesisState) GetChallengeSupports() []ChallengeSupport {
+func (m *GenesisState) GetChallengeSupporters() []ChallengeSupporter {
 	if m != nil {
-		return m.ChallengeSupports
+		return m.ChallengeSupporters
 	}
 	return nil
 }
@@ -261,6 +262,20 @@ func (m *GenesisState) GetClaimChunks() []ClaimChunk {
 	return nil
 }
 
+func (m *GenesisState) GetDistributionClaims() []DistributionClaims {
+	if m != nil {
+		return m.DistributionClaims
+	}
+	return nil
+}
+
+func (m *GenesisState) GetDistributionPruning() []DistributionPruning {
+	if m != nil {
+		return m.DistributionPruning
+	}
+	return nil
+}
+
 func init() {
 	proto.RegisterType((*GenesisState)(nil), "distro.v2.GenesisState")
 }
@@ -268,59 +283,61 @@ func init() {
 func init() { proto.RegisterFile("distro/v2/genesis.proto", fileDescriptor_f64155aec5005b08) }
 
 var fileDescriptor_f64155aec5005b08 = []byte{
-	// 830 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x74, 0x54, 0xcf, 0x6e, 0x23, 0x35,
-	0x18, 0x6f, 0x68, 0x5a, 0x52, 0x27, 0xd9, 0x26, 0x4e, 0xda, 0x78, 0x97, 0x25, 0x44, 0x70, 0xa9,
-	0x84, 0x36, 0xa3, 0x2d, 0x07, 0x24, 0x10, 0x48, 0x6d, 0x90, 0x2a, 0x0a, 0x2b, 0xad, 0x26, 0x15,
-	0x48, 0x5c, 0x2c, 0x67, 0xc6, 0x9a, 0x58, 0x3b, 0x33, 0xce, 0xfa, 0x73, 0x06, 0xf2, 0x16, 0x3c,
-	0x0c, 0x0f, 0xb1, 0xc7, 0x15, 0x27, 0x4e, 0x08, 0xb5, 0x0f, 0xc2, 0xca, 0x1e, 0x4f, 0xc6, 0x6d,
-	0x76, 0x6f, 0xf6, 0xef, 0xdf, 0xf7, 0xf9, 0x1b, 0x8f, 0xd1, 0x28, 0x16, 0xa0, 0x95, 0x0c, 0x8a,
-	0xf3, 0x20, 0xe1, 0x39, 0x07, 0x01, 0xd3, 0x95, 0x92, 0x5a, 0xe2, 0xa3, 0x92, 0x98, 0x16, 0xe7,
-	0x4f, 0x4e, 0x59, 0x14, 0x71, 0x80, 0xa0, 0x78, 0x1e, 0x94, 0xab, 0x52, 0xf2, 0xe4, 0x71, 0x24,
-	0x21, 0x93, 0x40, 0xed, 0x2e, 0x28, 0x37, 0x15, 0x55, 0xc7, 0x46, 0x4b, 0x96, 0xa6, 0x3c, 0x4f,
-	0xb8, 0xa3, 0x4e, 0x3c, 0x2a, 0x65, 0x22, 0x73, 0xf0, 0xd3, 0x1a, 0xb6, 0x2b, 0xb1, 0x58, 0x6b,
-	0x21, 0x73, 0xc7, 0x9e, 0xd6, 0xec, 0x8a, 0x29, 0x96, 0x55, 0x75, 0x48, 0x8d, 0x2b, 0x9e, 0x98,
-	0xf5, 0xc6, 0x31, 0xc3, 0x9a, 0x29, 0xa4, 0xae, 0x8a, 0x0f, 0x13, 0x99, 0xc8, 0xb2, 0x5f, 0xb3,
-	0x2a, 0xd1, 0xcf, 0xff, 0x47, 0xa8, 0x73, 0x55, 0x9e, 0x7e, 0xae, 0x99, 0xe6, 0x38, 0x40, 0x87,
-	0x65, 0x19, 0xd2, 0x98, 0x34, 0xce, 0xda, 0xe7, 0xfd, 0xe9, 0x76, 0x1a, 0xd3, 0x97, 0x96, 0xb8,
-	0x6c, 0xbe, 0xf9, 0xf7, 0xb3, 0xbd, 0xd0, 0xc9, 0xf0, 0x05, 0x3a, 0xd6, 0x6a, 0x0d, 0x9a, 0xc7,
-	0x34, 0xe3, 0xd9, 0x82, 0x2b, 0x20, 0x1f, 0x4d, 0xf6, 0xcf, 0x8e, 0x2e, 0xc9, 0xdf, 0x7f, 0x3d,
-	0x1b, 0xba, 0xd1, 0x5c, 0xc4, 0xb1, 0xe2, 0x00, 0x73, 0xad, 0x44, 0x9e, 0x84, 0x8f, 0x9c, 0xe1,
-	0x45, 0xa9, 0xc7, 0x53, 0x74, 0x98, 0x28, 0x96, 0x6b, 0x20, 0xfb, 0x93, 0xfd, 0xb3, 0xf6, 0x79,
-	0x6f, 0xea, 0x86, 0x5d, 0x3c, 0x9f, 0x5e, 0x19, 0xa2, 0x2a, 0x59, 0xaa, 0xf0, 0x25, 0xea, 0x66,
-	0x32, 0x5e, 0xa7, 0x9c, 0x6a, 0xa9, 0x59, 0x0a, 0xe4, 0xc0, 0xb6, 0x3a, 0xf2, 0x5a, 0x7d, 0x61,
-	0xf9, 0x1b, 0x4b, 0x3b, 0x77, 0x27, 0xf3, 0x30, 0x7c, 0x85, 0xda, 0x7a, 0xb3, 0xe2, 0x14, 0xcc,
-	0xa9, 0x81, 0x1c, 0xda, 0xc2, 0x13, 0x2f, 0xe1, 0x07, 0xef, 0x53, 0xdc, 0x6c, 0x56, 0xdc, 0x8e,
-	0xc7, 0x45, 0x21, 0x5d, 0x01, 0x80, 0xbf, 0x46, 0x47, 0x90, 0xb3, 0x15, 0x2c, 0xa5, 0x06, 0xd2,
-	0xb2, 0x31, 0x03, 0x2f, 0x66, 0xee, 0x38, 0xe7, 0xac, 0xb5, 0x78, 0x86, 0xba, 0xfe, 0xe7, 0x06,
-	0x72, 0x64, 0xcd, 0xa3, 0x0f, 0xf4, 0xe0, 0x02, 0xee, 0x7b, 0xf0, 0x1c, 0x0d, 0x7c, 0x80, 0x2a,
-	0xb9, 0xce, 0x63, 0x20, 0xc8, 0x46, 0x3d, 0xfd, 0x40, 0x54, 0x68, 0x44, 0x2e, 0x0f, 0xc7, 0x0f,
-	0x09, 0xc0, 0x5f, 0xa2, 0x03, 0x73, 0x71, 0x80, 0xb4, 0x6d, 0xcc, 0xb1, 0x17, 0xf3, 0x8b, 0xdc,
-	0x0e, 0xa1, 0xd4, 0xe0, 0x6f, 0x51, 0xdb, 0x2c, 0x62, 0xaa, 0xa4, 0x99, 0x40, 0xc7, 0x5a, 0x86,
-	0x0f, 0x2c, 0x71, 0x28, 0xb7, 0x23, 0x40, 0x45, 0x05, 0x00, 0xfe, 0x0e, 0x75, 0x8c, 0x8d, 0x6a,
-	0x96, 0xa6, 0x82, 0x03, 0xe9, 0xee, 0xb8, 0x8d, 0xee, 0x86, 0xa5, 0xe9, 0xc6, 0xb9, 0xdb, 0xca,
-	0x01, 0x82, 0x9b, 0xbb, 0xd7, 0x35, 0xce, 0x0d, 0x55, 0x3c, 0x92, 0x2a, 0x06, 0xf2, 0xc8, 0xfa,
-	0x4f, 0x3d, 0xbf, 0xf5, 0x86, 0x96, 0xae, 0xee, 0x81, 0xae, 0x21, 0x1b, 0x61, 0xfa, 0xa1, 0x91,
-	0x5c, 0xe7, 0xda, 0x5c, 0xde, 0xe3, 0x9d, 0x08, 0x73, 0x80, 0x59, 0x49, 0x57, 0x11, 0x45, 0x0d,
-	0x01, 0xfe, 0x09, 0xf5, 0x6d, 0x44, 0x2a, 0x32, 0xa1, 0xa9, 0x62, 0x02, 0x38, 0x90, 0x9e, 0x8d,
-	0x79, 0xfc, 0x20, 0xe6, 0x67, 0x23, 0x09, 0x8d, 0xc2, 0x25, 0x1d, 0x17, 0xf7, 0xd0, 0xaa, 0x1f,
-	0x91, 0x27, 0x94, 0x25, 0xdc, 0xfc, 0x12, 0xfd, 0xf7, 0xf5, 0x23, 0xf2, 0xe4, 0xc2, 0xd0, 0x5e,
-	0x3f, 0x15, 0x04, 0xf8, 0x57, 0x74, 0x62, 0xbd, 0x34, 0x5a, 0xb2, 0x3c, 0xf1, 0x8e, 0x86, 0x6d,
-	0xd4, 0xa7, 0x5e, 0x94, 0x75, 0xcc, 0xac, 0xec, 0xfe, 0x09, 0x07, 0x6c, 0x87, 0x01, 0xfc, 0x0d,
-	0x42, 0xdb, 0x27, 0x0d, 0xc8, 0x60, 0xe7, 0x5b, 0xcd, 0x2a, 0xb2, 0xfa, 0xd2, 0xb5, 0x1a, 0xbf,
-	0x44, 0x78, 0xbb, 0xa3, 0xb0, 0x5e, 0xad, 0xa4, 0xd2, 0x40, 0x86, 0x36, 0xe3, 0x93, 0xf7, 0x65,
-	0xcc, 0x4b, 0x8d, 0x8b, 0xea, 0x47, 0x0f, 0x70, 0xc0, 0x5f, 0xa0, 0xae, 0x97, 0xc8, 0x5f, 0x93,
-	0x93, 0x49, 0xe3, 0xac, 0x19, 0x76, 0x6a, 0x25, 0x7f, 0x8d, 0xbf, 0x47, 0x1d, 0xfb, 0xd4, 0xd2,
-	0x68, 0xb9, 0xce, 0x5f, 0x01, 0x21, 0xb6, 0xe0, 0x89, 0x5f, 0xd0, 0xd0, 0x33, 0xc3, 0x56, 0x37,
-	0x2c, 0xda, 0x22, 0x70, 0xdd, 0x6c, 0x35, 0x7b, 0x07, 0xd7, 0xcd, 0xd6, 0xc7, 0xbd, 0xd6, 0x75,
-	0xb3, 0x75, 0xda, 0x1b, 0x5d, 0x37, 0x5b, 0xa3, 0x1e, 0x09, 0xfb, 0x3c, 0x13, 0x00, 0xe6, 0x8f,
-	0x03, 0xae, 0xcd, 0xec, 0x21, 0xc4, 0x2c, 0x4d, 0xa4, 0x12, 0x7a, 0x99, 0xd1, 0x82, 0x2b, 0xc3,
-	0x41, 0xd8, 0xf9, 0xdd, 0xf4, 0xa2, 0xe9, 0x52, 0xa6, 0x31, 0x84, 0x03, 0x6f, 0x47, 0x97, 0x02,
-	0xb4, 0x54, 0x9b, 0xcb, 0x1f, 0xdf, 0xdc, 0x8e, 0x1b, 0x6f, 0x6f, 0xc7, 0x8d, 0xff, 0x6e, 0xc7,
-	0x8d, 0x3f, 0xef, 0xc6, 0x7b, 0x6f, 0xef, 0xc6, 0x7b, 0xff, 0xdc, 0x8d, 0xf7, 0x7e, 0x0b, 0x12,
-	0xa1, 0x97, 0xeb, 0xc5, 0x34, 0x92, 0x59, 0x90, 0xcb, 0x98, 0xa7, 0x6c, 0x01, 0xcf, 0x20, 0x7e,
-	0xb5, 0xdd, 0x04, 0x7f, 0x04, 0xee, 0xa9, 0x37, 0xef, 0x11, 0x2c, 0x0e, 0xed, 0x9b, 0xfe, 0xd5,
-	0xbb, 0x00, 0x00, 0x00, 0xff, 0xff, 0x0e, 0x49, 0x1e, 0xa9, 0xda, 0x06, 0x00, 0x00,
+	// 861 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x74, 0x95, 0x41, 0x6f, 0xdb, 0x36,
+	0x14, 0xc7, 0xe3, 0xc5, 0x49, 0x1d, 0xc6, 0x6e, 0x6c, 0xda, 0x89, 0xd9, 0xac, 0xf3, 0x82, 0xed,
+	0x12, 0x60, 0xa8, 0xb5, 0x66, 0x87, 0x01, 0x03, 0x36, 0x20, 0xf1, 0x86, 0x60, 0x06, 0x86, 0x05,
+	0x72, 0xd0, 0x02, 0xbb, 0x08, 0xb4, 0x44, 0xc8, 0x44, 0x25, 0x51, 0xe5, 0xa3, 0xbc, 0xf9, 0x1b,
+	0xec, 0xb8, 0x0f, 0xb3, 0x0f, 0xd1, 0x63, 0xb1, 0xd3, 0x4e, 0xc3, 0x90, 0x7c, 0x91, 0x42, 0x14,
+	0x69, 0xd1, 0x71, 0x73, 0x13, 0xdf, 0xff, 0xff, 0x7e, 0xef, 0xf1, 0xe1, 0x49, 0x42, 0xc3, 0x88,
+	0x83, 0x92, 0xc2, 0x5b, 0x5e, 0x78, 0x31, 0xcb, 0x18, 0x70, 0x18, 0xe7, 0x52, 0x28, 0x81, 0x0f,
+	0x2a, 0x61, 0xbc, 0xbc, 0x38, 0x3d, 0xa1, 0x61, 0xc8, 0x00, 0xbc, 0xe5, 0x4b, 0xaf, 0x7a, 0xaa,
+	0x2c, 0xa7, 0xcf, 0x42, 0x01, 0xa9, 0x80, 0x40, 0x9f, 0xbc, 0xea, 0x60, 0xa5, 0x1a, 0x1b, 0x2e,
+	0x68, 0x92, 0xb0, 0x2c, 0x66, 0x46, 0x3a, 0x76, 0xa4, 0x84, 0xf2, 0xd4, 0x84, 0x9f, 0xd7, 0x61,
+	0xfd, 0xc4, 0xe7, 0x85, 0xe2, 0x22, 0x33, 0xea, 0x49, 0xad, 0xe6, 0x54, 0xd2, 0xd4, 0xd6, 0x21,
+	0x75, 0x5c, 0xb2, 0xb8, 0x7c, 0x5e, 0x19, 0x65, 0x50, 0x2b, 0x4b, 0xa1, 0x6c, 0xf1, 0x41, 0x2c,
+	0x62, 0x51, 0xf5, 0x5b, 0x3e, 0x55, 0xd1, 0x2f, 0xfe, 0x6c, 0xa3, 0xf6, 0x75, 0x75, 0xfb, 0x99,
+	0xa2, 0x8a, 0x61, 0x0f, 0xed, 0x57, 0x65, 0x48, 0xe3, 0xac, 0x71, 0x7e, 0x78, 0xd1, 0x1b, 0xaf,
+	0xa7, 0x31, 0xbe, 0xd1, 0xc2, 0x55, 0xf3, 0xdd, 0x7f, 0x9f, 0xef, 0xf8, 0xc6, 0x86, 0x7f, 0x42,
+	0x3d, 0x25, 0x0b, 0x50, 0x2c, 0x0a, 0x44, 0xce, 0x24, 0x55, 0x42, 0x02, 0xf9, 0xe4, 0x6c, 0xf7,
+	0xfc, 0xe0, 0x8a, 0xfc, 0xf3, 0xf7, 0x8b, 0x81, 0x19, 0xce, 0x65, 0x14, 0x49, 0x06, 0x30, 0x53,
+	0x92, 0x67, 0xb1, 0xdf, 0x35, 0x29, 0xbf, 0xda, 0x0c, 0x3c, 0x46, 0xfb, 0xb1, 0xa4, 0x99, 0x02,
+	0xb2, 0x7b, 0xb6, 0x7b, 0x7e, 0x78, 0xd1, 0x1d, 0x9b, 0x81, 0x2f, 0x5f, 0x8e, 0xaf, 0x4b, 0xc1,
+	0x96, 0xad, 0x5c, 0xf8, 0x0a, 0x75, 0x52, 0x11, 0x15, 0x09, 0x0b, 0x94, 0x50, 0x34, 0x01, 0xb2,
+	0xa7, 0xdb, 0x1d, 0x3a, 0xed, 0xfe, 0xa2, 0xf5, 0x5b, 0x2d, 0x9b, 0xec, 0x76, 0xea, 0xc4, 0xf0,
+	0x0d, 0xc2, 0xee, 0xc0, 0x03, 0xb5, 0xca, 0x19, 0x90, 0x7d, 0x5d, 0xff, 0x53, 0x07, 0xf4, 0xa3,
+	0x63, 0xba, 0x5d, 0xe5, 0xcc, 0xc0, 0x7a, 0xd1, 0x83, 0x38, 0xe0, 0x6f, 0xd1, 0x01, 0x64, 0x34,
+	0x87, 0x85, 0x50, 0x40, 0x5a, 0x1a, 0xd4, 0x77, 0x40, 0x33, 0xa3, 0x19, 0x40, 0xed, 0xc5, 0x13,
+	0xd4, 0x71, 0x69, 0x40, 0x0e, 0x74, 0xf2, 0xf0, 0x91, 0x2e, 0x0c, 0x60, 0x33, 0x07, 0xcf, 0x50,
+	0x7f, 0xe3, 0x3e, 0x52, 0x14, 0x59, 0x04, 0x04, 0x69, 0xd4, 0xf3, 0x47, 0x50, 0x7e, 0x69, 0x32,
+	0xbc, 0x8d, 0x71, 0x68, 0x01, 0xf0, 0x57, 0x68, 0xaf, 0xdc, 0x22, 0x20, 0x87, 0x1a, 0x73, 0xe4,
+	0x60, 0x5e, 0x09, 0x65, 0x67, 0x51, 0x79, 0xf0, 0x35, 0x3a, 0x0a, 0x69, 0x16, 0xf1, 0x88, 0x2a,
+	0x16, 0x48, 0x51, 0x4e, 0xa1, 0xad, 0xd3, 0x88, 0x93, 0x36, 0xb1, 0x0e, 0x5f, 0xac, 0x47, 0xf1,
+	0x34, 0x74, 0x83, 0x80, 0xbf, 0x47, 0xed, 0x32, 0x3d, 0x50, 0x34, 0x49, 0x38, 0x03, 0xd2, 0xd1,
+	0x94, 0x81, 0x43, 0x29, 0x7d, 0xb7, 0x34, 0x49, 0x56, 0x86, 0x70, 0x28, 0x4d, 0x80, 0x33, 0xc0,
+	0x5f, 0xa3, 0x27, 0x36, 0xf3, 0xa9, 0x59, 0xa7, 0x3a, 0xd3, 0xcd, 0xb2, 0x36, 0x7c, 0x89, 0x3a,
+	0xe5, 0x15, 0x82, 0x50, 0x14, 0x99, 0x62, 0x12, 0xc8, 0x91, 0xce, 0x3b, 0x79, 0x70, 0xdd, 0x49,
+	0x25, 0xdb, 0x75, 0x5a, 0xd6, 0x21, 0x8b, 0xe0, 0x59, 0x1c, 0xd0, 0x98, 0x95, 0x9b, 0xdc, 0xfb,
+	0x18, 0x82, 0x67, 0xf1, 0x65, 0x29, 0x3b, 0x08, 0x1b, 0x02, 0xfc, 0x1a, 0x1d, 0xeb, 0xdc, 0x20,
+	0x5c, 0xd0, 0x2c, 0x76, 0xba, 0xc1, 0x1a, 0xf5, 0x99, 0x83, 0xd2, 0x19, 0x13, 0x6d, 0xdb, 0x6c,
+	0xaa, 0x4f, 0xb7, 0x14, 0xc0, 0xdf, 0x21, 0xb4, 0xfe, 0x1a, 0x01, 0xe9, 0x6f, 0x4d, 0x73, 0x62,
+	0x45, 0x03, 0x71, 0xdc, 0xf8, 0x15, 0x1a, 0xac, 0x4f, 0x01, 0x14, 0x79, 0x2e, 0xa4, 0xee, 0x69,
+	0xb0, 0xd5, 0xd3, 0x9a, 0x32, 0xb3, 0x2e, 0xdb, 0x53, 0xb8, 0xa5, 0x00, 0xfe, 0x12, 0x75, 0x1c,
+	0x2e, 0x7b, 0x4b, 0x8e, 0xcf, 0x1a, 0xe7, 0x4d, 0xbf, 0x5d, 0x7b, 0xd9, 0x5b, 0xfc, 0x03, 0x6a,
+	0xeb, 0x6f, 0x65, 0x10, 0x2e, 0x8a, 0xec, 0x0d, 0x10, 0xa2, 0x8b, 0x1e, 0xbb, 0x45, 0x4b, 0x79,
+	0x52, 0xaa, 0x76, 0x13, 0xc2, 0x75, 0x04, 0xf0, 0xed, 0x83, 0x77, 0x42, 0x6b, 0x40, 0x9e, 0x6d,
+	0xf5, 0xee, 0xbe, 0x13, 0x1a, 0x09, 0x1f, 0x7b, 0x29, 0x2a, 0x05, 0xbf, 0x46, 0x83, 0x0d, 0x6a,
+	0x2e, 0x8b, 0x8c, 0x67, 0x31, 0x39, 0xd5, 0xd8, 0xd1, 0x23, 0xd8, 0x9b, 0xca, 0x65, 0x67, 0x12,
+	0x6d, 0x4b, 0xd3, 0x66, 0xab, 0xd9, 0xdd, 0x9b, 0x36, 0x5b, 0x4f, 0xba, 0xad, 0x69, 0xb3, 0xd5,
+	0xed, 0xf6, 0xa6, 0xcd, 0xd6, 0x49, 0x77, 0x38, 0x6d, 0xb6, 0x86, 0x5d, 0xe2, 0xf7, 0x58, 0xca,
+	0x01, 0xca, 0x82, 0xc0, 0x54, 0xb9, 0x36, 0xe0, 0x63, 0x9a, 0xc4, 0x42, 0x72, 0xb5, 0x48, 0x83,
+	0x25, 0x93, 0xa5, 0x06, 0x7e, 0x4f, 0x6f, 0x72, 0xc2, 0x53, 0xae, 0x02, 0x49, 0x39, 0x30, 0xf0,
+	0xdb, 0xbf, 0x97, 0x33, 0x55, 0xc1, 0x42, 0x24, 0x11, 0xf8, 0x7d, 0xe7, 0x14, 0x2c, 0x38, 0x28,
+	0x21, 0x57, 0x57, 0x3f, 0xbf, 0xbb, 0x1b, 0x35, 0xde, 0xdf, 0x8d, 0x1a, 0xff, 0xdf, 0x8d, 0x1a,
+	0x7f, 0xdd, 0x8f, 0x76, 0xde, 0xdf, 0x8f, 0x76, 0xfe, 0xbd, 0x1f, 0xed, 0xfc, 0xe6, 0xc5, 0x5c,
+	0x2d, 0x8a, 0xf9, 0x38, 0x14, 0xa9, 0x97, 0x89, 0x88, 0x25, 0x74, 0x0e, 0x2f, 0x20, 0x7a, 0xb3,
+	0x3e, 0x78, 0x7f, 0x78, 0xe6, 0x9f, 0xa3, 0x3f, 0xa1, 0xf3, 0x7d, 0xfd, 0x73, 0xf9, 0xe6, 0x43,
+	0x00, 0x00, 0x00, 0xff, 0xff, 0xc5, 0xf2, 0x30, 0xe2, 0x63, 0x07, 0x00, 0x00,
 }
 
 func (m *GenesisState) Marshal() (dAtA []byte, err error) {
@@ -343,6 +360,38 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if len(m.DistributionPruning) > 0 {
+		for iNdEx := len(m.DistributionPruning) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.DistributionPruning[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintGenesis(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1
+			i--
+			dAtA[i] = 0xd2
+		}
+	}
+	if len(m.DistributionClaims) > 0 {
+		for iNdEx := len(m.DistributionClaims) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.DistributionClaims[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintGenesis(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x1
+			i--
+			dAtA[i] = 0xca
+		}
+	}
 	if len(m.ClaimChunks) > 0 {
 		for iNdEx := len(m.ClaimChunks) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -366,10 +415,10 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0xa8
 	}
-	if len(m.ChallengeSupports) > 0 {
-		for iNdEx := len(m.ChallengeSupports) - 1; iNdEx >= 0; iNdEx-- {
+	if len(m.ChallengeSupporters) > 0 {
+		for iNdEx := len(m.ChallengeSupporters) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.ChallengeSupports[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.ChallengeSupporters[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -430,22 +479,6 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x8a
 		}
 	}
-	if len(m.VoteLimitRaises) > 0 {
-		for iNdEx := len(m.VoteLimitRaises) - 1; iNdEx >= 0; iNdEx-- {
-			{
-				size, err := m.VoteLimitRaises[iNdEx].MarshalToSizedBuffer(dAtA[:i])
-				if err != nil {
-					return 0, err
-				}
-				i -= size
-				i = encodeVarintGenesis(dAtA, i, uint64(size))
-			}
-			i--
-			dAtA[i] = 0x1
-			i--
-			dAtA[i] = 0x82
-		}
-	}
 	if len(m.VoteCounters) > 0 {
 		for iNdEx := len(m.VoteCounters) - 1; iNdEx >= 0; iNdEx-- {
 			{
@@ -460,10 +493,10 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x7a
 		}
 	}
-	if len(m.TallyRecords) > 0 {
-		for iNdEx := len(m.TallyRecords) - 1; iNdEx >= 0; iNdEx-- {
+	if len(m.Tallies) > 0 {
+		for iNdEx := len(m.Tallies) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.TallyRecords[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.Tallies[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -488,10 +521,10 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x6a
 		}
 	}
-	if len(m.VotedRoots) > 0 {
-		for iNdEx := len(m.VotedRoots) - 1; iNdEx >= 0; iNdEx-- {
+	if len(m.CandidateRoots) > 0 {
+		for iNdEx := len(m.CandidateRoots) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.VotedRoots[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.CandidateRoots[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -558,10 +591,10 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x42
 		}
 	}
-	if len(m.TypeStates) > 0 {
-		for iNdEx := len(m.TypeStates) - 1; iNdEx >= 0; iNdEx-- {
+	if len(m.DistributionTypes) > 0 {
+		for iNdEx := len(m.DistributionTypes) - 1; iNdEx >= 0; iNdEx-- {
 			{
-				size, err := m.TypeStates[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				size, err := m.DistributionTypes[iNdEx].MarshalToSizedBuffer(dAtA[:i])
 				if err != nil {
 					return 0, err
 				}
@@ -596,11 +629,11 @@ func (m *GenesisState) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			dAtA[i] = 0x1a
 		}
 	}
-	if len(m.TrustedMembers) > 0 {
-		for iNdEx := len(m.TrustedMembers) - 1; iNdEx >= 0; iNdEx-- {
-			i -= len(m.TrustedMembers[iNdEx])
-			copy(dAtA[i:], m.TrustedMembers[iNdEx])
-			i = encodeVarintGenesis(dAtA, i, uint64(len(m.TrustedMembers[iNdEx])))
+	if len(m.TrustedOperators) > 0 {
+		for iNdEx := len(m.TrustedOperators) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.TrustedOperators[iNdEx])
+			copy(dAtA[i:], m.TrustedOperators[iNdEx])
+			i = encodeVarintGenesis(dAtA, i, uint64(len(m.TrustedOperators[iNdEx])))
 			i--
 			dAtA[i] = 0x12
 		}
@@ -637,8 +670,8 @@ func (m *GenesisState) Size() (n int) {
 	_ = l
 	l = m.Params.Size()
 	n += 1 + l + sovGenesis(uint64(l))
-	if len(m.TrustedMembers) > 0 {
-		for _, s := range m.TrustedMembers {
+	if len(m.TrustedOperators) > 0 {
+		for _, s := range m.TrustedOperators {
 			l = len(s)
 			n += 1 + l + sovGenesis(uint64(l))
 		}
@@ -651,8 +684,8 @@ func (m *GenesisState) Size() (n int) {
 	}
 	l = m.ModuleTotals.Size()
 	n += 1 + l + sovGenesis(uint64(l))
-	if len(m.TypeStates) > 0 {
-		for _, e := range m.TypeStates {
+	if len(m.DistributionTypes) > 0 {
+		for _, e := range m.DistributionTypes {
 			l = e.Size()
 			n += 1 + l + sovGenesis(uint64(l))
 		}
@@ -681,8 +714,8 @@ func (m *GenesisState) Size() (n int) {
 			n += 1 + l + sovGenesis(uint64(l))
 		}
 	}
-	if len(m.VotedRoots) > 0 {
-		for _, e := range m.VotedRoots {
+	if len(m.CandidateRoots) > 0 {
+		for _, e := range m.CandidateRoots {
 			l = e.Size()
 			n += 1 + l + sovGenesis(uint64(l))
 		}
@@ -693,8 +726,8 @@ func (m *GenesisState) Size() (n int) {
 			n += 1 + l + sovGenesis(uint64(l))
 		}
 	}
-	if len(m.TallyRecords) > 0 {
-		for _, e := range m.TallyRecords {
+	if len(m.Tallies) > 0 {
+		for _, e := range m.Tallies {
 			l = e.Size()
 			n += 1 + l + sovGenesis(uint64(l))
 		}
@@ -703,12 +736,6 @@ func (m *GenesisState) Size() (n int) {
 		for _, e := range m.VoteCounters {
 			l = e.Size()
 			n += 1 + l + sovGenesis(uint64(l))
-		}
-	}
-	if len(m.VoteLimitRaises) > 0 {
-		for _, e := range m.VoteLimitRaises {
-			l = e.Size()
-			n += 2 + l + sovGenesis(uint64(l))
 		}
 	}
 	if len(m.VotingAgents) > 0 {
@@ -729,8 +756,8 @@ func (m *GenesisState) Size() (n int) {
 			n += 2 + l + sovGenesis(uint64(l))
 		}
 	}
-	if len(m.ChallengeSupports) > 0 {
-		for _, e := range m.ChallengeSupports {
+	if len(m.ChallengeSupporters) > 0 {
+		for _, e := range m.ChallengeSupporters {
 			l = e.Size()
 			n += 2 + l + sovGenesis(uint64(l))
 		}
@@ -740,6 +767,18 @@ func (m *GenesisState) Size() (n int) {
 	}
 	if len(m.ClaimChunks) > 0 {
 		for _, e := range m.ClaimChunks {
+			l = e.Size()
+			n += 2 + l + sovGenesis(uint64(l))
+		}
+	}
+	if len(m.DistributionClaims) > 0 {
+		for _, e := range m.DistributionClaims {
+			l = e.Size()
+			n += 2 + l + sovGenesis(uint64(l))
+		}
+	}
+	if len(m.DistributionPruning) > 0 {
+		for _, e := range m.DistributionPruning {
 			l = e.Size()
 			n += 2 + l + sovGenesis(uint64(l))
 		}
@@ -817,7 +856,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TrustedMembers", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field TrustedOperators", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -845,7 +884,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.TrustedMembers = append(m.TrustedMembers, string(dAtA[iNdEx:postIndex]))
+			m.TrustedOperators = append(m.TrustedOperators, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -916,7 +955,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 6:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TypeStates", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionTypes", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -943,8 +982,8 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.TypeStates = append(m.TypeStates, DistributionTypeState{})
-			if err := m.TypeStates[len(m.TypeStates)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.DistributionTypes = append(m.DistributionTypes, DistributionType{})
+			if err := m.DistributionTypes[len(m.DistributionTypes)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1086,7 +1125,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 12:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field VotedRoots", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field CandidateRoots", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -1113,8 +1152,8 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.VotedRoots = append(m.VotedRoots, VotedRoot{})
-			if err := m.VotedRoots[len(m.VotedRoots)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.CandidateRoots = append(m.CandidateRoots, CandidateRoot{})
+			if err := m.CandidateRoots[len(m.CandidateRoots)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1154,7 +1193,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 14:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field TallyRecords", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Tallies", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -1181,8 +1220,8 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.TallyRecords = append(m.TallyRecords, TallyRecord{})
-			if err := m.TallyRecords[len(m.TallyRecords)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.Tallies = append(m.Tallies, Tally{})
+			if err := m.Tallies[len(m.Tallies)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1217,40 +1256,6 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			}
 			m.VoteCounters = append(m.VoteCounters, VoteCounter{})
 			if err := m.VoteCounters[len(m.VoteCounters)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			iNdEx = postIndex
-		case 16:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field VoteLimitRaises", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowGenesis
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthGenesis
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthGenesis
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.VoteLimitRaises = append(m.VoteLimitRaises, VoteLimitRaise{})
-			if err := m.VoteLimitRaises[len(m.VoteLimitRaises)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1358,7 +1363,7 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 20:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ChallengeSupports", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ChallengeSupporters", wireType)
 			}
 			var msglen int
 			for shift := uint(0); ; shift += 7 {
@@ -1385,8 +1390,8 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.ChallengeSupports = append(m.ChallengeSupports, ChallengeSupport{})
-			if err := m.ChallengeSupports[len(m.ChallengeSupports)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+			m.ChallengeSupporters = append(m.ChallengeSupporters, ChallengeSupporter{})
+			if err := m.ChallengeSupporters[len(m.ChallengeSupporters)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -1440,6 +1445,74 @@ func (m *GenesisState) Unmarshal(dAtA []byte) error {
 			}
 			m.ClaimChunks = append(m.ClaimChunks, ClaimChunk{})
 			if err := m.ClaimChunks[len(m.ClaimChunks)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 25:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionClaims", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionClaims = append(m.DistributionClaims, DistributionClaims{})
+			if err := m.DistributionClaims[len(m.DistributionClaims)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 26:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DistributionPruning", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowGenesis
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthGenesis
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.DistributionPruning = append(m.DistributionPruning, DistributionPruning{})
+			if err := m.DistributionPruning[len(m.DistributionPruning)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex

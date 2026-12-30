@@ -8,31 +8,6 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
 
-// DistributionType is a distribution type as the algorithms in a network's
-// code give it (D-137, D-192): its id, and its first and last dates worked
-// out from the algorithms. It is never stored, and changes only in a
-// software upgrade. Its emission limits are the network's limit rules
-// (D-61). Its reward types are listed by each algorithm that lists it.
-message DistributionType {
-  // id matches [a-z0-9_]{1,32}, for example "network".
-  string id = 1;
-  // 2 held description. A distribution type is only its id (D-195).
-  reserved 2;
-  reserved "description";
-  // start_day is the type's first date, as a Unix day number: the effective
-  // date of the first algorithm that lists it. It cannot change once the
-  // type has distributions.
-  uint32 start_day = 3;
-  // end_day, when not 0, is the type's last date: the day before the first
-  // later algorithm that leaves it out. No distribution is created after it,
-  // and its existing dates carry on.
-  uint32 end_day = 4;
-  // 5 held reward_types. A type's reward types are listed by each algorithm
-  // (D-192).
-  reserved 5;
-  reserved "reward_types";
-}
-
 // AttributeKind is the kind of a reward type's attribute field (Tree format,
 // Attribute kinds).
 enum AttributeKind {
@@ -112,42 +87,48 @@ message Algorithm {
   repeated AlgorithmDistributionType distribution_types = 3 [(gogoproto.nullable) = false];
 }
 
-// DistributionTypeState is what changes about a distribution type while the
-// chain runs: where its walk starts (D-125) and its pause (D-127). Key
-// distribution_type. It is written when the module first sees the type.
-message DistributionTypeState {
-  // distribution_type is the type's id.
-  string distribution_type = 1;
+// TreeFormat is one SDK Tree Format version in a network's list, with the
+// first date it applies to (D-173). Like an algorithm it is defined in the
+// network's code, never stored, and changes only in a software upgrade. The
+// version for a date is the one with the latest effective date on or before
+// it, for every distribution type; a date before the first has none.
+message TreeFormat {
+  // number is the SDK Tree Format version, at least 1.
+  uint32 number = 1;
+  // effective_day is the first Unix day the version applies to. Effective
+  // days strictly increase along the list.
+  uint32 effective_day = 2;
+}
+
+// DistributionType is the chain's one record for a distribution type: what
+// changes about it while the chain runs, where its walk starts (D-125) and
+// its pause (D-127). The type itself, with its first and last dates, comes
+// from the algorithms in code (D-137, D-192). Key id. It is written when the
+// module first sees the type, and rewritten when a software upgrade moves the
+// first date of a type that has no distributions.
+message DistributionType {
+  // id is the type, for example "network".
+  string id = 1;
   // last_finalized_day is the type's last finalized date. It starts at the
   // day before the type's first date and is set to each date as it is
   // finalized. The block step walks the type's dates from the day after it.
   // Every date from the first date to it is FINALIZED or CLOSED, and no
-  // later date is.
+  // later date is. Until the first date is finalized it is the day before
+  // that date, which does not mean anything was finalized that day.
   uint32 last_finalized_day = 2;
   // pause is the type's current pause, unset when the type is not paused.
   DistributionTypePause pause = 3;
-  // start_day is the type's first date, worked out from the algorithms in
-  // code, when this record was written, or rewritten after the first date moved before the type had a
-  // distribution. While the chain runs it equals the first date in code. The
-  // block step compares the two to find a moved first date with one read
-  // per type, however many dates are finalized. Added by this plan; the
-  // design's record has no such field.
-  uint32 start_day = 4;
-  // votes_pruned_day is the last date whose votes and vote counters, of
-  // every round, the block step's pruning has removed (Technical reference
-  // 8.6, D-169): no date from start_day to it has a vote or a vote counter.
-  // It starts at start_day - 1, never passes last_finalized_day, and moves
-  // forward as pruning catches up with finalization, so a block with nothing
-  // to prune reads nothing more than this record. Nothing is pruned before a
-  // date is finalized. Added by this plan; the design's record has no such
-  // field.
-  uint32 votes_pruned_day = 5;
-  // closed_days_to_prune counts the type's CLOSED dates that still have claim
-  // chunks: the dates in the module's prune queue for the type. A claim that
-  // closes a date adds it; the block step's pruning removes the date once its
-  // chunks are gone. While it is 0 the pruning reads nothing more than this
-  // record. Added by this plan; the design's record has no such field.
-  uint32 closed_days_to_prune = 6;
+  // 4 held start_day, the first date when the record was written.
+  // last_finalized_day shows a moved first date the same way: until the
+  // first date is finalized it is the day before it.
+  reserved 4;
+  reserved "start_day";
+  // 5 held votes_pruned_day and 6 closed_days_to_prune, which kept the
+  // pruning's progress. Pruning finds its work from the first stored key of
+  // each kind, and records what it pruned per distribution
+  // (DistributionPruning).
+  reserved 5, 6;
+  reserved "votes_pruned_day", "closed_days_to_prune";
 }
 
 // DistributionTypePause is a type's pause. A distribution is paused when its
@@ -165,6 +146,7 @@ message DistributionTypePause {
   ];
   // updated_by is who.
   string updated_by = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // reason is the reason given for that change, if any.
-  string reason = 5;
+  // 5 held reason, which nothing used.
+  reserved 5;
+  reserved "reason";
 }

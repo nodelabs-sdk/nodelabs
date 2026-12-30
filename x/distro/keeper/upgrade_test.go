@@ -14,6 +14,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -40,7 +41,7 @@ func earlierModule(t *testing.T, p *populated) *keepertest.Fixture {
 	t.Helper()
 	f := lifecycleFrom(t, "2026-11-14")
 	f.Ctx = f.Ctx.WithChainID(voteChain).WithBlockHeight(9_600_000).WithBlockTime(at(t, "2026-11-23T03:00:00Z"))
-	f.Bank.Fund(keepertest.ModuleAddress(types.ModuleName).String(), p.Bank.ModuleBalance()...)
+	f.Bank.Fund(keepertest.ModuleAddress(types.BondAccountName).String(), p.Bank.BondBalance()...)
 	store := f.KVStore(f.Ctx)
 	for _, k := range [][]byte{{0x00}, {0x00, 'p', 'a', 'r', 'a', 'm', 's'}, {0x05, 0xff, 0xfe}, {25, 1, 2, 3}, {0xff, 0xff}} {
 		store.Set(k, []byte("from the earlier module"))
@@ -77,10 +78,56 @@ func TestReplaceEarlierModule(t *testing.T) {
 	require.Equal(t, gs, again)
 }
 
+// closingMissedGenesis is gs, the populated chain's export, with network
+// Nov 15 (FINALIZED, three rewards of 70, 20 and 10, the first claimed) given
+// every reward claimed: its claims record, chunk and minted_total as its
+// last claims would leave them, with the end of the block that would close
+// it not run. Genesis validation accepts it (a FINALIZED distribution may
+// have every reward claimed, as when a closing check failed); the audit
+// refuses it with closing_missed, as every closing check holds.
+func closingMissedGenesis(t *testing.T, gs *types.GenesisState) *types.GenesisState {
+	t.Helper()
+	bz, err := gs.Marshal()
+	require.NoError(t, err)
+	out := new(types.GenesisState)
+	require.NoError(t, out.Unmarshal(bz))
+	d15 := day(t, "2026-11-15")
+	edited := 0
+	for i := range out.DistributionClaims {
+		c := &out.DistributionClaims[i]
+		if c.DistributionType == "network" && c.Day == d15 {
+			require.Equal(t, uint64(1), c.ClaimedRewardCount)
+			c.ClaimedRewardCount, c.ClaimedRewardTotal = 3, c.ClaimedRewardTotal.AddRaw(30)
+			edited++
+		}
+	}
+	for i := range out.ClaimChunks {
+		c := &out.ClaimChunks[i]
+		if c.DistributionType == "network" && c.Day == d15 {
+			for _, idx := range []uint64{1, 2} {
+				_, b, mask := types.ChunkOf(idx)
+				c.Bits[b] |= mask
+			}
+			edited++
+		}
+	}
+	require.Equal(t, 2, edited)
+	out.ModuleTotals.MintedTotal = out.ModuleTotals.MintedTotal.AddRaw(30)
+	for _, d := range out.Distributions {
+		if d.DistributionType == "network" && d.Day == d15 {
+			require.Equal(t, types.StatusFinalized, d.Status)
+			require.Equal(t, uint64(3), d.Summary.RewardCount)
+			require.Equal(t, "100", d.Summary.RewardTotal.String())
+		}
+	}
+	return out
+}
+
 // ReplaceEarlierModule refuses a nil genesis, a genesis that fails
-// validation and one InitGenesis refuses (here, the module account holds
-// less than the open challenges' bonds). Each time the store is left exactly
-// as it was, the earlier module's keys included, and nothing is emitted.
+// validation, one InitGenesis refuses (here, the module account holds less
+// than the open challenges' bonds), and one that passes both but fails the
+// audit (closingMissedGenesis). Each time the store is left exactly as it
+// was, the earlier module's keys included, and nothing is emitted.
 func TestReplaceEarlierModuleRefusals(t *testing.T) {
 	p := populatedChain(t)
 	gs, err := p.Keeper.ExportGenesis(p.Ctx)
@@ -88,29 +135,39 @@ func TestReplaceEarlierModuleRefusals(t *testing.T) {
 
 	invalid := *gs
 	invalid.Params.Voting.Agents.MaxPerOperator = 0
+	missed := closingMissedGenesis(t, gs)
+	require.NoError(t, missed.ValidateWithTypes(p.Keeper.TypeDefinitions()), "validation accepts it")
+	_, err = p.ImportFresh(t, missed, p.Bank.BondBalance())
+	require.NoError(t, err, "InitGenesis accepts it")
 
 	for name, tc := range map[string]struct {
-		gs   *types.GenesisState
-		fund bool
-		want error
+		gs       *types.GenesisState
+		fund     bool
+		want     error
+		contains []string
 	}{
 		"nil":            {gs: nil, fund: true, want: types.ErrInvalidConfig},
 		"invalid":        {gs: &invalid, fund: true, want: types.ErrInvalidParams},
 		"bonds not held": {gs: gs, fund: false, want: types.ErrRecordMismatch},
+		"audit refuses": {gs: missed, fund: true, want: types.ErrRecordMismatch,
+			contains: []string{types.AuditClosingMissed + ": ", "network 2026-11-15 is FINALIZED with every reward claimed"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := earlierModule(t, p)
 			if !tc.fund {
-				mod := keepertest.ModuleAddress(types.ModuleName)
-				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.ModuleName, sdk.AccAddress(mod.Bytes()[:19]),
-					f.Bank.ModuleBalance()))
+				mod := keepertest.ModuleAddress(types.BondAccountName)
+				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.BondAccountName, sdk.AccAddress(mod.Bytes()[:19]),
+					f.Bank.BondBalance()))
 			}
 			before := rawStore(t, f, f.Ctx)
 			ctx := f.Ctx.WithEventManager(sdk.NewEventManager())
 			var err error
 			r := storeReads(t, f, func() { err = f.Keeper.ReplaceEarlierModule(ctx, tc.gs) })
 			require.ErrorIs(t, err, tc.want)
-			if tc.fund {
+			for _, c := range tc.contains {
+				require.ErrorContains(t, err, c)
+			}
+			if tc.fund && tc.gs != missed {
 				require.Zero(t, r.Entries, "a genesis refused by validation costs no walk of the old store")
 			}
 			require.Equal(t, before, rawStore(t, f, f.Ctx), "the store is unchanged")
@@ -240,7 +297,7 @@ func TestCorrectSnapshot(t *testing.T) {
 		require.Equal(t, old-1, snapshotOf(t, lc.Fixture, date).Height)
 		ev := eventsOf(ctx, types.EventTypeSnapshotCorrected)
 		require.Len(t, ev, 1)
-		require.Equal(t, date, attr(t, ev[0], types.AttributeKeyDay))
+		require.Equal(t, date, attr(t, ev[0], types.AttributeKeyDate))
 		require.Equal(t, strconv.FormatInt(old-1, 10), attr(t, ev[0], types.AttributeKeySnapshotHeight))
 		require.Equal(t, strconv.FormatInt(old, 10), attr(t, ev[0], types.AttributeKeyPreviousSnapshotHeight))
 	}
@@ -258,14 +315,14 @@ func TestCorrectSnapshot(t *testing.T) {
 	// height, and genesis accepts it.
 	ctx = lc.tx(t, "2026-11-22T03:00:00Z")
 	for _, date := range dates(t, "2026-11-16", "2026-11-20") {
-		require.NoError(t, lc.reset(ctx, date, "snapshot corrected"), date)
+		require.NoError(t, lc.reset(ctx, date), date)
 	}
 	lc.run(t, at(t, "2026-11-22T04:00:02Z"), at(t, "2026-11-27T00:00:00Z"), time.Hour, nil)
 	d := lc.dist(t, "2026-11-17")
 	require.Equal(t, uint32(2), d.Round)
 	require.Contains(t, []types.DistributionStatus{types.StatusApproved, types.StatusFinalized}, d.Status)
 	require.Equal(t, snapshotOf(t, lc.Fixture, "2026-11-17").Height, d.Summary.SnapshotHeight, "approved at the corrected height")
-	r1, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-17"), uint32(1), approved.ApprovedRoot))
+	r1, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4("network", day(t, "2026-11-17"), uint32(1), approved.ApprovedRoot))
 	require.NoError(t, err)
 	require.Equal(t, d.Summary.SnapshotHeight+1, r1.Summary.SnapshotHeight, "round 1 was approved at the old height")
 	lc.roundTrip(t)
@@ -276,7 +333,7 @@ func TestCorrectSnapshot(t *testing.T) {
 // no Nov 15, while staking's Nov 15 is VOTING.
 func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 	ts := lifecycleTypes(t, "2026-11-14")
-	ts[0].StartDay = day(t, "2026-11-20")
+	ts[0].FirstDay = day(t, "2026-11-20")
 	lc := newLiveChainWith(t, "2026-11-14", 1, ts)
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-16T01:00:00Z"), time.Hour, nil)
 	_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-11-15")))
@@ -291,7 +348,9 @@ func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 // weights. Block 9,555,519 is at Nov 23 23:59:55 and 9,555,520 at Nov 24
 // 00:00:00, so H(Nov 23) is 9,555,519; the bug is simulated by overwriting
 // it with 9,555,520 in that block. Two voters vote at the recorded height,
-// two at 9,555,519: theirs are flagged, and neither root can be approved.
+// two at 9,555,519: theirs are counted by distro_vote_snapshot_mismatch,
+// their root's stored summary states that height, and neither root can be
+// approved.
 // Leo challenges both Nov 23 dates at Nov 24 10:00; both are upheld at Nov
 // 25 12:00, making Nov 23 and Nov 24 of both types stale. The upgrade at
 // Nov 28 12:00 corrects H(Nov 23) before the block's BeginBlock; the
@@ -306,9 +365,13 @@ func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	lc := newLiveChainWith(t, "2026-11-23", 4, lifecycleTypes(t, "2026-11-23"))
 	lc.noVotes = true
+	// In block execution, so distro_vote_snapshot_mismatch counts the
+	// votes at the wrong height.
+	inBlockExecution(lc.Fixture)
+	sink := useMetricsSink(t)
 	var entries []accesstypes.ActionScopes
-	for _, a := range types.ScopedActions {
-		entries = append(entries, accesstypes.ActionScopes{Action: a, Scopes: []string{"staking"}})
+	for _, a := range types.ValidActions {
+		entries = append(entries, accesstypes.ActionScopes{Action: a})
 	}
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, lc.owner, entries))
 
@@ -357,7 +420,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	step := func(when time.Time) sdk.Context {
 		ctx := lc.blockAt(t, when)
 		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
-			approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDay)+"/"+attr(t, e, types.AttributeKeyRound)] = when
+			approved[attr(t, e, types.AttributeKeyDistributionType)+"/"+attr(t, e, types.AttributeKeyDate)+"/"+attr(t, e, types.AttributeKeyRound)] = when
 		}
 		castAll(ctx)
 		return ctx
@@ -385,12 +448,23 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	require.Equal(t, int64(9_555_520), ctx.BlockHeight())
 	require.Equal(t, int64(9_555_519), snapshotOf(t, lc.Fixture, "2026-11-23").Height, "the module itself records the right height")
 	require.NoError(t, lc.Keeper.Snapshots.Set(ctx, day(t, "2026-11-23"), types.Snapshot{Day: day(t, "2026-11-23"), Height: 9_555_520}))
+	requireCounter(t, sink, 0, keeper.MetricVoteSnapshotMismatch, net...)
 	castAll(ctx)
-	flagged := eventsOf(ctx, types.EventTypeSnapshotHeightMismatch)
-	require.Len(t, flagged, 4, "two voters' votes on each type's Nov 23 are flagged")
-	for _, e := range flagged {
-		require.Equal(t, "9555519", attr(t, e, types.AttributeKeyVoteSnapshotHeight))
-		require.Equal(t, "9555520", attr(t, e, types.AttributeKeySnapshotHeight))
+	// The votes at 9,555,519 are stored, with only EventVote: the metric
+	// counts them, two on each type's Nov 23, and the root they voted for
+	// has a stored summary stating that height. The others' root states
+	// the recorded 9,555,520.
+	require.Empty(t, eventsOf(ctx, "snapshot_height_mismatch"))
+	for _, typ := range []string{"network", "staking"} {
+		requireCounter(t, sink, 2, keeper.MetricVoteSnapshotMismatch, keeper.LabelDistributionType, typ)
+		heights := map[int64]int{}
+		require.NoError(t, lc.Keeper.CandidateRoots.Walk(ctx,
+			collections.NewSuperPrefixedQuadRange3[string, uint32, uint32, []byte](typ, day(t, "2026-11-23"), 1),
+			func(_ collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (bool, error) {
+				heights[r.Summary.SnapshotHeight]++
+				return false, nil
+			}))
+		require.Equal(t, map[int64]int{9_555_519: 1, 9_555_520: 1}, heights, typ)
 	}
 
 	// Leo's challenges and the rulings.
@@ -403,8 +477,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	run("2026-11-24T01:00:02Z", "2026-11-24T10:00:00Z")
 	ctx = lc.tx(t, "2026-11-24T10:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
-		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Day: "2026-11-23",
-			Summary: "the recorded snapshot height is one block too late", EvidenceUri: "ipfs://" + cidV1})
+		res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: typ, Date: "2026-11-23", Summary: "the recorded snapshot height is one block too late", Evidence: &types.EvidenceInput{Summary: "the recorded snapshot height is one block too late", Uri: "ipfs://" + cidV1}})
 		require.NoError(t, err)
 		leo = append(leo, res.ChallengeId)
 	}
@@ -443,11 +516,10 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 	ctx = lc.tx(t, "2026-11-28T13:00:00Z")
 	for _, typ := range []string{"network", "staking"} {
 		for _, date := range []string{"2026-11-23", "2026-11-24"} {
-			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: date,
-				Reason: "snapshot height corrected by the upgrade"})
+			_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Date: date})
 			require.NoError(t, err, typ+" "+date)
 		}
-		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Day: "2026-11-25", Reason: "x"})
+		_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: typ, Date: "2026-11-25"})
 		require.ErrorIs(t, err, types.ErrNotStale)
 	}
 	height = nil
@@ -473,7 +545,7 @@ func TestScenarioWrongSnapshotHeightFixedByUpgrade(t *testing.T) {
 		require.False(t, first.IsZero(), typ)
 		t.Logf("%s Nov 23 approved in round 2 at %s", typ, first)
 		r := roundOf(t, lc.Fixture, typ, "2026-11-23", 2)
-		vr, err := lc.Keeper.VotedRoots.Get(lc.Ctx, collections.Join4(typ, day(t, "2026-11-23"), uint32(2), r.ApprovedRoot))
+		vr, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4(typ, day(t, "2026-11-23"), uint32(2), r.ApprovedRoot))
 		require.NoError(t, err)
 		require.Equal(t, int64(9_555_519), vr.Summary.SnapshotHeight, "approved at the corrected height")
 		want := map[string]time.Time{

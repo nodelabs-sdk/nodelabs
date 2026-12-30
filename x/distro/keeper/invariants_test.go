@@ -20,7 +20,7 @@ import (
 // account holds lc's module balance, as roundTrip does.
 func importGenesis(t *testing.T, lc *liveChain, gs *types.GenesisState) *keepertest.Fixture {
 	t.Helper()
-	f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+	f, err := lc.ImportFresh(t, gs, lc.Bank.BondBalance())
 	require.NoError(t, err)
 	require.NoError(t, f.Keeper.CheckInvariants(f.Ctx))
 	return f
@@ -33,9 +33,11 @@ type invariantCase struct {
 	// genesis reports whether genesis can express the broken state: if so,
 	// the export of the broken state must fail ValidateWithTypes.
 	genesis bool
-	// want is in the error CheckInvariants reports.
-	want    string
-	breakIt func(t *testing.T, f *keepertest.Fixture)
+	// want is in the error CheckInvariants reports, and in the genesis
+	// error unless wantGenesis is set.
+	want        string
+	wantGenesis string
+	breakIt     func(t *testing.T, f *keepertest.Fixture)
 }
 
 func getDist(t *testing.T, f *keepertest.Fixture, date string) types.Distribution {
@@ -63,17 +65,18 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 	cases := []invariantCase{
 		{name: "1 last_finalized_day run", genesis: true, want: "last_finalized_day",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				s, err := f.Keeper.DistributionTypeStates.Get(f.Ctx, "network")
+				s, err := f.Keeper.DistributionTypes.Get(f.Ctx, "network")
 				require.NoError(t, err)
 				s.LastFinalizedDay = day(t, "2026-11-14")
-				s.VotesPrunedDay = s.LastFinalizedDay
-				require.NoError(t, f.Keeper.DistributionTypeStates.Set(f.Ctx, "network", s))
+				require.NoError(t, f.Keeper.DistributionTypes.Set(f.Ctx, "network", s))
 			}},
 		{name: "3 voting after stale", genesis: true, want: "after a STALE",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-18")
 				require.Equal(t, types.StatusStale, d.Status)
 				d.Status = types.StatusVoting
+				d.NextTallyTime = types.TimeRef(at(t, "2026-11-25T00:00:00Z"))
+				d.ChallengePeriodEndTime = nil
 				putDist(t, f, d)
 			}},
 		{name: "4 missing round record", genesis: true, want: "round",
@@ -87,18 +90,26 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.Round = 1
 				putDist(t, f, d)
 			}},
-		{name: "5 leaves_claimed against the bits", genesis: true, want: "leaves_claimed",
+		{name: "5 claimed_reward_count against the bits", genesis: true, want: "claim chunks have",
+			breakIt: func(t *testing.T, f *keepertest.Fixture) {
+				c := claimsOf(t, f, "network", "2026-11-15")
+				c.ClaimedRewardCount++
+				require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(c.DistributionType, c.Day), c))
+			}},
+		{name: "6 claimed_reward_total above reward_total", genesis: true, want: "claimed_reward_total", wantGenesis: "minted_total",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-15")
-				d.LeavesClaimed = 2
-				putDist(t, f, d)
+				c := claimsOf(t, f, "network", "2026-11-15")
+				extra := d.Summary.RewardTotal.Sub(c.ClaimedRewardTotal).AddRaw(1)
+				c.ClaimedRewardTotal = c.ClaimedRewardTotal.Add(extra)
+				require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(c.DistributionType, c.Day), c))
+				// The minted total moves with it, so only this invariant breaks.
+				mt, err := f.Keeper.GetModuleTotals(f.Ctx)
+				require.NoError(t, err)
+				mt.MintedTotal = mt.MintedTotal.Add(extra)
+				require.NoError(t, f.Keeper.ModuleTotals.Set(f.Ctx, mt))
 			}},
-		{name: "6 amount_claimed above reward_total", genesis: true, want: "is more than the summary's total",
-			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				d := getDist(t, f, "2026-11-15")
-				d.AmountClaimed = d.Summary.RewardTotal.AddRaw(1)
-				putDist(t, f, d)
-			}},
+
 		{name: "7 roots do not join to the approved root", genesis: true, want: "the distribution's roots don't match its approved root",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				d := getDist(t, f, "2026-11-16")
@@ -106,39 +117,37 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				d.RewardsRoot[0] ^= 1
 				putDist(t, f, d)
 			}},
-		{name: "8 approved tally below the thresholds", genesis: true, want: "does not meet every enabled group",
+		{name: "8 approved tally below the thresholds", genesis: true, want: "does not meet every threshold of its tally",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
 				r, err := f.Keeper.DistributionRounds.Get(f.Ctx, key)
 				require.NoError(t, err)
-				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
+				rec, err := f.Keeper.Tallies.Get(f.Ctx, key)
 				require.NoError(t, err)
-				for _, x := range []*types.TallyRecord{&rec, &r.ApprovedTally.Tally} {
-					x.EligibleLicenseWeight = x.EligibleLicenseWeight.MulInt64(100)
-					x.EligibleValidatorPower = x.EligibleValidatorPower.MulRaw(100)
-				}
-				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
+				rec.VoterGroups.License.TotalEligibleWeight = rec.VoterGroups.License.TotalEligibleWeight.MulInt64(100)
+				rec.VoterGroups.Validator.TotalEligibleWeight = rec.VoterGroups.Validator.TotalEligibleWeight.MulRaw(100)
+				require.NoError(t, f.Keeper.Tallies.Set(f.Ctx, key, rec))
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
 			}},
-		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "groups_valid is true but the recorded groups say false",
+		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "voter_groups_invalid is not given, but its voter groups break the voter-group rule",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
-				rec, err := f.Keeper.TallyRecords.Get(f.Ctx, key)
+				rec, err := f.Keeper.Tallies.Get(f.Ctx, key)
 				require.NoError(t, err)
-				rec.Groups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				rec.Groups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
-				require.NoError(t, f.Keeper.TallyRecords.Set(f.Ctx, key, rec))
+				rec.VoterGroups.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				rec.VoterGroups.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
+				require.NoError(t, f.Keeper.Tallies.Set(f.Ctx, key, rec))
 			}},
 		{name: "10 bonds above the module balance", genesis: false, want: "bonds",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
-				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.ModuleName,
+				require.NoError(t, f.Bank.SendCoinsFromModuleToAccount(f.Ctx, types.BondAccountName,
 					sdk.MustAccAddressFromBech32(sample.AccAddress()), sdk.NewCoins(stake(1))))
 			}},
 		{name: "11 operator index", genesis: false, want: "operator agent index",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				require.NoError(t, f.Keeper.AgentsByOperator.Set(f.Ctx, collections.Join(sample.AccAddress(), sample.AccAddress())))
 			}},
-		{name: "12 a claim chunk under another key", genesis: false, want: "claim chunk under",
+		{name: "12 a claim chunk under another key", genesis: false, want: "a faulty chunk: true",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-15"), uint64(0))
 				c, err := f.Keeper.ClaimChunks.Get(f.Ctx, key)
@@ -156,8 +165,8 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				c.Day = to.Day
 				require.NoError(t, f.Keeper.Challenges.Set(f.Ctx, id, c))
 				require.NoError(t, f.Keeper.ChallengesByDistribution.Set(f.Ctx, collections.Join3("network", c.Day, id)))
-				from.OpenChallenges--
-				to.OpenChallenges++
+				from.OpenChallengeCount--
+				to.OpenChallengeCount++
 				putDist(t, f, from)
 				putDist(t, f, to)
 			}},
@@ -179,7 +188,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := importGenesis(t, p.liveChain, gs)
 			tc.breakIt(t, f)
-			checkBroken(t, f, tc.genesis, tc.want)
+			checkBroken(t, f, tc.genesis, tc.want, tc.wantGenesis)
 		})
 	}
 
@@ -189,35 +198,45 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 		require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-15").Status)
 		ctx := lc.tx(t, "2026-11-19T01:00:00Z")
 		lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-14"))
-		require.NoError(t, lc.reset(ctx, "2026-11-14", "fixed"))
+		require.NoError(t, lc.reset(ctx, "2026-11-14"))
 		require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-14").Status)
 		require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-15").Status)
 		require.NoError(t, lc.Keeper.CheckInvariants(lc.Ctx))
+		// Back to APPROVED with the approval the uphold cleared from it.
 		d := lc.dist(t, "2026-11-15")
+		r := roundOf(t, lc.Fixture, "network", "2026-11-15", d.Round)
+		vr, err := lc.Keeper.CandidateRoots.Get(lc.Ctx, collections.Join4("network", d.Day, d.Round, r.ApprovedRoot))
+		require.NoError(t, err)
 		d.Status = types.StatusApproved
+		d.Root, d.SummaryRoot, d.RewardsRoot, d.Summary = r.ApprovedRoot, vr.SummaryRoot, vr.RewardsRoot, &vr.Summary
 		putDist(t, lc.Fixture, d)
 		checkBroken(t, lc.Fixture, true, "approved but not the date before it")
 	})
 
 	t.Run("10 genesis with too little in the module account", func(t *testing.T) {
-		_, err := p.ImportFresh(t, gs, p.Bank.ModuleBalance().Sub(stake(1)))
+		_, err := p.ImportFresh(t, gs, p.Bank.BondBalance().Sub(stake(1)))
 		require.ErrorContains(t, err, "bond")
 	})
 }
 
 // checkBroken asserts CheckInvariants reports want and, when the broken
 // state is expressible in genesis, that its export fails validation.
-func checkBroken(t *testing.T, f *keepertest.Fixture, inGenesis bool, want string) {
+func checkBroken(t *testing.T, f *keepertest.Fixture, inGenesis bool, want string, wantGenesis ...string) {
 	t.Helper()
 	err := f.Keeper.CheckInvariants(f.Ctx)
 	require.Error(t, err)
+	// The audit and genesis validation each report the fault, and the audit
+	// may name more than one record it touches.
 	require.ErrorContains(t, err, want)
-	require.NotContains(t, err.Error(), "\n", "one problem: only that invariant is broken")
+
 	exported, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
 	verr := exported.ValidateWithTypes(f.Keeper.TypeDefinitions())
 	if inGenesis {
 		require.Error(t, verr, "genesis refuses the broken state")
+		if len(wantGenesis) > 0 && wantGenesis[0] != "" {
+			want = wantGenesis[0]
+		}
 		require.ErrorContains(t, verr, want)
 	} else {
 		require.NoError(t, verr, "genesis cannot express this break")

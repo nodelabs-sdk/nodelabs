@@ -54,9 +54,8 @@ func TestScheduleThroughYesterdayAskedOnce(t *testing.T) {
 		res, err := queryServer(rc.Fixture).Totals(rc.tx(t, when), &types.QueryTotalsRequest{})
 		require.NoError(t, err)
 		require.Equal(t, 1, calls, "one ask in the Totals query")
-		require.True(t, res.AllocationThroughDay.IsPositive())
 		require.NotNil(t, res.SupplyLimit)
-		require.Equal(t, res.AllocationThroughDay, *res.SupplyLimit)
+		require.True(t, res.SupplyLimit.IsPositive())
 	}
 
 	for name, answer := range map[string]func() (math.Int, error){

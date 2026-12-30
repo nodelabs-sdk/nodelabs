@@ -4,7 +4,6 @@ import (
 	"time"
 
 	errorsmod "cosmossdk.io/errors"
-	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
@@ -21,8 +20,8 @@ var (
 	_ sdk.Msg = &MsgRevokeAccess{}
 	_ sdk.Msg = &MsgClearAccess{}
 	_ sdk.Msg = &MsgRenounceAccess{}
-	_ sdk.Msg = &MsgAddTrustedMembers{}
-	_ sdk.Msg = &MsgRemoveTrustedMembers{}
+	_ sdk.Msg = &MsgAddTrustedOperators{}
+	_ sdk.Msg = &MsgRemoveTrustedOperators{}
 	_ sdk.Msg = &MsgAuthorizeVotingAgent{}
 	_ sdk.Msg = &MsgRevokeVotingAgent{}
 	_ sdk.Msg = &MsgVote{}
@@ -30,6 +29,7 @@ var (
 	_ sdk.Msg = &MsgFileChallenge{}
 	_ sdk.Msg = &MsgAddChallengeEvidence{}
 	_ sdk.Msg = &MsgSupportChallenge{}
+	_ sdk.Msg = &MsgWithdrawChallengeSupport{}
 	_ sdk.Msg = &MsgReviewChallenge{}
 	_ sdk.Msg = &MsgUpholdChallenge{}
 	_ sdk.Msg = &MsgRejectChallenge{}
@@ -67,14 +67,16 @@ var (
 // The costliest zero-fee claim (app/distro_claim_measure_test.go,
 // TestDistroSelfClaimMeasure, D-203) is a claim of the sender's own
 // rewards whose items are each as costly as the app allows: each in a
-// network date of its own (so a distribution record, a type state and a
-// claim chunk are read and written per item), each with 32 proof hashes
-// (limits.max_proof_depth 32, a tree of 2^32 leaves), each of 1,000
-// tokens. A claim's cost grows with its items, so the figures fix how many
-// fit: 10 items, the most for which the headroom rule's figures, next to
-// the base figures, stay within the app's ceilings of 700,000 gas and
-// 50,000 bytes. With 11 items the gas would not (about 502,000 gas beyond
-// the base, 628,000 with headroom, 708,000 with the base). A zero-fee
+// network date of its own (so a distribution record, its claims record, a
+// type record, the approved root's candidate root and a claim chunk are read per
+// item, and the claims record and the chunk written; the distribution is
+// never written, D-222), each with 32 proof hashes (limits.max_proof_depth
+// 32, a tree of 2^32 leaves), each of 1,000 tokens. A claim's cost grows
+// with its items, so the figures fix how many fit: 12 items, the most for
+// which the headroom rule's figures, next to the base figures, stay within
+// the app's ceilings of 700,000 gas and 50,000 bytes. With 13 items the gas
+// would not (about 532,000 gas beyond the base, 665,000 with headroom,
+// 745,000 with the base). A zero-fee
 // claim that needs more gas than its limit runs out of gas; one larger than
 // its size limit is refused before admission. A claim of fewer items, from
 // fewer dates or with shorter proofs costs less. A network whose claim
@@ -97,7 +99,7 @@ var (
 // message from a multisig signer may exceed its transaction's fee-exempt
 // limit; it is then refused as a zero-fee transaction and must pay a fee.
 const (
-	voteGas   uint64 = 254_189
+	voteGas   uint64 = 255_587
 	voteBytes uint64 = 6_222
 	// voteMaxPerTx is one vote per zero-fee transaction (D-131). A
 	// transaction that pays a fee may carry several (P-15).
@@ -111,8 +113,8 @@ const (
 	// transaction, when a network makes them fee-exempt.
 	agentChangeMaxPerTx = 1
 
-	selfClaimGas   uint64 = 461_460
-	selfClaimBytes uint64 = 12_158
+	selfClaimGas   uint64 = 495_568
+	selfClaimBytes uint64 = 14_574
 	// selfClaimMaxPerTx is one MsgClaim per zero-fee transaction (D-203).
 	selfClaimMaxPerTx = 1
 )
@@ -324,119 +326,164 @@ func (m *MsgRenounceAccess) ValidateBasic() error {
 	return nil
 }
 
-// ValidateBasic checks the signer and the members: at least one, each a
-// canonical address, none repeated. Whether each already is a member is the
+// ValidateBasic checks the signer and the operators: at least one, each a
+// canonical address, none repeated. Whether each already is a trusted operator is the
 // handler's check.
-func (m *MsgAddTrustedMembers) ValidateBasic() error {
+func (m *MsgAddTrustedOperators) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	return validateMemberList(m.Members)
+	return validateOperatorList(m.Operators)
 }
 
-// ValidateBasic checks the signer and the members: at least one, each a
-// canonical address, none repeated. Whether each is a member is the
+// ValidateBasic checks the signer and the operators: at least one, each a
+// canonical address, none repeated. Whether each is a trusted operator is the
 // handler's check.
-func (m *MsgRemoveTrustedMembers) ValidateBasic() error {
+func (m *MsgRemoveTrustedOperators) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	return validateMemberList(m.Members)
+	return validateOperatorList(m.Operators)
 }
 
-// validateMemberList is the stateless rule for a trusted-members message.
-func validateMemberList(members []string) error {
-	if len(members) == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrap("members must name at least one account")
+// validateOperatorList is the stateless rule for a trusted-operators message.
+func validateOperatorList(operators []string) error {
+	if len(operators) == 0 {
+		return sdkerrors.ErrInvalidRequest.Wrap("operators must name at least one account")
 	}
-	return ValidateTrustedMembers(members)
+	return ValidateTrustedOperators(operators)
 }
 
 // The challenge messages' ValidateBasic checks what needs no state and no
-// config: addresses, the date, the challenge id, a slash fraction's range,
-// that a least time left is not negative, and the text rule (CheckText) on
-// every summary and reason, required on a filing, an evidence addition and
-// a ruling. Each handler repeats them and checks the rest: lengths against
-// the configured limits, the evidence link, and the least time left against
-// extensions.challenge.
+// config: addresses, the date, the challenge id, that a message about a
+// challenge names a distribution type (ErrChallengeDistributionMismatch) and
+// a valid date (ErrInvalidDate), a slash fraction's range, that a least time
+// left is not negative, and the text rule (CheckText) on every summary and
+// reason, required on a filing and on evidence. Each handler repeats them and
+// checks the rest: lengths against the configured limits, the bond against
+// challenges.bond, the type and date against the challenge's own, and the
+// least time left against extensions.challenge.
 
-// ValidateBasic checks the challenger, the date and the summary, which is
-// required.
+// ValidateBasic checks the challenger, the date, the challenge's summary,
+// which is required, and the evidence, when given. The bond is compared
+// with challenges.bond by the handler alone, so that its error always gives
+// the current bond.
 func (m *MsgFileChallenge) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
-	return CheckText("summary", m.Summary, true, ErrInvalidChallenge)
+	if err := CheckText("summary", m.Summary, true, ErrInvalidChallenge); err != nil {
+		return err
+	}
+	if m.Evidence == nil {
+		return nil
+	}
+	return m.Evidence.validate(MaxEvidenceSummaryBytesCeiling, MaxURIBytesCeiling)
 }
 
-// ValidateBasic checks the challenger, the challenge id and the summary,
-// which is required.
+// ValidateEvidence checks evidence as a message gives it: its summary,
+// required, against maxSummary bytes (limits.max_evidence_summary_bytes)
+// and the text rule, and its optional uri as an ipfs:// link of at most
+// maxURI bytes (limits.max_uri_bytes). It fails with ErrInvalidEvidence, or
+// ErrInvalidText for a character the text rule refuses, and with
+// ErrInvalidEvidence when there is no evidence. Filing and adding evidence
+// both check it, so the two have the same rules.
+func ValidateEvidence(e *EvidenceInput, maxSummary, maxURI uint32) error {
+	if e == nil {
+		return ErrInvalidEvidence.Wrap("evidence is required")
+	}
+	return e.validate(maxSummary, maxURI)
+}
+
+func (e *EvidenceInput) validate(maxSummary, maxURI uint32) error {
+	if err := ValidateText("evidence.summary", e.Summary, maxSummary, true, ErrInvalidEvidence); err != nil {
+		return err
+	}
+	if err := validateURI("evidence.uri", e.Uri, maxURI); err != nil {
+		return ErrInvalidEvidence.Wrap(err.Error())
+	}
+	return nil
+}
+
+// ValidateBasic checks the challenger, the challenge and its distribution,
+// and the evidence, which is required.
 func (m *MsgAddChallengeEvidence) ValidateBasic() error {
 	if err := ValidateAddress("challenger", m.Challenger); err != nil {
 		return err
 	}
-	if err := validateChallengeID(m.ChallengeId); err != nil {
+	if err := validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date); err != nil {
 		return err
 	}
-	return CheckText("summary", m.Summary, true, ErrInvalidEvidence)
+	return ValidateEvidence(m.Evidence, MaxEvidenceSummaryBytesCeiling, MaxURIBytesCeiling)
 }
 
-// ValidateBasic checks the supporter and the challenge id.
+// ValidateBasic checks the supporter and the challenge and its
+// distribution.
 func (m *MsgSupportChallenge) ValidateBasic() error {
 	if err := ValidateAddress("supporter", m.Supporter); err != nil {
 		return err
 	}
-	return validateChallengeID(m.ChallengeId)
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
 }
 
-// ValidateBasic checks the signer, the challenge id and the optional
-// reason.
+// ValidateBasic checks the supporter and the challenge and its
+// distribution.
+func (m *MsgWithdrawChallengeSupport) ValidateBasic() error {
+	if err := ValidateAddress("supporter", m.Supporter); err != nil {
+		return err
+	}
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
+}
+
+// ValidateBasic checks the signer and the challenge and its distribution.
 func (m *MsgReviewChallenge) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	if err := validateChallengeID(m.ChallengeId); err != nil {
+	return validateChallengeTarget(m.ChallengeId, m.DistributionType, m.Date)
+}
+
+// ValidateBasic checks the signer, the challenge and its distribution, and
+// the optional resolution summary and URI (D-126).
+func (m *MsgUpholdChallenge) ValidateBasic() error {
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, nil)
+}
+
+// ValidateBasic checks the signer, the challenge and its distribution, the
+// optional resolution summary and URI (D-126), the slash fraction, which
+// is required (RequireSlashFraction), and that
+// min_challenge_period_remaining, when given, is not negative.
+func (m *MsgRejectChallenge) ValidateBasic() error {
+	if err := validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining); err != nil {
 		return err
 	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	return RequireSlashFraction(m.SlashFraction)
 }
 
-// ValidateBasic checks the signer, the challenge id and the reason, which is
-// required (D-126).
-func (m *MsgUpholdChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, math.LegacyDec{}, nil)
-}
-
-// ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the reason, which is
-// required (D-126).
-func (m *MsgRejectChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
-}
-
-// ValidateBasic checks the signer, the challenge id, the slash fraction,
-// that min_remaining, when given, is not negative, and the reason, which is
-// required (D-126).
+// ValidateBasic checks the signer, the challenge and its distribution, the
+// optional resolution summary and URI (D-126), and that
+// min_challenge_period_remaining, when given, is not negative. A close
+// has no slash fraction: it always returns the whole bond.
 func (m *MsgCloseChallenge) ValidateBasic() error {
-	return validateRuling(m.Signer, m.ChallengeId, m.Reason, m.SlashFraction, m.MinRemaining)
+	return validateRuling(m.Signer, m.ChallengeId, m.DistributionType, m.Date, m.ResolutionSummary, m.ResolutionUri, m.MinChallengePeriodRemaining)
 }
 
-// ValidateBasic checks the signer, the date, that min_remaining is above 0
-// (a negative one included), and the optional reason.
+// ValidateBasic checks the signer, the date, and that
+// min_challenge_period_remaining is above 0 (a negative one included).
 func (m *MsgExtendChallengePeriod) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
-	if m.MinRemaining <= 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", m.MinRemaining)
+	if m.MinChallengePeriodRemaining <= 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must be above 0", m.MinChallengePeriodRemaining)
 	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	return nil
 }
 
 func validateChallengeID(id uint64) error {
@@ -446,66 +493,121 @@ func validateChallengeID(id uint64) error {
 	return nil
 }
 
-// validateRuling checks a ruling's signer, challenge id, reason, slash
-// fraction and least time left. A negative min_remaining is refused here, so
-// the CLI refuses it before sending; the handler checks the rest of its
-// range against extensions.challenge.
-func validateRuling(signer string, id uint64, reason string, fraction math.LegacyDec, minRemaining *time.Duration) error {
-	if err := ValidateAddress("signer", signer); err != nil {
-		return err
-	}
+// validateChallengeTarget checks a message's challenge id and the
+// challenged distribution it names: a type, required
+// (ErrChallengeDistributionMismatch), and a valid date (ErrInvalidDate).
+// The handler compares both with the challenge's own
+// (keeper.requireChallengeDistribution).
+func validateChallengeTarget(id uint64, distributionType, date string) error {
 	if err := validateChallengeID(id); err != nil {
 		return err
 	}
-	if err := CheckText("reason", reason, true, ErrInvalidReason); err != nil {
+	if distributionType == "" {
+		return ErrChallengeDistributionMismatch.Wrapf("challenge %d: distribution_type is required, the challenged distribution's", id)
+	}
+	_, err := DayFromDate(date)
+	return err
+}
+
+// validateRuling checks a ruling's signer, challenge and its distribution
+// (validateChallengeTarget), resolution and least time left. A negative
+// min_challenge_period_remaining is refused here, so the CLI refuses it
+// before sending; the handler checks the rest of its range, which depends
+// on the distribution's status, and the resolution's lengths against
+// limits. The URI's form is checked here with the ceiling on its length.
+func validateRuling(signer string, id uint64, distributionType, date, summary, uri string, remaining *time.Duration) error {
+	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
-	if minRemaining != nil && *minRemaining < 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must not be negative", *minRemaining)
-	}
-	return ValidateSlashFraction(fraction)
-}
-
-// The pause, resume and reset messages' ValidateBasic checks what needs no
-// state and no config: the signer, the type's id, the dates, that a resume's
-// extension is not negative, and the text rule (CheckText) on the optional
-// reason. Each handler repeats them and checks the rest: the reason's length
-// against limits.max_reason_bytes and the extension against
-// extensions.resume.max.
-
-// FromDay returns the pause's first date: 0, every date, when none is
-// given.
-func (m *MsgPauseDistributions) FromDay() (uint32, error) {
-	return optionalDay("effective_day", m.EffectiveDay)
-}
-
-// ValidateBasic checks the signer, the type, the optional effective date and
-// the optional reason.
-func (m *MsgPauseDistributions) ValidateBasic() error {
-	return validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason)
-}
-
-// ToDay returns the date the resume moves the pause to, and whether one is
-// given: none lifts the pause.
-func (m *MsgResumeDistributions) ToDay() (uint32, bool, error) {
-	d, err := optionalDay("effective_day", m.EffectiveDay)
-	return d, m.EffectiveDay != "", err
-}
-
-// ValidateBasic checks the signer, the type, the optional effective date,
-// that extend is not negative, and the optional reason.
-func (m *MsgResumeDistributions) ValidateBasic() error {
-	if err := validatePauseFields(m.Signer, m.DistributionType, m.EffectiveDay, m.Reason); err != nil {
+	if err := validateChallengeTarget(id, distributionType, date); err != nil {
 		return err
 	}
-	if m.Extend < 0 {
-		return ErrInvalidDuration.Wrapf("extend %s must not be negative", m.Extend)
+	if err := ValidateResolution(summary, uri, MaxResolutionSummaryBytesCeiling, MaxURIBytesCeiling); err != nil {
+		return err
+	}
+	if remaining != nil && *remaining < 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must not be negative", *remaining)
 	}
 	return nil
 }
 
-// ValidateBasic checks the signer, the type, the date and the optional
-// reason.
+// The pause, resume and reset messages' ValidateBasic checks what needs no
+// state and no config: the signer, the type's id, the dates, a resume's
+// choice of what to resume and that its times are not negative. Each
+// handler repeats them and checks the rest: a resume's times against
+// extensions.resume, the type, the signer's grant and the state.
+
+// FromDay returns the pause's first date: 0, every date, when none is
+// given.
+func (m *MsgPauseDistributions) FromDay() (uint32, error) {
+	return optionalDay("from_date", m.FromDate)
+}
+
+// ValidateBasic checks the signer, the type and the optional from_date.
+func (m *MsgPauseDistributions) ValidateBasic() error {
+	if err := validateSignerAndType(m.Signer, m.DistributionType); err != nil {
+		return err
+	}
+	_, err := m.FromDay()
+	return err
+}
+
+// ThroughDay returns the last date the resume releases, and whether one is
+// given: none with resume_all, which ends the pause.
+func (m *MsgResumeDistributions) ThroughDay() (uint32, bool, error) {
+	d, err := optionalDay("through_date", m.ThroughDate)
+	return d, m.ThroughDate != "", err
+}
+
+// ValidateBasic checks the signer and the type; that the resume says what
+// it resumes, a through_date or resume_all and not both
+// (ErrInvalidResumeDate); that through_date is a valid date; and that
+// neither time is negative (ErrInvalidDuration). The handler checks the
+// times against extensions.resume.
+func (m *MsgResumeDistributions) ValidateBasic() error {
+	if err := validateSignerAndType(m.Signer, m.DistributionType); err != nil {
+		return err
+	}
+	switch {
+	case m.ThroughDate == "" && !m.ResumeAll:
+		return ErrInvalidResumeDate.Wrap("give through_date, the last date to release, or resume_all true to end the pause")
+	case m.ThroughDate != "" && m.ResumeAll:
+		return ErrInvalidResumeDate.Wrapf("through_date %s and resume_all true conflict: give one", m.ThroughDate)
+	}
+	if _, _, err := m.ThroughDay(); err != nil {
+		return err
+	}
+	for _, t := range []struct {
+		name string
+		d    *time.Duration
+	}{{"min_voting_period_remaining", m.MinVotingPeriodRemaining}, {"min_challenge_period_remaining", m.MinChallengePeriodRemaining}} {
+		if t.d != nil && *t.d < 0 {
+			return ErrInvalidDuration.Wrapf("%s %s must not be negative", t.name, *t.d)
+		}
+	}
+	return nil
+}
+
+// ValidateResumeRemaining checks a resume's min_voting_period_remaining or
+// min_challenge_period_remaining, when given (D-38, D-52): at least
+// extensions.resume.min and at most extensions.resume.max, else
+// ErrInvalidDuration, whose text gives the limit. An explicit 0 fails
+// unless the minimum is 0. Not given passes: the minimum then applies.
+func ValidateResumeRemaining(name string, remaining *time.Duration, r ExtensionRange) error {
+	if remaining == nil {
+		return nil
+	}
+	d := *remaining
+	if d < r.Min {
+		return ErrInvalidDuration.Wrapf("%s %s is less than extensions.resume.min %s", name, d, r.Min)
+	}
+	if d > r.Max {
+		return ErrInvalidDuration.Wrapf("%s %s is more than extensions.resume.max %s", name, d, r.Max)
+	}
+	return nil
+}
+
+// ValidateBasic checks the signer, the type and the date.
 func (m *MsgResetDistribution) ValidateBasic() error {
 	if err := ValidateAddress("signer", m.Signer); err != nil {
 		return err
@@ -513,23 +615,15 @@ func (m *MsgResetDistribution) ValidateBasic() error {
 	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
-		return err
-	}
-	return CheckText("reason", m.Reason, false, ErrInvalidReason)
+	_, err := DayFromDate(m.Date)
+	return err
 }
 
-func validatePauseFields(signer, distributionType, effectiveDay, reason string) error {
+func validateSignerAndType(signer, distributionType string) error {
 	if err := ValidateAddress("signer", signer); err != nil {
 		return err
 	}
-	if err := ValidateDistributionTypeID(distributionType); err != nil {
-		return err
-	}
-	if _, err := optionalDay("effective_day", effectiveDay); err != nil {
-		return err
-	}
-	return CheckText("reason", reason, false, ErrInvalidReason)
+	return ValidateDistributionTypeID(distributionType)
 }
 
 // optionalDay converts an optional YYYY-MM-DD date: empty is 0.

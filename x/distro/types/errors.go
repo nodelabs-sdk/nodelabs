@@ -11,8 +11,8 @@ import (
 // stages never renumber. The names follow the Technical reference. A
 // renamed error keeps its code where its meaning is unchanged. A code that
 // was released and then retired is never reused: 1102, 1111, 1112, 1113,
-// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1167, 1169, 1172, 1174, 1177,
-// 1178, 1179, 1180, 1203 and 1204 are left empty. 1176 was retired and is
+// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1159, 1167, 1169, 1172, 1174,
+// 1177, 1178, 1179, 1180, 1185, 1203 and 1204 are left empty. 1176 was retired and is
 // back with its old name and meaning (ErrFeeExemptClaimForOthers).
 // Every registered code and its exact text are listed in ERRORS.md, which
 // TestErrorsFile writes and checks.
@@ -20,7 +20,8 @@ import (
 // The errors a query returns for something that does not exist carry the
 // gRPC status NotFound, a 404 over REST (Technical reference 9):
 // ErrUnknownDistributionType, ErrDistributionNotFound,
-// ErrVotingAgentNotFound, ErrChallengeNotFound and ErrAlgorithmNotFound. A transaction that fails with one of them is
+// ErrVotingAgentNotFound, ErrChallengeNotFound, ErrAlgorithmNotFound and
+// ErrRecordsPruned. A transaction that fails with one of them is
 // unaffected: its result carries the module's codespace and code.
 var (
 	// Settings, access and input.
@@ -35,10 +36,10 @@ var (
 	// one the bank module refuses to send to, such as a module account.
 	ErrInvalidAddress = errors.Register(ModuleName, 1104, "invalid address")
 
-	// Coded configuration and trusted members.
+	// Coded configuration and trusted operators.
 	ErrInvalidConfig  = errors.Register(ModuleName, 1105, "invalid config")
-	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted member")
-	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted member")
+	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted operator")
+	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted operator")
 
 	// Algorithms, distribution types and reward types, defined in code
 	// (D-137, D-191, D-192). ErrInvalidTypeConfig is the algorithms in code,
@@ -68,9 +69,9 @@ var (
 	// Tree Format version needed: the date's version under the running code
 	// for votes, or the version stored with the approved summary for
 	// claims. Votes and claims for that date fail until an upgrade adds it;
-	// it never stops a node from starting (D-151). A date for which the
-	// network's code gives no usable version (TreeFormats answers 0 or
-	// panics) is treated the same way.
+	// it never stops a node from starting (D-151). A date before the first
+	// entry of the network's tree formats, which has no version, is treated
+	// the same way.
 	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64, D-148, D-150, D-197).
@@ -98,8 +99,10 @@ var (
 	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1129, "too many voting agents")
 	ErrVotingAgentNotFound    = errors.RegisterWithGRPCCode(ModuleName, 1130, grpccodes.NotFound, "voting agent not found")
 	ErrNotVotingAgentOperator = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
-	// ErrVotingAgentChangeLimit: the operator has made voting.agents.
-	// max_changes_per_day authorizations and revocations today, paid or not.
+	// ErrVotingAgentChangeLimit: a zero-fee authorization or revocation at
+	// fee-exempt admission, when the operator has already made
+	// voting.agents.max_changes_per_day zero-fee changes today. The same
+	// change with a fee works: paid changes have no daily limit (D-142).
 	ErrVotingAgentChangeLimit = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
 
 	// Votes (D-14 to D-21).
@@ -134,30 +137,38 @@ var (
 	ErrInvalidChallenge            = errors.Register(ModuleName, 1147, "invalid challenge")
 	ErrInvalidEvidence             = errors.Register(ModuleName, 1148, "invalid evidence")
 	ErrNotChallenger               = errors.Register(ModuleName, 1149, "signer is not the challenger")
-	ErrTooManyEvidenceAdditions    = errors.Register(ModuleName, 1150, "too many evidence additions")
-	ErrChallengeNotFound           = errors.RegisterWithGRPCCode(ModuleName, 1151, grpccodes.NotFound, "challenge not found")
-	ErrChallengeNotOpen            = errors.Register(ModuleName, 1152, "challenge not open")
-	ErrChallengeResolved           = errors.Register(ModuleName, 1153, "challenge already resolved")
-	ErrAlreadySupported            = errors.Register(ModuleName, 1154, "challenge already supported")
-	ErrNoVotingWeight              = errors.Register(ModuleName, 1155, "no voting weight")
-	ErrInvalidSlashFraction        = errors.Register(ModuleName, 1156, "invalid slash fraction")
-	// 1157 was ErrBelowMinExtend. A ruling's minimum remaining time below
-	// extensions.challenge.min fails with ErrInvalidDuration, as one above
-	// the most does (Technical reference 7.4). Never reuse the code.
-	// ErrInvalidDuration: a minimum remaining time or a resume extension is
-	// outside its limits, which the text gives (Technical reference 7.4,
-	// 7.5).
+	// ErrTooManyEvidenceEntries: the challenge already has
+	// limits.max_evidence_entries evidence entries, counting any given at
+	// filing. Renamed from ErrTooManyEvidenceAdditions, with the same code.
+	ErrTooManyEvidenceEntries = errors.Register(ModuleName, 1150, "too many evidence entries")
+	ErrChallengeNotFound      = errors.RegisterWithGRPCCode(ModuleName, 1151, grpccodes.NotFound, "challenge not found")
+	ErrChallengeNotOpen       = errors.Register(ModuleName, 1152, "challenge not open")
+	ErrChallengeResolved      = errors.Register(ModuleName, 1153, "challenge already resolved")
+	ErrAlreadySupported       = errors.Register(ModuleName, 1154, "challenge already supported")
+	// 1155 was ErrNoVotingWeight. Any account can support a challenge
+	// (D-29, D-223). Never reuse the code.
+	// ErrInvalidSlashFraction: a rejection with no slash_fraction, which is
+	// required (0 slashes nothing), or one outside 0 to 1.
+	ErrInvalidSlashFraction = errors.Register(ModuleName, 1156, "invalid slash fraction")
+	// 1157 was ErrBelowMinExtend. A ruling's min_challenge_period_remaining
+	// below extensions.challenge.min fails with ErrInvalidDuration, as one
+	// above the most does (Technical reference 7.4). Never reuse the code.
+	// ErrInvalidDuration: a min_challenge_period_remaining, or a resume's
+	// min_voting_period_remaining or min_challenge_period_remaining, outside
+	// its limits, which the text gives, or an extension that would not move
+	// the challenge period end later (Technical reference 7.4, 7.5).
 	ErrInvalidDuration = errors.Register(ModuleName, 1158, "invalid duration")
 
 	// Pausing, resuming and reset (D-30 to D-38, D-127, D-140).
-	// ErrAlreadyPaused: a pause from a date later than the one in force,
-	// which would release dates. ErrNotPaused: a resume of a type that is not
-	// paused. ErrInvalidResumeDate: a resume to a date not later than the
-	// pause's, which would release nothing. ErrNotStale: a reset of a date
+	// 1159 was ErrAlreadyPaused: a valid pause always succeeds, and one whose
+	// dates are already paused changes nothing (D-127). Never reuse the
+	// code. ErrNotPaused: a resume of a type that is not paused.
+	// ErrInvalidResumeDate: a resume that gives neither through_date nor
+	// resume_all, gives both, or gives a through_date before the first
+	// paused date, so would release nothing. ErrNotStale: a reset of a date
 	// that is not STALE; ErrDistributionFinalized one that is finalized.
 	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
 	// is below.
-	ErrAlreadyPaused         = errors.Register(ModuleName, 1159, "already paused")
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
 	ErrNotStale              = errors.Register(ModuleName, 1163, "distribution not stale")
@@ -218,13 +229,12 @@ var (
 	// a distribution; the finalize pass does not finalize one, and reports it
 	// with EventTypeFinalizationBlocked; a claim fails on it.
 	ErrApprovedRootMismatch = errors.Register(ModuleName, 1184, "the distribution's roots don't match its approved root")
-	// ErrInvalidReason: a reason longer than limits.max_reason_bytes or not
-	// UTF-8 text, or one with no visible character on a ruling (D-126).
-	ErrInvalidReason = errors.Register(ModuleName, 1185, "invalid reason")
-	// ErrInvalidText: a summary or reason holds a character the text rule
-	// refuses: a control character other than line feed, or a bidirectional
-	// embedding, override or isolate control. The message names the field
-	// and the code point (types.ValidateText).
+	// 1185 was ErrInvalidReason, for a message's reason: no message takes
+	// one any more. Never reuse the code.
+	// ErrInvalidText: a summary or resolution_summary holds a character the
+	// text rule refuses: a control character other than line feed, or a
+	// bidirectional embedding, override or isolate control. The message
+	// names the field and the code point (types.ValidateText).
 	ErrInvalidText = errors.Register(ModuleName, 1186, "invalid text")
 	// ErrChallengesOpen: a reset of a date with a challenge still OPEN or
 	// UNDER_REVIEW (D-140). Every challenge on the date is ruled on first.
@@ -250,11 +260,12 @@ var (
 	// node from starting (ErrInvalidTypeConfig, D-194). Renamed from
 	// ErrUnsupportedAlgorithmVersion, with the same code (D-190).
 	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not defined by the running code")
-	// ErrLimitUnavailable: the network's limit rules or summary check
-	// failed, panicked, or gave an answer the module cannot use (D-150). A
-	// vote, a claim and the Limits and Totals queries fail with it; a tally
-	// approves nothing and tries again after approval.tally_interval, and a
-	// finalization waits and tries again in a later block.
+	// ErrLimitUnavailable: the network's limit rules failed, panicked, or
+	// gave an answer the module cannot use (D-150). A vote, a claim and the
+	// Limits and Totals queries fail with it; a tally approves nothing and
+	// tries again after approval.tally_interval, and a finalization waits and
+	// tries again in a later block. The summary check's own failure is
+	// ErrSummaryCheckUnavailable.
 	ErrLimitUnavailable = errors.Register(ModuleName, 1192, "limits unavailable")
 
 	// Emission to date (D-164 to D-166). ErrMintExceedsFinalized: a claim
@@ -302,7 +313,8 @@ var (
 	// Challenges (Technical reference 7.3, 7.4, 11). ErrChallengeBondNotSet:
 	// challenges.bond is not set, so no challenge can be filed.
 	// ErrChallengePeriodNotExtendable: an extension of the challenge period
-	// of a distribution that is not VOTING or APPROVED (D-50).
+	// of a distribution that is not APPROVED, the only status with a
+	// challenge period end.
 	ErrChallengeBondNotSet          = errors.Register(ModuleName, 1205, "challenge bond not set")
 	ErrChallengePeriodNotExtendable = errors.Register(ModuleName, 1206, "challenge period cannot be extended")
 
@@ -313,4 +325,47 @@ var (
 	// ErrSummaryCheckFailed: the network's summary check gave a reason for a
 	// vote's summary (D-198). The text names the reasons.
 	ErrSummaryCheckFailed = errors.Register(ModuleName, 1208, "summary breaks the network's rules")
+
+	// ErrInvalidResolution: a ruling's resolution_summary is longer than
+	// limits.max_resolution_summary_bytes, not UTF-8 text or has no visible character,
+	// or its resolution_uri is not ipfs:// and a valid CID or is longer
+	// than limits.max_uri_bytes (D-126). A character the text rule refuses
+	// fails with ErrInvalidText.
+	ErrInvalidResolution = errors.Register(ModuleName, 1209, "invalid resolution")
+	// ErrNotSupporter: a withdrawal of support by an account that does not
+	// support the challenge (D-225).
+	ErrNotSupporter = errors.Register(ModuleName, 1210, "account does not support the challenge")
+	// ErrRecordsPruned: a query needs records of a distribution that have
+	// been pruned, or partly pruned (Technical reference 8.6): its votes,
+	// for Votes and Vote, or its vote counters, for VoteAllowance. It says
+	// so from the distribution's pruning record alone, whether or not
+	// pruning is on now. The text names the records and the block pruning
+	// started. Older state, from before the distribution was finalized, is
+	// on a node that keeps it.
+	ErrRecordsPruned = errors.RegisterWithGRPCCode(ModuleName, 1211, grpccodes.NotFound, "records pruned")
+	// ErrQueryDisabled: the Audit, TallyPreview or ChallengeSupport query
+	// sent to a node that does not answer it (Technical reference 9). Each is
+	// off unless the node's operator turns it on in the node's own app.toml;
+	// the text names the option. Nothing is read first.
+	ErrQueryDisabled = errors.Register(ModuleName, 1212, "query disabled on this node")
+	// ErrPageTooLarge: a paged query asks for more entries a page than the
+	// node allows, distro.queries.max-page-size in its app.toml (Technical
+	// reference 9). The text gives the node's maximum. Nothing is read first,
+	// and the answer is never cut short instead.
+	ErrPageTooLarge = errors.Register(ModuleName, 1213, "page too large")
+
+	// ErrChallengeBondMismatch: a filing's bond is not exactly the network's
+	// current challenges.bond, in denomination and amount, or is missing. The
+	// text gives the current bond. Nothing is taken.
+	ErrChallengeBondMismatch = errors.Register(ModuleName, 1214, "bond is not the network's challenge bond")
+	// ErrChallengeDistributionMismatch: a message about a challenge names a
+	// distribution type or date other than the challenged distribution's, or
+	// no type. The text gives the challenge's own type and date.
+	ErrChallengeDistributionMismatch = errors.Register(ModuleName, 1215, "distribution is not the challenged one")
+
+	// ErrSummaryCheckUnavailable: the network's summary check failed,
+	// panicked, or gave a reason it does not list (D-150, D-198), so a vote
+	// fails. A tally and a finalization handle it as they handle the limit
+	// rules' failure, and their events name which of the two failed.
+	ErrSummaryCheckUnavailable = errors.Register(ModuleName, 1216, "summary check unavailable")
 )

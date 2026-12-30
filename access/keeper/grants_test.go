@@ -335,15 +335,87 @@ func TestRevokeFromIsIdempotent(t *testing.T) {
 	g, ctx := newScoped(t)
 	grantee := sample.AccAddress()
 
-	// Never granted, and an action outside the vocabulary: both are no-ops
-	// rather than errors, so a revoke can always be safely re-sent.
+	// A real action never granted is a no-op rather than an error, so a
+	// revoke can always be safely re-sent.
 	require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{
 		{Action: "issue", Scope: scopeA},
-		{Action: "retired.action", Scope: scopeA},
+		{Action: "revoke", Scope: scopeB},
 	}))
 	require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{
 		{Action: "issue", Scope: scopeA},
 	}))
+	require.Empty(t, ctx.EventManager().Events())
+}
+
+// A pair for an action the module does not have, which the account does not
+// hold either, fails the call with ErrInvalidAction: alone, or beside a real
+// action the account holds, which is then not removed either, and no event
+// is emitted. An action the account holds is removed even when the module
+// no longer has it, and a real action the account does not hold is still
+// ignored.
+func TestRevokeFromUnknownAction(t *testing.T) {
+	t.Run("a mistyped action alone fails", func(t *testing.T) {
+		g, ctx := newOpen(t)
+		grantee := sample.AccAddress()
+		require.NoError(t, g.Set(ctx, grantee, "operate", ""))
+		err := g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "opreate"}})
+		require.ErrorIs(t, err, types.ErrInvalidAction)
+		require.ErrorContains(t, err, `action 0: "opreate" is not an action of module "openmod"`)
+		require.Empty(t, ctx.EventManager().Events())
+		require.Equal(t, []types.Grant{{Grantee: grantee, Action: "operate"}}, exportAll(t, g, ctx))
+	})
+
+	t.Run("a mistyped action beside a held one fails and removes nothing", func(t *testing.T) {
+		g, ctx := newOpen(t)
+		grantee := sample.AccAddress()
+		require.NoError(t, g.Set(ctx, grantee, "operate", ""))
+		require.NoError(t, g.Set(ctx, grantee, "configure", ""))
+		err := g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "operate"}, {Action: "configur"}, {Action: "configure"}})
+		require.ErrorIs(t, err, types.ErrInvalidAction)
+		require.ErrorContains(t, err, `action 1: "configur"`)
+		require.Empty(t, ctx.EventManager().Events())
+		require.Len(t, exportAll(t, g, ctx), 2, "nothing removed")
+	})
+
+	t.Run("a held action the module no longer has is removed", func(t *testing.T) {
+		g, ctx := newScoped(t)
+		grantee := sample.AccAddress()
+		require.NoError(t, g.Set(ctx, grantee, "retired.action", scopeA))
+		require.NoError(t, g.Set(ctx, grantee, "issue", scopeA))
+		require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{
+			{Action: "retired.action", Scope: scopeA},
+			{Action: "issue", Scope: scopeA},
+		}))
+		require.Empty(t, exportAll(t, g, ctx))
+		require.Equal(t, []revokeEvent{{module: "scopedmod", grantee: grantee, actions: "retired.action,issue", scopes: scopeA + "," + scopeA}},
+			revokeEvents(ctx))
+	})
+
+	t.Run("an action the module no longer has, held in another scope only, fails", func(t *testing.T) {
+		g, ctx := newScoped(t)
+		grantee := sample.AccAddress()
+		require.NoError(t, g.Set(ctx, grantee, "retired.action", scopeA))
+		err := g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "retired.action", Scope: scopeB}})
+		require.ErrorIs(t, err, types.ErrInvalidAction)
+		require.Len(t, exportAll(t, g, ctx), 1)
+	})
+
+	t.Run("a real action not held is ignored", func(t *testing.T) {
+		g, ctx := newOpen(t)
+		grantee := sample.AccAddress()
+		require.NoError(t, g.Set(ctx, grantee, "operate", ""))
+		require.NoError(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "configure"}}))
+		require.Empty(t, ctx.EventManager().Events())
+		require.Len(t, exportAll(t, g, ctx), 1)
+	})
+
+	t.Run("another account's grant does not count", func(t *testing.T) {
+		g, ctx := newOpen(t)
+		grantee, other := sample.AccAddress(), sample.AccAddress()
+		require.NoError(t, g.Set(ctx, other, "retired", ""))
+		require.ErrorIs(t, g.RevokeFrom(ctx, grantee, []types.ActionScope{{Action: "retired"}}), types.ErrInvalidAction)
+		require.Len(t, exportAll(t, g, ctx), 1)
+	})
 }
 
 func TestRevokeFromRejectsOversizedInput(t *testing.T) {

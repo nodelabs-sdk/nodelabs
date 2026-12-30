@@ -4,6 +4,7 @@ import (
 	"time"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 
 	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
 )
@@ -37,10 +38,11 @@ var paramDurations = []durationRange[Params]{
 // 60 days (D-201).
 const MaxMinChallengeWindow = 60 * Day
 
-// MaxReasonBytesCeiling is the largest limits.max_reason_bytes. A stored
-// reason is bounded by it, not by the configured value, which a later
-// software upgrade may lower.
-const MaxReasonBytesCeiling = 4096
+// MaxResolutionSummaryBytesCeiling is the largest
+// limits.max_resolution_summary_bytes. A stored resolution_summary is
+// bounded by it, not by the configured value, which a later software
+// upgrade may lower.
+const MaxResolutionSummaryBytesCeiling = 4096
 
 // DefaultParams returns the Technical reference's defaults. The challenge
 // bond has no default and is left unset: the parameters are valid, and a
@@ -64,7 +66,7 @@ func DefaultParams() Params {
 			Slashing: Slashing{Destination: SlashDestination_SLASH_DESTINATION_COMMUNITY_POOL},
 		},
 		Voting: VotingParams{
-			Agents: VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 10, MaxVotesPerRound: 5},
+			Agents: VotingAgentParams{MaxPerOperator: 5, MaxChangesPerDay: 5, MaxVotesPerRound: 5},
 		},
 	}
 }
@@ -125,17 +127,22 @@ func (p Params) ChallengeBondUnset() bool {
 	return b.Denom == "" && (b.Amount.IsNil() || b.Amount.IsZero())
 }
 
-// ValidateTrustedMembers checks a list of trusted members: canonical account
-// addresses, none repeated (ErrInvalidAddress). There is no upper limit
-// (D-154).
-func ValidateTrustedMembers(members []string) error {
-	seen := make(map[string]struct{}, len(members))
-	for _, m := range members {
-		if err := ValidateAddress("trusted member", m); err != nil {
+// ValidateTrustedOperators checks a list of trusted operators, for both
+// trusted-operators messages and for genesis: every entry a canonical account
+// address (ErrInvalidAddress), then none repeated (ErrInvalidRequest, naming
+// the address: the address itself is valid). Every address is checked before
+// any repeat, so an invalid address is reported as one whatever its place in
+// the list. There is no upper limit (D-154).
+func ValidateTrustedOperators(operators []string) error {
+	for _, m := range operators {
+		if err := ValidateAddress("trusted operator", m); err != nil {
 			return err
 		}
+	}
+	seen := make(map[string]struct{}, len(operators))
+	for _, m := range operators {
 		if _, dup := seen[m]; dup {
-			return ErrInvalidAddress.Wrapf("trusted member %s listed twice", m)
+			return sdkerrors.ErrInvalidRequest.Wrapf("trusted operator %s is listed twice", m)
 		}
 		seen[m] = struct{}{}
 	}

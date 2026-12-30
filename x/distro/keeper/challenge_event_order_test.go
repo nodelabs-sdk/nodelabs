@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -14,7 +16,7 @@ func TestChallengePeriodExtendedEventAttributeOrder(t *testing.T) {
 	tf, _, reviewer := scenarioUntilReview(t)
 	ctx := tf.blockAt(t, "2026-11-22T15:00:00Z")
 	_, err := tf.ms.RejectChallenge(ctx, &types.MsgRejectChallenge{Signer: reviewer, ChallengeId: 1,
-		SlashFraction: dec("0.2"), Reason: "the tree pays node X once"})
+		SlashFraction: dec("0.2"), ResolutionSummary: "the tree pays node X once"})
 	require.NoError(t, err)
 
 	extended := eventsOf(ctx, types.EventTypeChallengePeriodExtended)
@@ -26,14 +28,12 @@ func TestChallengePeriodExtendedEventAttributeOrder(t *testing.T) {
 	}
 	require.Equal(t, []string{
 		types.AttributeKeyDistributionType,
-		types.AttributeKeyDay,
+		types.AttributeKeyDate,
 		types.AttributeKeyRound,
 		types.AttributeKeyCause,
 		types.AttributeKeyChallengeID,
 		types.AttributeKeySigner,
-		types.AttributeKeyMinRemaining,
 		types.AttributeKeyChallengePeriodEnd,
-		types.AttributeKeyMinChallengePeriodEnd,
 	}, keys)
 
 	d := distributionOf(t, tf.Fixture, "network", voteDate)
@@ -43,4 +43,46 @@ func TestChallengePeriodExtendedEventAttributeOrder(t *testing.T) {
 	require.Equal(t, types.CauseRejection, e.Attributes[3].Value)
 	require.Equal(t, "1", e.Attributes[4].Value)
 	require.Equal(t, reviewer, e.Attributes[5].Value)
+}
+
+// requireAttrs checks that e has exactly these attributes, these values,
+// in this order: no other field.
+func requireAttrs(t *testing.T, e sdk.Event, want [][2]string) {
+	t.Helper()
+	got := make([][2]string, len(e.Attributes))
+	for i, a := range e.Attributes {
+		got[i] = [2]string{a.Key, a.Value}
+	}
+	require.Equal(t, want, got, e.Type)
+}
+
+// requireEventOrder checks that ctx's events of the given types come in
+// this order, ignoring events of other types.
+func requireEventOrder(t *testing.T, ctx sdk.Context, order ...string) {
+	t.Helper()
+	keep := map[string]bool{}
+	for _, o := range order {
+		keep[o] = true
+	}
+	var got []string
+	for _, e := range ctx.EventManager().Events() {
+		if keep[e.Type] {
+			got = append(got, e.Type)
+		}
+	}
+	require.Equal(t, order, got)
+}
+
+// No event is emitted under a name or with a field this module no longer
+// uses: the single ruling event, the packed stale list and the amount and
+// time fields it had, and the minimum end.
+func requireNoRetiredEvents(t *testing.T, ctx sdk.Context) {
+	t.Helper()
+	for _, e := range ctx.EventManager().Events() {
+		require.NotContains(t, []string{"challenge_resolved", "distributions_marked_stale"}, e.Type)
+		for _, a := range e.Attributes {
+			require.NotContains(t, []string{"outcome", "amount_returned", "stale_distributions", "min_remaining",
+				"min_challenge_period_end_time", "slash_fraction", "resolution_summary", "resolution_uri"}, a.Key, e.Type)
+		}
+	}
 }

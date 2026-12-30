@@ -144,7 +144,7 @@ func mustDay(t *testing.T, d string) uint32 {
 // ValidateBasic checks the claimer and each item's shape against the
 // absolute bounds.
 func TestMsgClaimValidateBasic(t *testing.T) {
-	item := types.ClaimItem{DistributionType: "network", Day: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
+	item := types.ClaimItem{DistributionType: "network", Date: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
 		RewardType: "network.node.lite", Amount: math.NewInt(5), Proof: [][]byte{make([]byte, 32)}}
 	ok := types.MsgClaim{Claimer: sample.AccAddress(), Items: []types.ClaimItem{item}}
 	require.NoError(t, ok.ValidateBasic())
@@ -155,7 +155,7 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 		"bad claimer":   {func(m *types.MsgClaim) { m.Claimer = "x" }, types.ErrInvalidAddress},
 		"no items":      {func(m *types.MsgClaim) { m.Items = nil }, types.ErrNoClaims},
 		"501 items":     {func(m *types.MsgClaim) { m.Items = make([]types.ClaimItem, 501) }, types.ErrTooManyClaims},
-		"bad date":      {func(m *types.MsgClaim) { m.Items[0].Day = "2026-11-31" }, types.ErrInvalidDate},
+		"bad date":      {func(m *types.MsgClaim) { m.Items[0].Date = "2026-11-31" }, types.ErrInvalidDate},
 		"bad recipient": {func(m *types.MsgClaim) { m.Items[0].Recipient = "x" }, types.ErrInvalidAddress},
 		"nil amount":    {func(m *types.MsgClaim) { m.Items[0].Amount = math.Int{} }, types.ErrInvalidAmount},
 		"amount 0":      {func(m *types.MsgClaim) { m.Items[0].Amount = math.ZeroInt() }, types.ErrInvalidAmount},
@@ -192,4 +192,30 @@ func aunts(n int) [][]byte {
 		out[i] = make([]byte, 32)
 	}
 	return out
+}
+
+// One kind's pruning progress on its own: unset, or started at a height of
+// at least 1 and finished at 0 (not yet) or no earlier than it started.
+func TestValidatePruningProgress(t *testing.T) {
+	for _, c := range []struct {
+		started, finished int64
+		want              string
+	}{
+		{1, 0, ""},
+		{5, 5, ""},
+		{5, 9, ""},
+		{0, 0, "started_height 0 is below 1"},
+		{0, 5, "started_height 0 is below 1"},
+		{-1, 0, "started_height -1 is below 1"},
+		{5, 4, "finished_height 4 is before started_height 5"},
+		{5, 1, "finished_height 1 is before started_height 5"},
+	} {
+		err := types.ValidatePruningProgress(&types.PruningProgress{StartedHeight: c.started, FinishedHeight: c.finished})
+		if c.want == "" {
+			require.NoError(t, err, "%d %d", c.started, c.finished)
+			continue
+		}
+		require.EqualError(t, err, c.want)
+	}
+	require.NoError(t, types.ValidatePruningProgress(nil))
 }

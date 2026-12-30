@@ -1,15 +1,46 @@
 syntax = "proto3";
 package distro.v2;
 
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
 option go_package = "github.com/nodelabs-sdk/nodelabs/x/distro/types";
+
+// DistributionClaims is what a finalized distribution's claims have paid
+// (D-67, D-222). Key (distribution_type, day). Every FINALIZED or CLOSED
+// distribution has one, and no other distribution does. It is created once,
+// with nothing claimed, when the distribution is finalized, and never
+// deleted or overwritten: a claim only updates it, and never creates it. If
+// it is missing, or its type and date are not the distribution's, claims for
+// the distribution fail with ErrRecordMismatch, the queries that return the
+// distribution fail too, and nothing recreates it.
+message DistributionClaims {
+  // distribution_type is the type's id.
+  string distribution_type = 1;
+  // day is the Unix day number.
+  uint32 day = 2;
+  // claimed_reward_count is how many rewards have been claimed. When it
+  // reaches the summary's reward_count, the distribution is closed at the
+  // end of the block, if the closing checks pass.
+  uint64 claimed_reward_count = 3;
+  // claimed_reward_total is how much its claims have minted, in base units.
+  // Never above the summary's reward_total (D-148).
+  string claimed_reward_total = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
 
 // ClaimChunk is the claim bits of 256 leaves of a distribution (D-75). Key
 // (distribution_type, day, chunk). Leaf i is in chunk i / 256 at position
 // b = i % 256, and position b is bit b % 8, counting from the least
 // significant bit, of byte b / 8 of bits: a chunk whose only claimed leaf is
 // its first reads 01 00 ... 00. A chunk exists only once one of its leaves is
-// claimed. Chunks of a CLOSED date are pruned by the block step (Technical
-// reference 8.6).
+// claimed. A network can turn on pruning the chunks of a CLOSED distribution
+// (Technical reference 8.6, D-188).
 message ClaimChunk {
   // distribution_type is the type's id.
   string distribution_type = 1;

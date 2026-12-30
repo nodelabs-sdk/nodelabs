@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -39,6 +41,9 @@ type rewardTree struct {
 	leaves    []merkle.RewardLeaf
 	root      merkle.Word
 	aunts     [][]merkle.Word
+	// summaryLeaves, when above 0, is the summary leaf count its votes
+	// state; otherwise 4.
+	summaryLeaves int
 }
 
 // newRewardTree builds the tree of specs for typ's date, encoding each
@@ -124,8 +129,12 @@ func (tr *rewardTree) voteIn(agent string, round uint32, height int64, format ui
 	m.Summary.RewardDenom = keepertest.TestRewardDenom
 	m.RewardsRoot = tr.root.Bytes()
 	m.Summary.RewardCount = uint64(len(tr.specs))
-	m.Summary.TreeFormatVersion = format
-	return votetest.Seal(m, voteChain, 3)
+	m.Summary.TreeFormat = format
+	further := 3
+	if tr.summaryLeaves > 0 {
+		further = tr.summaryLeaves - 1
+	}
+	return votetest.Seal(m, voteChain, further)
 }
 
 // item is the claim item of leaf i, with its proof.
@@ -136,7 +145,7 @@ func (tr *rewardTree) item(i int) types.ClaimItem {
 		proof[j] = a.Bytes()
 	}
 	return types.ClaimItem{
-		DistributionType: tr.typ, Day: tr.date, Index: uint64(i), Recipient: s.recipient, RewardType: s.rewardType,
+		DistributionType: tr.typ, Date: tr.date, Index: uint64(i), Recipient: s.recipient, RewardType: s.rewardType,
 		Amount: s.amount, Attributes: append([]string(nil), s.attrs...), Proof: proof,
 	}
 }
@@ -172,7 +181,7 @@ func skipPaid(m *types.MsgClaim) *types.MsgClaim {
 func outcomes(res *types.MsgClaimResponse) []string {
 	out := make([]string, len(res.Results))
 	for i, r := range res.Results {
-		s := fmt.Sprintf("%s/%d:%s", r.Day, r.Index, strings.TrimPrefix(r.Result.String(), "CLAIM_RESULT_"))
+		s := fmt.Sprintf("%s/%d:%s", r.Date, r.Index, strings.TrimPrefix(r.Result.String(), "CLAIM_RESULT_"))
 		if len(r.Reasons) > 0 {
 			s += " " + strings.Join(r.Reasons, ",")
 		}
@@ -210,4 +219,52 @@ func mintedTotal(t testing.TB, f *keepertest.Fixture) math.Int {
 	mt, err := f.Keeper.GetModuleTotals(f.Ctx)
 	require.NoError(t, err)
 	return mt.MintedTotal
+}
+
+// claimsOf is a date's claims record (D-222), or an empty one with a zero
+// total when it has none, as before it is finalized.
+func claimsOf(t testing.TB, f *keepertest.Fixture, typ, date string) types.DistributionClaims {
+	t.Helper()
+	c, err := f.Keeper.DistributionClaims.Get(f.Ctx, collections.Join(typ, day(t, date)))
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DistributionClaims{DistributionType: typ, Day: day(t, date), ClaimedRewardTotal: math.ZeroInt()}
+	}
+	require.NoError(t, err)
+	return c
+}
+
+// claims is a network date's claims record (claimsOf).
+func (lc *liveChain) claims(t testing.TB, date string) types.DistributionClaims {
+	t.Helper()
+	return claimsOf(t, lc.Fixture, "network", date)
+}
+
+// pruningOf is a date's pruning record, or an empty one when it has none.
+func pruningOf(t testing.TB, f *keepertest.Fixture, typ, date string) types.DistributionPruning {
+	t.Helper()
+	p, err := f.Keeper.DistributionPruning.Get(f.Ctx, collections.Join(typ, day(t, date)))
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.DistributionPruning{}
+	}
+	require.NoError(t, err)
+	return p
+}
+
+// queuedToPrune reports whether a network date is in ClaimChunksToPrune.
+func queuedToPrune(t testing.TB, f *keepertest.Fixture, date string) bool {
+	t.Helper()
+	has, err := f.Keeper.ClaimChunksToPrune.Has(f.Ctx, collections.Join("network", day(t, date)))
+	require.NoError(t, err)
+	return has
+}
+
+// queuedCount is how many distributions ClaimChunksToPrune holds.
+func queuedCount(t testing.TB, f *keepertest.Fixture) int {
+	t.Helper()
+	n := 0
+	require.NoError(t, f.Keeper.ClaimChunksToPrune.Walk(f.Ctx, nil, func(collections.Pair[string, uint32]) (bool, error) {
+		n++
+		return false, nil
+	}))
+	return n
 }

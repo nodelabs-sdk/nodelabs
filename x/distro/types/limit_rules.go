@@ -69,8 +69,9 @@ type LimitRules interface {
 // cannot change the one the module goes on to use, and takes no context, so
 // it reads no state. It runs under the same recover as the limit rules: an
 // error, a panic, a reason Reasons does not list, or a reason given twice in
-// one answer is a failure of the check (ErrLimitUnavailable), handled as a
-// failure of the limit rules is.
+// one answer is a failure of the check (ErrSummaryCheckUnavailable in a
+// vote), which a tally and a finalization handle as a failure of the limit
+// rules.
 type SummaryCheck interface {
 	// Reasons returns every reason CheckSummary can give. NewKeeper reads it
 	// once and refuses, with ErrInvalidTypeConfig, a reason that breaks the

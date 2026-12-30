@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,9 +122,20 @@ type distroChain struct {
 
 func newDistroChain(t *testing.T, genesisTime time.Time) *distroChain {
 	t.Helper()
+	return newDistroChainWith(t, genesisTime, nil)
+}
+
+// newDistroChainWith is newDistroChain with the node's app options opts
+// added to its home, and baseapp options more.
+func newDistroChainWith(t *testing.T, genesisTime time.Time, opts simtestutil.AppOptionsMap, more ...func(*baseapp.BaseApp)) *distroChain {
+	t.Helper()
 	useDistroStartDate(t, genesisTime.UTC().Format(time.DateOnly))
+	appOpts := simtestutil.AppOptionsMap{"home": t.TempDir()}
+	for k, v := range opts {
+		appOpts[k] = v
+	}
 	app := NewApp(log.NewNopLogger(), dbm.NewMemDB(), nil, true,
-		simtestutil.AppOptionsMap{"home": t.TempDir()}, baseapp.SetChainID(testChainID))
+		appOpts, append([]func(*baseapp.BaseApp){baseapp.SetChainID(testChainID)}, more...)...)
 
 	valSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{cmttypes.NewValidator(cmted25519.GenPrivKey().PubKey(), 1)})
 	valAcc := newTestAccount()
@@ -197,8 +209,10 @@ func countEvents(events []abci.Event, typ string) int {
 	return n
 }
 
-// The module's block work is a BeginBlocker, not a PreBlocker, and it has
-// no EndBlocker. The app wires no start-up check of its position.
+// The module's scheduled work is a BeginBlocker, not a PreBlocker; its
+// EndBlocker closes the distributions whose last reward was claimed in the
+// block (Technical reference 8.1, 8.7), so the app runs it after the
+// governance module's: a passed proposal can carry a claim.
 func TestDistroIsABeginBlocker(t *testing.T) {
 	app := newTestApp(t)
 	m := app.ModuleManager.Modules[distrotypes.ModuleName]
@@ -207,9 +221,14 @@ func TestDistroIsABeginBlocker(t *testing.T) {
 	_, isPre := m.(appmodule.HasPreBlocker)
 	require.False(t, isPre)
 	_, hasEndBlock := m.(appmodule.HasEndBlocker)
-	require.False(t, hasEndBlock)
+	require.True(t, hasEndBlock)
 	require.NotContains(t, app.ModuleManager.OrderPreBlockers, distrotypes.ModuleName)
 	require.Contains(t, app.ModuleManager.OrderBeginBlockers, distrotypes.ModuleName)
+	require.NoError(t, distrotypes.ValidateEndBlockerOrder(app.ModuleManager.OrderEndBlockers))
+	gov := slices.Index(app.ModuleManager.OrderEndBlockers, distrotypes.GovModuleName)
+	distro := slices.Index(app.ModuleManager.OrderEndBlockers, distrotypes.ModuleName)
+	require.GreaterOrEqual(t, gov, 0)
+	require.Greater(t, distro, gov)
 }
 
 // The app starts with the module's BeginBlock in any position: first, in
@@ -271,9 +290,10 @@ func checkBeginBlockPosition(t *testing.T, place func(others []string) []string)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), snap.Height)
 	// The example rules' network figure for a cycle-1 day, read now.
-	l, err := distrokeeper.NewQuerier(c.app.DistroKeeper).Limits(c.queryCtx(), &distrotypes.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-14"})
+	l, err := distrokeeper.NewQuerier(c.app.DistroKeeper).Allocations(c.queryCtx(), &distrotypes.QueryAllocationsRequest{Date: "2026-11-14"})
 	require.NoError(t, err)
-	require.Equal(t, "5749486652970000000000", l.DistributionTypeAllocation.String())
+	require.Equal(t, "network", l.Allocations[0].DistributionType)
+	require.Equal(t, "5749486652970000000000", l.Allocations[0].Limit.String())
 }
 
 // The distro queries answer over the app's ABCI query router: ClaimedRewards
@@ -294,7 +314,7 @@ func TestDistroQueriesOverRouter(t *testing.T) {
 		require.NoError(t, err)
 		return out
 	}
-	out := query("/distro.v2.Query/ClaimedRewards", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-14"})
+	out := query("/distro.v2.Query/ClaimedRewards", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2026-11-14"})
 	require.Zero(t, out.Code, out.Log)
 	var claimed distrotypes.QueryClaimedRewardsResponse
 	require.NoError(t, claimed.Unmarshal(out.Value))
@@ -302,7 +322,7 @@ func TestDistroQueriesOverRouter(t *testing.T) {
 	require.Zero(t, claimed.RewardCount)
 	require.Empty(t, claimed.Bits)
 
-	out = query("/distro.v2.Query/Distributions", &distrotypes.QueryDistributionsRequest{FromDay: "2026-11-14"})
+	out = query("/distro.v2.Query/Distributions", &distrotypes.QueryDistributionsRequest{FromDate: "2026-11-14"})
 	require.Zero(t, out.Code, out.Log)
 	var list distrotypes.QueryDistributionsResponse
 	require.NoError(t, list.Unmarshal(out.Value))
@@ -312,7 +332,7 @@ func TestDistroQueriesOverRouter(t *testing.T) {
 
 	require.Nil(t, c.app.GRPCQueryRouter().Route("/distro.v2.Query/ClaimStatus"))
 	require.NotNil(t, c.app.GRPCQueryRouter().Route("/distro.v2.Query/ClaimedRewards"))
-	out = query("/distro.v2.Query/ClaimStatus", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Day: "2026-11-14"})
+	out = query("/distro.v2.Query/ClaimStatus", &distrotypes.QueryClaimedRewardsRequest{DistributionType: "network", Date: "2026-11-14"})
 	require.NotZero(t, out.Code, "no such route")
 }
 
@@ -360,7 +380,7 @@ func TestUpgradeAtFirstBlockAfterMidnight(t *testing.T) {
 	require.Equal(t, c.height, r.OpenedHeight)
 	require.Equal(t, at, r.OpenedTime)
 	// MAX(Nov 15 00:00 + 1 h, now + 1 h − 10 min): the migrated period.
-	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), d.NextTallyTime)
+	require.Equal(t, time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC), *d.NextTallyTime)
 	require.Equal(t, 1, countEvents(events, distrotypes.EventTypeSnapshotRecorded))
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionCreated), "network and staking")
 	require.Equal(t, 2, countEvents(events, distrotypes.EventTypeDistributionOpened), "network and staking")
@@ -379,16 +399,21 @@ func TestBasicManagerDefaultGenesisValidates(t *testing.T) {
 	require.Equal(t, app.DefaultGenesis()[distrotypes.ModuleName], gen[distrotypes.ModuleName])
 }
 
-// The distro module account mints and burns and cannot receive funds
-// through the bank module.
+// The distro module account mints, the bond account, distro_bonds, burns,
+// and neither can receive funds through the bank module.
 func TestDistroModuleAccount(t *testing.T) {
 	app := newTestApp(t)
 	ctx := blockCtx(app, 1, time.Now())
 	acc := app.AccountKeeper.GetModuleAccount(ctx, distrotypes.ModuleName)
 	require.NotNil(t, acc)
 	require.True(t, acc.HasPermission(authtypes.Minter))
-	require.True(t, acc.HasPermission(authtypes.Burner))
+	require.False(t, acc.HasPermission(authtypes.Burner))
 	require.True(t, app.BankKeeper.BlockedAddr(authtypes.NewModuleAddress(distrotypes.ModuleName)))
+	bonds := app.AccountKeeper.GetModuleAccount(ctx, distrotypes.BondAccountName)
+	require.NotNil(t, bonds)
+	require.True(t, bonds.HasPermission(authtypes.Burner))
+	require.False(t, bonds.HasPermission(authtypes.Minter))
+	require.True(t, app.BankKeeper.BlockedAddr(authtypes.NewModuleAddress(distrotypes.BondAccountName)))
 }
 
 // An upgrade that adds distro to a running chain initialises it from the
@@ -427,7 +452,7 @@ func TestDistroV2UpgradeAddsInertModule(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, gs.ValidateWithTypes(app.DistroKeeper.TypeDefinitions()))
 	require.Empty(t, gs.Params.Owner)
-	require.Len(t, gs.TypeStates, 2)
+	require.Len(t, gs.DistributionTypes, 2)
 	require.Empty(t, gs.Distributions)
 	require.Empty(t, gs.Snapshots)
 }
@@ -598,7 +623,7 @@ func TestDistroNetworkCheck(t *testing.T) {
 	require.Equal(t, dayOf(t, "2026-12-07"), writtenDistroAlgorithms[0].EffectiveDay)
 	network := distrotypes.Definitions{Config: DistroConfig(), Algorithms: DistroAlgorithms()}
 	require.NoError(t, networktest.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroSummaryCheck,
-		writtenDistroSchedule, distrotypes.DefaultGenesis()))
+		DistroTreeFormats(), writtenDistroSchedule, distrotypes.DefaultGenesis()))
 
 	// Any change to the code's algorithms is caught: here, a reward type
 	// renamed.
@@ -606,15 +631,15 @@ func TestDistroNetworkCheck(t *testing.T) {
 	changed[0].DistributionTypes[0].RewardTypes[0].Id = "network.node.light"
 	network.Algorithms = changed
 	require.ErrorContains(t, networktest.CheckNetwork(network, writtenDistroAlgorithms, DistroLimitRules, DistroSummaryCheck,
-		writtenDistroSchedule, distrotypes.DefaultGenesis()), "algorithm 1")
+		DistroTreeFormats(), writtenDistroSchedule, distrotypes.DefaultGenesis()), "algorithm 1")
 }
 
-// The trusted-members messages pay a normal fee, whoever signs them: the
+// The trusted-operators messages pay a normal fee, whoever signs them: the
 // module authority or a holder of trusted.operators.add or trusted.operators.remove.
-func TestDistroTrustedMembersMessagesPayAFee(t *testing.T) {
+func TestDistroTrustedOperatorsMessagesPayAFee(t *testing.T) {
 	app := newTestApp(t)
-	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedMembers{})))
-	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRemoveTrustedMembers{})))
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgAddTrustedOperators{})))
+	require.False(t, app.FeeExemptGate.IsFeeExempt(sdk.MsgTypeURL(&distrotypes.MsgRemoveTrustedOperators{})))
 }
 
 // The node refuses to start when the fee-exemption gate leaves the vote

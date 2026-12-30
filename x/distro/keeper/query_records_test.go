@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,6 +11,7 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/types/query"
 
+	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -29,7 +31,7 @@ func TestRecordQueries(t *testing.T) {
 
 	dt, err := q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "network"})
 	require.NoError(t, err)
-	require.Equal(t, types.DistributionTypeInfo{Id: "network", LastFinalizedDay: day(t, "2026-11-13")}, dt.DistributionType,
+	require.Equal(t, types.DistributionTypeView{Id: "network", LastFinalizedDate: "2026-11-13"}, dt.DistributionType,
 		"nothing finalized: the day before its first date, worked out from the algorithms")
 	_, err = q.DistributionType(f.Ctx, &types.QueryDistributionTypeRequest{Id: "other"})
 	requireRegistered(t, err, types.ErrUnknownDistributionType)
@@ -39,73 +41,51 @@ func TestRecordQueries(t *testing.T) {
 	require.Equal(t, "network", dts.DistributionTypes[0].Id)
 	require.Equal(t, "staking", dts.DistributionTypes[1].Id)
 
-	rt, err := q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "network.node.trust"})
-	require.NoError(t, err)
-	require.Equal(t, "network", rt.DistributionType)
-	require.Equal(t, "network.node.trust", rt.RewardType.Id)
-	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "x"})
-	requireRegistered(t, err, types.ErrUnknownRewardType)
-	rts, err := q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "staking"})
-	require.NoError(t, err)
-	require.Len(t, rts.RewardTypes, 2)
-	rts, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1})
-	require.NoError(t, err)
-	require.Len(t, rts.RewardTypes, 4)
-	for i := 1; i < len(rts.RewardTypes); i++ {
-		require.Less(t, rts.RewardTypes[i-1].Id, rts.RewardTypes[i].Id, "sorted")
-	}
-	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "other"})
-	requireRegistered(t, err, types.ErrUnknownDistributionType)
-	// The algorithm is required, and must be one the code defines.
-	_, err = q.RewardType(f.Ctx, &types.QueryRewardTypeRequest{Id: "network.node.trust"})
-	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
-	_, err = q.RewardTypes(f.Ctx, &types.QueryRewardTypesRequest{Algorithm: 2})
-	requireRegistered(t, err, types.ErrAlgorithmNotFound)
-
 	av, err := q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 1})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), av.Entry.Algorithm.Number)
-	require.Equal(t, day(t, "2026-11-14"), av.Entry.Algorithm.EffectiveDay)
+	require.Equal(t, uint32(1), av.Algorithm.Number)
+	require.Equal(t, "2026-11-14", av.Algorithm.EffectiveDate)
 	_, err = q.Algorithm(f.Ctx, &types.QueryAlgorithmRequest{Number: 2})
 	requireRegistered(t, err, types.ErrAlgorithmNotFound)
 	avs, err := q.Algorithms(f.Ctx, &types.QueryAlgorithmsRequest{})
 	require.NoError(t, err)
-	require.Len(t, avs.Entries, 1)
-	active, err := q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-14"})
+	require.Len(t, avs.Algorithms, 1)
+
+	al, err := q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-14"})
 	require.NoError(t, err)
-	require.Equal(t, uint32(1), active.Entry.Algorithm.Number)
-	_, err = q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-13"})
-	requireRegistered(t, err, types.ErrAlgorithmNotFound)
-	_, err = q.ActiveAlgorithm(f.Ctx, &types.QueryActiveAlgorithmRequest{Day: "nope"})
+	require.Equal(t, uint32(1), al.Algorithm)
+	require.Equal(t, "2026-11-14", al.Date)
+	require.Len(t, al.Allocations, 2)
+	require.Equal(t, "network", al.Allocations[0].DistributionType)
+	require.Equal(t, "staking", al.Allocations[1].DistributionType)
+	_, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "2026-11-13"})
+	requireRegistered(t, err, types.ErrAlgorithmNotFound) // before the first algorithm
+	_, err = q.Allocations(f.Ctx, &types.QueryAllocationsRequest{Date: "nope"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 
-	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "2026-11-13"})
-	requireRegistered(t, err, types.ErrDistributionNotFound) // before the type's first date
-	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "other", Day: "2026-11-20"})
-	requireRegistered(t, err, types.ErrUnknownDistributionType)
-	_, err = q.Limits(f.Ctx, &types.QueryLimitsRequest{DistributionType: "network", Day: "nope"})
-	requireRegistered(t, err, types.ErrInvalidDate)
-
-	snap, err := q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-15"})
+	snap, err := q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Date: "2026-11-15"})
 	require.NoError(t, err)
-	require.Equal(t, int64(11), snap.Snapshot.Height)
-	_, err = q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Day: "2026-11-13"})
+	require.Equal(t, types.SnapshotView{Date: "2026-11-15", Height: 11}, snap.Snapshot)
+	_, err = q.Snapshot(f.Ctx, &types.QuerySnapshotRequest{Date: "2026-11-13"})
 	requireRegistered(t, err, sdkerrors.ErrNotFound)
 	snaps, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{})
 	require.NoError(t, err)
 	require.Len(t, snaps.Snapshots, 3)
-	snaps, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "2026-11-15", ToDay: "2026-11-15"})
+	snaps, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-15", ToDate: "2026-11-15"})
 	require.NoError(t, err)
 	require.Len(t, snaps.Snapshots, 1)
-	require.Equal(t, day(t, "2026-11-15"), snaps.Snapshots[0].Day)
-	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDay: "15/11/2026"})
+	require.Equal(t, "2026-11-15", snaps.Snapshots[0].Date)
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "15/11/2026"})
+	requireRegistered(t, err, types.ErrInvalidDate)
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-16", ToDate: "2026-11-15"})
 	requireRegistered(t, err, types.ErrInvalidDate)
 
-	d, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-16"})
+	d, err := q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Date: "2026-11-16"})
 	require.NoError(t, err)
 	require.Equal(t, types.StatusVoting, d.Distribution.Status)
-	require.False(t, d.Paused)
-	_, err = q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Day: "2026-11-17"})
+	require.False(t, d.Distribution.Paused)
+	require.Equal(t, "2026-11-16", d.Distribution.Date)
+	_, err = q.Distribution(f.Ctx, &types.QueryDistributionRequest{DistributionType: "staking", Date: "2026-11-17"})
 	requireRegistered(t, err, types.ErrDistributionNotFound)
 
 	count := func(req *types.QueryDistributionsRequest) int {
@@ -115,63 +95,95 @@ func TestRecordQueries(t *testing.T) {
 	}
 	require.Equal(t, 6, count(&types.QueryDistributionsRequest{}))
 	require.Equal(t, 3, count(&types.QueryDistributionsRequest{DistributionType: "network"}))
-	require.Equal(t, 2, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusVoting}))
-	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusApproved}))
-	require.Equal(t, 5, count(&types.QueryDistributionsRequest{Status: types.StatusVoting}))
-	require.Equal(t, 2, count(&types.QueryDistributionsRequest{FromDay: "2026-11-16"}))
-	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: types.StatusVoting, ToDay: "2026-11-15"}))
+	require.Equal(t, 2, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: []types.DistributionStatus{types.StatusVoting}}))
+	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: []types.DistributionStatus{types.StatusApproved}}))
+	require.Equal(t, 5, count(&types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusVoting}}))
+	require.Equal(t, 2, count(&types.QueryDistributionsRequest{FromDate: "2026-11-16"}))
+	require.Equal(t, 1, count(&types.QueryDistributionsRequest{DistributionType: "network", Status: []types.DistributionStatus{types.StatusVoting}, ToDate: "2026-11-15"}))
+	require.Equal(t, 6, count(&types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusVoting, types.StatusApproved}}), "several statuses")
+	require.Equal(t, 0, count(&types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusFinalized}}))
+	// Refused before anything is read: an unknown type, a status that is not
+	// a real one, and a to_date before from_date.
+	_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{DistributionType: "other"})
+	requireRegistered(t, err, types.ErrUnknownDistributionType)
+	for _, bad := range []types.DistributionStatus{types.DistributionStatus_DISTRIBUTION_STATUS_UNSPECIFIED, 99} {
+		_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{Status: []types.DistributionStatus{types.StatusVoting, bad}})
+		require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "status %d", bad)
+	}
+	_, err = q.Distributions(f.Ctx, &types.QueryDistributionsRequest{FromDate: "2026-11-16", ToDate: "2026-11-15"})
+	requireRegistered(t, err, types.ErrInvalidDate)
 
 	ud, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{})
 	require.NoError(t, err)
-	n := 0
-	for _, ut := range ud.Types {
-		n += len(ut.Distributions)
-	}
-	require.Equal(t, 6, n, "every date not finalized, whatever its status")
+	require.Len(t, ud.Distributions, 6, "every date not finalized, whatever its status")
 	ud, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network"})
 	require.NoError(t, err)
-	require.Len(t, ud.Types, 1)
-	nd := ud.Types[0].Distributions
+	nd := ud.Distributions
 	require.Len(t, nd, 3)
-	var votingDay uint32
+	var votingDate string
 	for _, u := range nd {
+		require.Equal(t, "network", u.DistributionType)
 		if u.Status == types.StatusVoting {
-			votingDay = u.Day
+			votingDate = u.Date
 			break
 		}
 	}
-	require.Equal(t, "2026-11-15", types.DateFromDay(votingDay))
+	require.Equal(t, "2026-11-15", votingDate)
 	require.Equal(t, int64(11), nd[1].SnapshotHeight)
 	for _, u := range nd {
 		if u.Status != types.StatusApproved {
-			require.Empty(t, u.ApprovedRoot, "only an approved date carries its approved root")
+			require.Empty(t, u.Root, "only an approved date carries its root")
 		}
 	}
+	_, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "other"})
+	requireRegistered(t, err, types.ErrUnknownDistributionType)
 	// Paged one at a time.
 	page, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
 		Pagination: &query.PageRequest{Limit: 1}})
 	require.NoError(t, err)
-	require.Len(t, page.Types[0].Distributions, 1)
+	require.Len(t, page.Distributions, 1)
 	for i := 1; i < 3; i++ {
 		page, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
 			Pagination: &query.PageRequest{Limit: 1, Key: page.Pagination.NextKey}})
 		require.NoError(t, err)
-		require.Len(t, page.Types[0].Distributions, 1)
-		require.Equal(t, nd[i].Day, page.Types[0].Distributions[0].Day)
+		require.Len(t, page.Distributions, 1)
+		require.Equal(t, nd[i].Date, page.Distributions[0].Date)
 	}
 	require.Empty(t, page.Pagination.NextKey)
+	// A key is one store key and nothing more: a real key with a byte after
+	// it is refused.
+	first, err := q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
+		Pagination: &query.PageRequest{Limit: 1}})
+	require.NoError(t, err)
+	require.NotEmpty(t, first.Pagination.NextKey)
+	_, err = q.UnfinalizedDistributions(f.Ctx, &types.QueryUnfinalizedDistributionsRequest{DistributionType: "network",
+		Pagination: &query.PageRequest{Limit: 1, Key: append(slices.Clone(first.Pagination.NextKey), 0)}})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "a key with a byte after it")
 
 	// Every handler that reads its request refuses a nil one.
 	for name, call := range map[string]func() error{
 		"DistributionType":         func() error { _, err := q.DistributionType(f.Ctx, nil); return err },
 		"DistributionTypes":        func() error { _, err := q.DistributionTypes(f.Ctx, nil); return err },
-		"RewardType":               func() error { _, err := q.RewardType(f.Ctx, nil); return err },
-		"RewardTypes":              func() error { _, err := q.RewardTypes(f.Ctx, nil); return err },
 		"Algorithm":                func() error { _, err := q.Algorithm(f.Ctx, nil); return err },
 		"Algorithms":               func() error { _, err := q.Algorithms(f.Ctx, nil); return err },
-		"ActiveAlgorithm":          func() error { _, err := q.ActiveAlgorithm(f.Ctx, nil); return err },
-		"Limits":                   func() error { _, err := q.Limits(f.Ctx, nil); return err },
-		"TreeFormatVersion":        func() error { _, err := q.TreeFormatVersion(f.Ctx, nil); return err },
+		"Allocations":              func() error { _, err := q.Allocations(f.Ctx, nil); return err },
+		"TreeFormats":              func() error { _, err := q.TreeFormats(f.Ctx, nil); return err },
+		"Actions":                  func() error { _, err := q.Actions(f.Ctx, nil); return err },
+		"TrustedOperators":         func() error { _, err := q.TrustedOperators(f.Ctx, nil); return err },
+		"DistributionRound":        func() error { _, err := q.DistributionRound(f.Ctx, nil); return err },
+		"DistributionRounds":       func() error { _, err := q.DistributionRounds(f.Ctx, nil); return err },
+		"VotingAgent":              func() error { _, err := q.VotingAgent(f.Ctx, nil); return err },
+		"VotingAgents":             func() error { _, err := q.VotingAgents(f.Ctx, nil); return err },
+		"Vote":                     func() error { _, err := q.Vote(f.Ctx, nil); return err },
+		"Votes":                    func() error { _, err := q.Votes(f.Ctx, nil); return err },
+		"VoteAllowance":            func() error { _, err := q.VoteAllowance(f.Ctx, nil); return err },
+		"CandidateRoots":           func() error { _, err := q.CandidateRoots(f.Ctx, nil); return err },
+		"Tally":                    func() error { _, err := q.Tally(f.Ctx, nil); return err },
+		"RootTallies":              func() error { _, err := q.RootTallies(f.Ctx, nil); return err },
+		"Challenge":                func() error { _, err := q.Challenge(f.Ctx, nil); return err },
+		"Challenges":               func() error { _, err := q.Challenges(f.Ctx, nil); return err },
+		"ChallengeSupporters":      func() error { _, err := q.ChallengeSupporters(f.Ctx, nil); return err },
+		"GranteeGrants":            func() error { _, err := q.GranteeGrants(f.Ctx, nil); return err },
 		"Snapshot":                 func() error { _, err := q.Snapshot(f.Ctx, nil); return err },
 		"Snapshots":                func() error { _, err := q.Snapshots(f.Ctx, nil); return err },
 		"Distribution":             func() error { _, err := q.Distribution(f.Ctx, nil); return err },
@@ -181,4 +193,89 @@ func TestRecordQueries(t *testing.T) {
 	} {
 		require.Equal(t, codes.InvalidArgument, status.Code(call()), name)
 	}
+}
+
+// Snapshots reads only its range: from from_date, stopping after to_date,
+// in date order, paged as the SDK's collection pagination pages, forward
+// and in reverse, with count_total counting the whole range.
+func TestSnapshotsRangePaging(t *testing.T) {
+	f := keepertest.NewFixture(t)
+	first := day(t, "2026-11-01")
+	for i := uint32(0); i < 10; i++ {
+		require.NoError(t, f.Keeper.Snapshots.Set(f.Ctx, first+i, types.Snapshot{Day: first + i, Height: int64(100 + i)}))
+	}
+	q := queryServer(f)
+	dates := func(ss []types.SnapshotView) []string {
+		out := []string{}
+		for _, s := range ss {
+			out = append(out, s.Date)
+		}
+		return out
+	}
+	res, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-03", ToDate: "2026-11-06"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"}, dates(res.Snapshots))
+	require.Zero(t, res.Pagination.Total, "not counted unless asked")
+	require.Empty(t, res.Pagination.NextKey)
+	res, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-03", ToDate: "2026-11-06", Pagination: &query.PageRequest{CountTotal: true}})
+	require.NoError(t, err)
+	require.Equal(t, uint64(4), res.Pagination.Total, "counted when asked")
+
+	// In reverse the first page is the range's newest dates, newest first,
+	// and the page from its key continues downwards.
+	newest, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-02", ToDate: "2026-11-08",
+		Pagination: &query.PageRequest{Limit: 3, Reverse: true}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-08", "2026-11-07", "2026-11-06"}, dates(newest.Snapshots))
+	older, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-02", ToDate: "2026-11-08",
+		Pagination: &query.PageRequest{Key: newest.Pagination.NextKey, Limit: 3, Reverse: true}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-05", "2026-11-04", "2026-11-03"}, dates(older.Snapshots))
+
+	for _, reverse := range []bool{false, true} {
+		var got []string
+		var key []byte
+		for pages := 0; ; pages++ {
+			require.Less(t, pages, 10)
+			page, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-02", ToDate: "2026-11-08",
+				Pagination: &query.PageRequest{Key: key, Limit: 3, CountTotal: true, Reverse: reverse}})
+			require.NoError(t, err)
+			if key == nil {
+				require.Equal(t, uint64(7), page.Pagination.Total)
+			} else {
+				require.Zero(t, page.Pagination.Total, "no total after a key")
+			}
+			got = append(got, dates(page.Snapshots)...)
+			if len(page.Pagination.NextKey) == 0 {
+				break
+			}
+			key = page.Pagination.NextKey
+		}
+		want := []string{"2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"}
+		if reverse {
+			slices.Reverse(want)
+		}
+		require.Equal(t, want, got, "reverse %v", reverse)
+	}
+	page, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{Pagination: &query.PageRequest{Offset: 8}})
+	require.NoError(t, err)
+	require.Equal(t, []string{"2026-11-09", "2026-11-10"}, dates(page.Snapshots))
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{Pagination: &query.PageRequest{Offset: 1, Key: []byte{0, 0, 0, 1}}})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{Pagination: &query.PageRequest{Key: []byte{1}}})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
+	// A key is one store key and nothing more: a real key with a byte after
+	// it is refused.
+	_, err = q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{Pagination: &query.PageRequest{Key: append(slices.Clone(newest.Pagination.NextKey), 0)}})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "a key with a byte after it")
+	empty, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2027-01-01"})
+	require.NoError(t, err)
+	require.Empty(t, empty.Snapshots)
+
+	// The read starts at from_date and stops after to_date.
+	r := storeReads(t, f, func() {
+		_, err := q.Snapshots(f.Ctx, &types.QuerySnapshotsRequest{FromDate: "2026-11-04", ToDate: "2026-11-05"})
+		require.NoError(t, err)
+	})
+	require.LessOrEqual(t, r.Entries, 3, "the two dates in range, and at most one key past it")
 }

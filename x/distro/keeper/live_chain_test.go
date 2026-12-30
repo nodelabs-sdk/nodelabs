@@ -54,6 +54,13 @@ type liveChain struct {
 	// algorithm, when set, gives the algorithm the voters state for a
 	// network date without a tree; otherwise algorithm 1.
 	algorithm func(date string) uint32
+	// summaryLeaves, when above 0, is the summary leaf count the voters'
+	// summaries state for a network date without a tree; otherwise 4.
+	summaryLeaves int
+	// rewardCount, when above 0, is the reward_count the voters' summaries
+	// state for a network date without a tree; otherwise one reward per
+	// reward type.
+	rewardCount uint64
 }
 
 // formatVersion is the SDK Tree Format version the voters state.
@@ -89,8 +96,8 @@ func newLiveChainWith(t *testing.T, start string, voters int, ts []keepertest.Ty
 		lc.voters = append(lc.voters, voter{operator: operator, agent: agent})
 	}
 	var entries []accesstypes.ActionScopes
-	for _, a := range types.ScopedActions {
-		entries = append(entries, accesstypes.ActionScopes{Action: a, Scopes: []string{"network"}})
+	for _, a := range types.ValidActions {
+		entries = append(entries, accesstypes.ActionScopes{Action: a})
 	}
 	require.NoError(t, f.Keeper.Grants.GrantTo(f.Ctx, lc.owner, entries))
 	f.Bank.Fund(lc.challenger, stake(100_000))
@@ -178,8 +185,15 @@ func (lc *liveChain) vote(t testing.TB, ctx sdk.Context) {
 					algorithm = lc.algorithm(date)
 				}
 				m = votetest.New(v.agent, "network", date, d.Round, algorithm, s.Height, lc.rootOf(date, d.Round), totals...)
-				m.Summary.TreeFormatVersion = lc.formatVersion()
-				m = votetest.Seal(m, voteChain, 3)
+				m.Summary.TreeFormat = lc.formatVersion()
+				if lc.rewardCount > 0 {
+					m.Summary.RewardCount = lc.rewardCount
+				}
+				further := 3
+				if lc.summaryLeaves > 0 {
+					further = lc.summaryLeaves - 1
+				}
+				m = votetest.Seal(m, voteChain, further)
 			}
 			_, err = lc.ms.Vote(ctx, m)
 			require.NoError(t, err, key)
@@ -216,8 +230,7 @@ func (lc *liveChain) rootOf(date string, round uint32) string {
 // file files a challenge by the challenger on a network date.
 func (lc *liveChain) file(t testing.TB, ctx sdk.Context, date string) uint64 {
 	t.Helper()
-	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Day: date,
-		Summary: "the current release credits held Nano licenses wrongly", EvidenceUri: "ipfs://" + cidV1})
+	res, err := lc.ms.FileChallenge(ctx, &types.MsgFileChallenge{Challenger: lc.challenger, DistributionType: "network", Date: date, Summary: "the current release credits held Nano licenses wrongly", Evidence: &types.EvidenceInput{Summary: "the current release credits held Nano licenses wrongly", Uri: "ipfs://" + cidV1}})
 	require.NoError(t, err)
 	return res.ChallengeId
 }
@@ -227,12 +240,12 @@ func (lc *liveChain) uphold(t testing.TB, ctx sdk.Context, id uint64) {
 	t.Helper()
 	_, err := lc.ms.ReviewChallenge(ctx, &types.MsgReviewChallenge{Signer: lc.owner, ChallengeId: id})
 	require.NoError(t, err)
-	_, err = lc.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: lc.owner, ChallengeId: id, Reason: "the fault is confirmed"})
+	_, err = lc.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: lc.owner, ChallengeId: id, ResolutionSummary: "the fault is confirmed"})
 	require.NoError(t, err)
 }
 
-func (lc *liveChain) reset(ctx sdk.Context, date, reason string) error {
-	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Day: date, Reason: reason})
+func (lc *liveChain) reset(ctx sdk.Context, date string) error {
+	_, err := lc.ms.ResetDistribution(ctx, &types.MsgResetDistribution{Signer: lc.owner, DistributionType: "network", Date: date})
 	return err
 }
 
@@ -246,9 +259,9 @@ func (lc *liveChain) round(t testing.TB, date string, round uint32) types.Distri
 	return roundOf(t, lc.Fixture, "network", date, round)
 }
 
-func (lc *liveChain) state(t testing.TB) types.DistributionTypeState {
+func (lc *liveChain) state(t testing.TB) types.DistributionType {
 	t.Helper()
-	s, err := lc.Keeper.DistributionTypeStates.Get(lc.Ctx, "network")
+	s, err := lc.Keeper.DistributionTypes.Get(lc.Ctx, "network")
 	require.NoError(t, err)
 	return s
 }
@@ -263,7 +276,7 @@ func (lc *liveChain) roundTrip(t testing.TB) *types.GenesisState {
 	exported, err := lc.Keeper.ExportGenesis(lc.Ctx)
 	require.NoError(t, err)
 	require.NoError(t, exported.ValidateWithTypes(lc.Keeper.TypeDefinitions()))
-	f, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance())
+	f, err := lc.ImportFresh(t, exported, lc.Bank.BondBalance())
 	require.NoError(t, err)
 	again, err := f.Keeper.ExportGenesis(f.Ctx)
 	require.NoError(t, err)
@@ -292,4 +305,20 @@ func dates(t testing.TB, first, last string) []string {
 		out = append(out, types.DateFromDay(d))
 	}
 	return out
+}
+
+// requireTime checks an optional time is set to want, a time.Time or a
+// *time.Time that is set too.
+func requireTime(t testing.TB, want any, got *time.Time, msgAndArgs ...any) {
+	t.Helper()
+	require.NotNil(t, got, msgAndArgs...)
+	switch w := want.(type) {
+	case time.Time:
+		require.Equal(t, w, *got, msgAndArgs...)
+	case *time.Time:
+		require.NotNil(t, w, msgAndArgs...)
+		require.Equal(t, *w, *got, msgAndArgs...)
+	default:
+		t.Fatalf("requireTime: want is a %T", want)
+	}
 }

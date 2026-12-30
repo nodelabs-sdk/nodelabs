@@ -37,13 +37,13 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID claim.already_paid", "2026-11-15/10:PAID"}, outcomes(res))
 	require.Equal(t, math.NewInt(1010), res.Results[1].Amount)
-	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.AmountPaid)
+	require.Equal(t, sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010)), res.PaidTotal)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 1, "no event for the skipped item")
 	require.Equal(t, "10", attr(t, eventsOf(ctx, types.EventTypeRewardClaimed)[0], types.AttributeKeyIndex))
 	require.Equal(t, minted.Add(sdk.NewCoin(rc.Config.RewardDenom, math.NewInt(1010))), rc.Bank.Minted)
 	require.Equal(t, sends+1, rc.Bank.Sends)
-	d := rc.dist(t, "2026-11-15")
-	require.Equal(t, uint64(2), d.LeavesClaimed)
+	require.Equal(t, uint64(2), rc.claims(t, "2026-11-15").ClaimedRewardCount)
+
 	totals1, err := rc.Keeper.GetModuleTotals(rc.Ctx)
 	require.NoError(t, err)
 	require.Equal(t, totals0.MintedTotal.AddRaw(1010), totals1.MintedTotal)
@@ -57,8 +57,8 @@ func TestClaimSkipsClaimedItems(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-15/11:ALREADY_PAID claim.already_paid", "2026-11-15/10:ALREADY_PAID claim.already_paid"}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
-	require.Equal(t, rc.Config.RewardDenom, res.AmountPaid.Denom)
+	require.True(t, res.PaidTotal.Amount.IsZero())
+	require.Equal(t, rc.Config.RewardDenom, res.PaidTotal.Denom)
 	require.Empty(t, writes, "no chunk, distribution or total is written")
 	require.Empty(t, ctx.EventManager().Events())
 	require.Equal(t, minted, rc.Bank.Minted)
@@ -88,18 +88,17 @@ func TestTotalsQuery(t *testing.T) {
 	require.Equal(t, totals.FinalizedTotal, res.FinalizedTotal)
 	require.True(t, res.FinalizedTotal.GTE(res.MintedTotal))
 	require.Positive(t, res.MintedTotal.Int64(), "leaf 11 was paid")
-	require.Equal(t, "2026-11-14", res.StartDay)
-	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDay)
+	require.Equal(t, "2026-11-14", res.StartDate)
+	require.Equal(t, types.DateFromDay(uint32(types.DayOf(rc.Ctx.BlockTime())-1)), res.ThroughDate)
 	// The schedule's total through yesterday, and its part from the
 	// earliest type's first date.
-	through, err := rc.Rules.AllocationThroughDay(day(t, res.ThroughDay))
+	through, err := rc.Rules.AllocationThroughDay(day(t, res.ThroughDate))
 	require.NoError(t, err)
-	beforeStart, err := rc.Rules.AllocationThroughDay(day(t, res.StartDay) - 1)
+	beforeStart, err := rc.Rules.AllocationThroughDay(day(t, res.StartDate) - 1)
 	require.NoError(t, err)
-	require.Equal(t, through, res.AllocationThroughDay)
-	require.Equal(t, through.Sub(beforeStart), res.AllocationFromStartDay)
-	require.True(t, res.AllocationFromStartDay.IsPositive())
-	require.True(t, res.AllocationThroughDay.GT(res.AllocationFromStartDay))
+	require.Equal(t, through.Sub(beforeStart), res.MintLimit)
+	require.True(t, res.MintLimit.IsPositive())
+	require.True(t, res.SupplyLimit.GT(res.MintLimit))
 	// The supply and its limit, always (D-164): the limit is the
 	// schedule's total through yesterday.
 	require.NotNil(t, res.Supply)
@@ -139,13 +138,11 @@ func TestTotalsWithNoTypes(t *testing.T) {
 	q := queryServer(f)
 	res, err := q.Totals(f.Ctx, &types.QueryTotalsRequest{})
 	require.NoError(t, err)
-	require.Empty(t, res.StartDay, "no type, no start date")
-	require.Equal(t, "2026-11-13", res.ThroughDay)
-	require.True(t, res.AllocationFromStartDay.IsZero())
+	require.Empty(t, res.StartDate, "no type, no start date")
+	require.Equal(t, "2026-11-13", res.ThroughDate)
+	require.True(t, res.MintLimit.IsZero())
 	through, err := f.Rules.AllocationThroughDay(day(t, "2026-11-13"))
 	require.NoError(t, err)
-	require.Equal(t, through, res.AllocationThroughDay)
-
 	require.Equal(t, through, *res.SupplyLimit)
 	require.NotNil(t, res.Supply)
 }
@@ -200,7 +197,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
 			saved := d
 			d.Status = types.StatusApproved
-			d.Summary.RewardTotal = scheduled(lc, "2026-11-14")
+			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14")}
 			setDistribution(t, lc.Fixture, d)
 			return func() { setDistribution(t, lc.Fixture, saved) }
 		}, types.BlockedScheduledEmissionExceeded, true, nil},
@@ -231,7 +228,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			require.Len(t, blocked, 1, "reported once")
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), c.reason)
-			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDay)
+			_, hasScheduled := blocked[0].GetAttribute(types.AttributeKeyAllocationForDate)
 			require.Equal(t, c.read, hasScheduled)
 			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
 			require.True(t, hasApproved)

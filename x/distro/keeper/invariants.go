@@ -18,33 +18,42 @@ import (
 // keeper methods rather than sdk.Invariant, which is deprecated with
 // x/crisis. They can be called from tests, a debug query or an upgrade.
 
-// CheckInvariants runs every check and reports all problems.
+// CheckInvariants runs the audit (Audit) and validates the exported state as
+// genesis (CheckExportedGenesis), and reports every problem either finds as
+// one error, each audit problem wrapping ErrRecordMismatch with its code, or
+// nil for none. A fault both find is reported by each. Tests call it after
+// each step, between blocks, when the state is always valid genesis.
 func (k Keeper) CheckInvariants(ctx context.Context) error {
-	return errors.Join(
-		k.CheckVotingIndexes(ctx),
-		k.CheckRecordKeys(ctx),
-		k.CheckExportedGenesis(ctx),
-		k.CheckChallenges(ctx),
-		k.CheckClaims(ctx),
-	)
+	problems, err := k.Audit(ctx)
+	if err != nil {
+		return err
+	}
+	errs := make([]error, 0, len(problems)+1)
+	for _, p := range problems {
+		errs = append(errs, types.ErrRecordMismatch.Wrap(p.String()))
+	}
+	return errors.Join(append(errs, k.CheckExportedGenesis(ctx))...)
 }
 
 // CheckClaims checks the claim state beyond what CheckExportedGenesis'
-// genesis validation covers (validateClaims: chunks against their dates,
-// leaves_claimed against the bits, minted_total and finalized_total against
-// the distributions,
-// closed_days_to_prune against the dates): each claim chunk is stored under
-// the key its fields give, and the prune queue, which genesis does not
-// export, holds exactly the dates that have a chunk and are CLOSED with
+// genesis validation covers (validateClaims: claims records against their
+// dates, chunks against their claims records, minted_total and
+// finalized_total against the distributions): each claim chunk is stored
+// under the key its fields give, and ClaimChunksToPrune, which genesis does
+// not export, holds exactly the dates that have a chunk and are CLOSED with
 // every reward and their whole total paid (types.ClaimChunksPrunable,
-// D-188). A date that closed with less, or failed that check when it was
-// read again before pruning, is never queued again: its chunks are kept.
+// D-188). A date whose chunks were kept when read again before pruning is
+// never added again.
 func (k Keeper) CheckClaims(ctx context.Context) error {
 	var errs []error
 	want := map[string]bool{}
 	closed := map[string]bool{}
 	if err := k.Distributions.Walk(ctx, nil, func(key collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if types.ClaimChunksPrunable(d) {
+		c, fault, err := k.getClaims(ctx, key)
+		if err != nil {
+			return true, err
+		}
+		if fault == "" && types.ClaimChunksPrunable(d, &c) {
 			closed[claimWhere(key)] = true
 		}
 		return false, nil
@@ -63,7 +72,7 @@ func (k Keeper) CheckClaims(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	more, err := compareKeySet(ctx, "prune queue", k.ClosedDaysToPrune, want, claimWhere)
+	more, err := compareKeySet(ctx, "ClaimChunksToPrune", k.ClaimChunksToPrune, want, claimWhere)
 	if err != nil {
 		return err
 	}
@@ -111,8 +120,8 @@ func compareKeySet[K any](ctx context.Context, what string, ks collections.KeySe
 	return errs, nil
 }
 
-// CheckRecordKeys checks that each type state, snapshot, distribution,
-// voting agent, vote, voted root, counter, root tally, tally record and round
+// CheckRecordKeys checks that each type record, snapshot, distribution,
+// voting agent, vote, candidate root, counter, root tally, tally and round
 // record is stored under the key its own fields give, and that each voted
 // root's summary and rewards roots join to its root. Export writes the
 // records only, so a record under the wrong key would change on export and
@@ -123,9 +132,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	mismatch := func(format string, args ...any) {
 		errs = append(errs, types.ErrRecordMismatch.Wrapf(format, args...))
 	}
-	if err := k.DistributionTypeStates.Walk(ctx, nil, func(id string, s types.DistributionTypeState) (bool, error) {
-		if s.DistributionType != id {
-			mismatch("type state of %s is stored under %s", s.DistributionType, id)
+	if err := k.DistributionTypes.Walk(ctx, nil, func(id string, s types.DistributionType) (bool, error) {
+		if s.Id != id {
+			mismatch("type record of %s is stored under %s", s.Id, id)
 		}
 		return false, nil
 	}); err != nil {
@@ -163,9 +172,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.VotedRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.VotedRoot) (bool, error) {
-		if fields := types.VotedRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), r); fields != "" {
-			mismatch("voted root %s does not match its key (%s)", votedRootKeyString(key), fields)
+	if err := k.CandidateRoots.Walk(ctx, nil, func(key collections.Quad[string, uint32, uint32, []byte], r types.CandidateRoot) (bool, error) {
+		if fields := types.CandidateRootMismatch(key.K1(), key.K2(), key.K3(), key.K4(), r); fields != "" {
+			mismatch("candidate root %s does not match its key (%s)", candidateRootKeyString(key), fields)
 		}
 		return false, nil
 	}); err != nil {
@@ -187,9 +196,9 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := k.TallyRecords.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.TallyRecord) (bool, error) {
+	if err := k.Tallies.Walk(ctx, nil, func(key collections.Triple[string, uint32, uint32], r types.Tally) (bool, error) {
 		if r.DistributionType != key.K1() || r.Day != key.K2() || r.Round != key.K3() {
-			mismatch("tally record of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
+			mismatch("tally of %s/%d round %d is stored under %s/%d round %d", r.DistributionType, r.Day, r.Round, key.K1(), key.K2(), key.K3())
 		}
 		return false, nil
 	}); err != nil {
@@ -209,11 +218,11 @@ func (k Keeper) CheckRecordKeys(ctx context.Context) error {
 // CheckExportedGenesis exports the whole state and validates it as genesis,
 // with the network's coded types, as InitGenesis would (ValidateWithTypes).
 // Among much else: the state agrees with the types in code, every vote has
-// its voted root, every vote, voted root, counter, root tally and tally
+// its candidate root, every vote, candidate root, counter, root tally and tally
 // record is on a distribution that is VOTING, APPROVED, FINALIZED or
 // CLOSED, in its current round, each voted summary's reward types are named
 // for its distribution type and its totals add up, each date's
-// amount_claimed is within its summary's reward_total (nothing about the
+// claimed_reward_total is within its summary's reward_total (nothing about the
 // limits is stored to compare with, D-148), and every distribution approved
 // or later (APPROVED, FINALIZED or CLOSED) has its approving tally and a
 // round record whose root's tally meets every threshold in force at that
@@ -246,25 +255,25 @@ func sortedJoin(errs []error) error {
 
 // CheckChallenges checks the challenges beyond what CheckExportedGenesis'
 // genesis validation covers (validateChallengeRecords: ids from 1 to
-// challenge_seq, each challenge's date exists, open_challenges equals each
+// challenge_seq, each challenge's date exists, open_challenge_count equals each
 // date's OPEN and UNDER_REVIEW challenges, and each support names a
 // challenge). Export writes the records only, so what it adds is about the
-// keys and the module account:
+// keys and the bond account:
 //
 //   - each challenge is stored under its own id, and
 //     ChallengesByDistribution holds exactly one (type, day, id) entry per
 //     challenge;
-//   - each support is stored under its challenge id and supporter;
-//   - the module account holds at least the bonds of the OPEN and
-//     UNDER_REVIEW challenges. It may hold more: anyone can send coins to
-//     it.
+//   - each support is stored under its challenge id and address;
+//   - the bond account, distro_bonds, holds at least the bonds of the OPEN
+//     and UNDER_REVIEW challenges. It may hold more: anyone can send coins
+//     to it. What the distro module account holds does not count.
 func (k Keeper) CheckChallenges(ctx context.Context) error {
 	var errs []error
 	index := map[string]bool{}
 	held := sdk.NewCoins()
 	if err := k.Challenges.Walk(ctx, nil, func(id uint64, c types.Challenge) (bool, error) {
-		if c.ChallengeId != id {
-			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.ChallengeId))
+		if c.Id != id {
+			errs = append(errs, fmt.Errorf("challenge stored under %d has id %d", id, c.Id))
 		}
 		index[fmt.Sprintf("%s/%s/%d", c.DistributionType, types.DateFromDay(c.Day), id)] = true
 		if types.IsUnresolved(c.Status) {
@@ -282,9 +291,9 @@ func (k Keeper) CheckChallenges(ctx context.Context) error {
 		return err
 	}
 	errs = append(errs, idxErrs...)
-	if err := k.ChallengeSupports.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupport) (bool, error) {
-		if s.ChallengeId != key.K1() || s.Supporter != key.K2() {
-			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Supporter))
+	if err := k.ChallengeSupporters.Walk(ctx, nil, func(key collections.Pair[uint64, string], s types.ChallengeSupporter) (bool, error) {
+		if s.ChallengeId != key.K1() || s.Address != key.K2() {
+			errs = append(errs, fmt.Errorf("support stored under %d/%s is %d/%s", key.K1(), key.K2(), s.ChallengeId, s.Address))
 		}
 		return false, nil
 	}); err != nil {

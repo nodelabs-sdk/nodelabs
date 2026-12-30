@@ -32,7 +32,7 @@ import (
 type TypeDefinitions struct {
 	// list is every distribution type an algorithm lists, in id order, with
 	// its first and last dates worked out from the algorithms.
-	list []DistributionType
+	list []TypeDates
 	byID map[string]int
 	// algorithms are the checked algorithms in number order, which is also
 	// effective-date order, each with its types and reward types in id
@@ -63,7 +63,7 @@ type algorithmRewardType struct {
 
 // NewTypeDefinitions checks a network's algorithms (ValidateAlgorithms) and
 // returns them with the distribution types worked out from them
-// (TypeDates). allowLongRewardTypeIDs is the config's
+// (TypesFromAlgorithms). allowLongRewardTypeIDs is the config's
 // limits.allow_long_reward_type_ids: without it a reward type id longer
 // than 32 bytes is refused (FB-4). The algorithms are copied, so later
 // changes to the caller's slices change nothing.
@@ -73,7 +73,7 @@ func NewTypeDefinitions(algorithms []Algorithm, allowLongRewardTypeIDs bool) (Ty
 	}
 	sorted := NormalizeAlgorithms(algorithms)
 	td := TypeDefinitions{
-		list:       TypeDates(sorted),
+		list:       TypesFromAlgorithms(sorted),
 		algorithms: make([]algorithmDefinition, len(sorted)),
 		byNumber:   make(map[uint32]int, len(sorted)),
 	}
@@ -147,21 +147,38 @@ func cloneRewardType(rt AlgorithmRewardType) AlgorithmRewardType {
 	return rt
 }
 
-// TypeDates works out each distribution type's first and last dates from
-// algorithms, which must be in number order and pass ValidateAlgorithms
-// (D-192): a type's first date is the effective date of the first algorithm
-// that lists it, and its last date, if it has one, the day before the first
-// later algorithm that leaves it out; end_day 0 means none. The types are
-// returned in id order.
-func TypeDates(algorithms []Algorithm) []DistributionType {
-	byID := map[string]*DistributionType{}
+// TypeDates is a distribution type as the algorithms in a network's code
+// give it (D-137, D-192): its id, and its first and last dates worked out
+// from the algorithms. It is never stored, and changes only in a software
+// upgrade. The type's stored record is DistributionType.
+type TypeDates struct {
+	// Id matches [a-z0-9_]{1,32}, for example "network".
+	Id string
+	// FirstDay is the type's first date, as a Unix day number: the effective
+	// date of the first algorithm that lists it. It cannot change once the
+	// type has distributions.
+	FirstDay uint32
+	// EndDay, when not 0, is the type's last date: the day before the first
+	// later algorithm that leaves it out. No distribution is created after
+	// it, and its existing dates carry on.
+	EndDay uint32
+}
+
+// TypesFromAlgorithms works out each distribution type's first and last
+// dates from algorithms, which must be in number order and pass
+// ValidateAlgorithms (D-192): a type's first date is the effective date of
+// the first algorithm that lists it, and its last date, if it has one, the
+// day before the first later algorithm that leaves it out; EndDay 0 means
+// none. The types are returned in id order.
+func TypesFromAlgorithms(algorithms []Algorithm) []TypeDates {
+	byID := map[string]*TypeDates{}
 	var ids []string
 	for _, a := range algorithms {
 		listed := make(map[string]struct{}, len(a.DistributionTypes))
 		for _, dt := range a.DistributionTypes {
 			listed[dt.Id] = struct{}{}
 			if _, seen := byID[dt.Id]; !seen {
-				byID[dt.Id] = &DistributionType{Id: dt.Id, StartDay: a.EffectiveDay}
+				byID[dt.Id] = &TypeDates{Id: dt.Id, FirstDay: a.EffectiveDay}
 				ids = append(ids, dt.Id)
 			}
 		}
@@ -175,7 +192,7 @@ func TypeDates(algorithms []Algorithm) []DistributionType {
 		}
 	}
 	sort.Strings(ids)
-	out := make([]DistributionType, len(ids))
+	out := make([]TypeDates, len(ids))
 	for i, id := range ids {
 		out[i] = *byID[id]
 	}
@@ -184,8 +201,8 @@ func TypeDates(algorithms []Algorithm) []DistributionType {
 
 // List returns copies of the distribution types, in id order, with their
 // first and last dates.
-func (td TypeDefinitions) List() []DistributionType {
-	return append([]DistributionType(nil), td.list...)
+func (td TypeDefinitions) List() []TypeDates {
+	return append([]TypeDates(nil), td.list...)
 }
 
 // Len returns the number of distribution types.
@@ -193,10 +210,10 @@ func (td TypeDefinitions) Len() int { return len(td.list) }
 
 // Get returns a copy of a distribution type with its first and last dates,
 // and whether an algorithm lists it.
-func (td TypeDefinitions) Get(id string) (DistributionType, bool) {
+func (td TypeDefinitions) Get(id string) (TypeDates, bool) {
 	i, ok := td.byID[id]
 	if !ok {
-		return DistributionType{}, false
+		return TypeDates{}, false
 	}
 	return td.list[i], true
 }
@@ -207,25 +224,25 @@ func (td TypeDefinitions) Has(id string) bool {
 	return ok
 }
 
-// StartDay returns a type's first date and whether an algorithm lists it.
-func (td TypeDefinitions) StartDay(id string) (uint32, bool) {
+// FirstDay returns a type's first date and whether an algorithm lists it.
+func (td TypeDefinitions) FirstDay(id string) (uint32, bool) {
 	i, ok := td.byID[id]
 	if !ok {
 		return 0, false
 	}
-	return td.list[i].StartDay, true
+	return td.list[i].FirstDay, true
 }
 
-// EarliestStartDay returns the earliest first date of any type, and false
+// EarliestFirstDay returns the earliest first date of any type, and false
 // when no algorithm lists a type. The minted total is checked against the
 // schedule from this date (D-166).
-func (td TypeDefinitions) EarliestStartDay() (uint32, bool) {
+func (td TypeDefinitions) EarliestFirstDay() (uint32, bool) {
 	if len(td.list) == 0 {
 		return 0, false
 	}
-	first := td.list[0].StartDay
+	first := td.list[0].FirstDay
 	for _, t := range td.list[1:] {
-		first = min(first, t.StartDay)
+		first = min(first, t.FirstDay)
 	}
 	return first, true
 }
@@ -311,25 +328,6 @@ func (td TypeDefinitions) CheckAlgorithmFor(algorithm, day uint32) error {
 	return nil
 }
 
-// RewardTypes returns copies of the reward types algorithm n lists for
-// distributionType, or for every distribution type when it is empty, in id
-// order, and whether the code defines the algorithm. A distribution type
-// the algorithm does not list has none.
-func (td TypeDefinitions) RewardTypes(n uint32, distributionType string) ([]AlgorithmRewardType, bool) {
-	i, ok := td.byNumber[n]
-	if !ok {
-		return nil, false
-	}
-	out := []AlgorithmRewardType{}
-	for _, dt := range td.algorithms[i].def.DistributionTypes {
-		if distributionType == "" || dt.Id == distributionType {
-			out = append(out, cloneRewardTypes(dt.RewardTypes)...)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Id < out[j].Id })
-	return out, true
-}
-
 // RewardType returns a copy of a reward type as algorithm n lists it, with
 // the id of the distribution type it belongs to, and whether the algorithm
 // lists it. An algorithm the code does not define lists none.
@@ -371,14 +369,14 @@ func (td TypeDefinitions) HasRewardType(n uint32, distributionType, id string) b
 // day is on or after its first date and on or before its last date, if it
 // has one, which is whether the algorithm for day lists it (D-192). A type's
 // last date stops new dates and nothing else.
-func CreatesDistributionFor(t DistributionType, day uint32) bool {
-	return day >= t.StartDay && (t.EndDay == 0 || day <= t.EndDay)
+func CreatesDistributionFor(t TypeDates, day uint32) bool {
+	return day >= t.FirstDay && (t.EndDay == 0 || day <= t.EndDay)
 }
 
 // LastDayThrough returns the last date up to day that a type gets a
 // distribution for, as far as its last date goes: day, or the type's last
 // date if it has one before day. It does not look at the first date.
-func LastDayThrough(t DistributionType, day uint32) uint32 {
+func LastDayThrough(t TypeDates, day uint32) uint32 {
 	if t.EndDay != 0 && t.EndDay < day {
 		return t.EndDay
 	}

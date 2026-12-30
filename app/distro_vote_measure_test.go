@@ -53,7 +53,7 @@ import (
 //     the chain's config and the vote's summary;
 //   - params with a long challenge bond denom, and every voter group
 //     enabled at 1.0, the longest threshold encoding a valid group has
-//     (a disabled group's threshold is 0, D-156) (the trusted members have
+//     (a disabled group's threshold is 0, D-156) (the trusted operators have
 //     their own store and the reward denom is config, so neither is in
 //     params any more);
 //   - an operator with a 32-byte address and a node of a 64-character node
@@ -179,7 +179,7 @@ func useMaxVoteType(t *testing.T) {
 		one := distrotypes.VoterGroup{Enabled: true, Threshold: sdkmath.LegacyOneDec()}
 		c.Voting.Groups.License.Enabled, c.Voting.Groups.License.Threshold = true, one.Threshold
 		v, st, tr := one, one, one
-		c.Voting.Groups.Validator, c.Voting.Groups.Stakeholder, c.Voting.Groups.Trusted = &v, &st, &tr
+		c.Voting.Groups.Validator, c.Voting.Groups.Stakeholder, c.Voting.Groups.TrustedOperator = &v, &st, &tr
 		return c
 	}
 }
@@ -332,9 +332,9 @@ func TestDistroVoteMeasure(t *testing.T) {
 		first := f.deliver(t, agent, maxVote(t, f, agent.addr, kt.name+"-first"))
 		changed := f.deliver(t, agent, maxVote(t, f, agent.addr, kt.name+"-changed"))
 
-		// The same root again from a second agent, after the first agent's
-		// node is deactivated: the duplicate rule reads the standing vote's
-		// voting agent and node to find it no longer counts (P-20).
+		// A second agent of the operator, after the first agent's node is
+		// deactivated, replaces the standing vote with another root: the
+		// standing vote keeps counting until replaced (D-221).
 		second := kt.gen(t)
 		f.deliver(t, op.key, &networktypes.MsgActivateNode{ActivationAddress: op.key.addr.String(), Operator: op.operator,
 			NodeAddress: second.addr.String(), NodeType: op.nodeType})
@@ -346,16 +346,16 @@ func TestDistroVoteMeasure(t *testing.T) {
 		node.Status = networktypes.NodeDeactivated
 		require.NoError(t, f.app.NetworkKeeper.Nodes.Set(f.uncachedCtx(), agent.addr.String(), node))
 		f.nextBlock(t)
-		replaced := f.deliver(t, second, maxVote(t, f, second.addr, kt.name+"-changed"))
+		replaced := f.deliver(t, second, maxVote(t, f, second.addr, kt.name+"-replaced"))
 		agents[kt.name] = second
-		t.Logf("%s largest vote: operator's first %d gas %d B; changed %d gas %d B; same root after the standing vote's node was deactivated %d gas %d B",
+		t.Logf("%s largest vote: operator's first %d gas %d B; changed %d gas %d B; another agent's after the standing vote's node was deactivated %d gas %d B",
 			kt.name, first.gas, first.bytes, changed.gas, changed.bytes, replaced.gas, replaced.bytes)
 		for _, c := range []cost{first, changed, replaced} {
 			worst.atLeast(c.less(base))
 		}
 		measuredTxs = append(measuredTxs, measured{kt.name + " first vote", first, &distrotypes.MsgVote{}, 1},
 			measured{kt.name + " changed vote", changed, &distrotypes.MsgVote{}, 1},
-			measured{kt.name + " replacing an invalid vote", replaced, &distrotypes.MsgVote{}, 1})
+			measured{kt.name + " vote from another agent", replaced, &distrotypes.MsgVote{}, 1})
 	}
 	sentSize := f.msgSizes[allowance.TypeURL]
 	f.msgSizes = nil

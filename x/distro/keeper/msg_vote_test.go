@@ -2,6 +2,8 @@ package keeper_test
 
 import (
 	"encoding/hex"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,10 +16,13 @@ import (
 	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/feeexempt"
+	"github.com/nodelabs-sdk/nodelabs/feeexempt/counter"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	keepertest "github.com/nodelabs-sdk/nodelabs/x/distro/testutil/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/testutil/votetest"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
@@ -60,6 +65,21 @@ func (vf *votingFixture) newVoter(t testing.TB) voter {
 	operator, agent := sample.AccAddress(), sample.AccAddress()
 	vf.Network.Activate(sdk.MustAccAddressFromBech32(agent), sdk.MustAccAddressFromBech32(operator))
 	_, err := vf.ms.AuthorizeVotingAgent(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: agent})
+	require.NoError(t, err)
+	return voter{operator: operator, agent: agent}
+}
+
+// newZeroFeeVoter is newVoter with the authorization sent without a fee,
+// through fee-exempt admission, so it counts against the operator's daily
+// limit.
+func (vf *votingFixture) newZeroFeeVoter(t testing.TB) voter {
+	t.Helper()
+	operator, agent := sample.AccAddress(), sample.AccAddress()
+	vf.Network.Activate(sdk.MustAccAddressFromBech32(agent), sdk.MustAccAddressFromBech32(operator))
+	msg := &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: agent}
+	ctx, err := admit(t, gate(t, vf.Fixture, true), vf.Ctx, msg)
+	require.NoError(t, err)
+	_, err = vf.ms.AuthorizeVotingAgent(ctx, msg)
 	require.NoError(t, err)
 	return voter{operator: operator, agent: agent}
 }
@@ -143,33 +163,42 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all.VotingAgents, 2)
 	require.Less(t, all.VotingAgents[0].Agent, all.VotingAgents[1].Agent, "in agent order")
-	changes, err := q.AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
-	require.NoError(t, err)
-	require.Equal(t, &types.QueryAgentChangesResponse{Used: 4, Limit: 100}, changes, "three authorizations and a revoke succeeded")
+	require.Equal(t, uint32(0), agentChangesUsed(t, vf.Fixture, ctx, operator), "paid changes are not counted")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
-// An operator past voting.agents.max_changes_per_day can neither authorize
-// nor revoke, paid or zero-fee, until the next UTC day (D-142). A refused
-// change uses nothing.
+// Only zero-fee voting agent changes count against
+// voting.agents.max_changes_per_day, 5 by default (D-142). An operator
+// makes more than 5 paid changes in a day without its count moving; its
+// sixth zero-fee change of the UTC day fails at admission with
+// ErrVotingAgentChangeLimit, and the same change with a fee then works; a
+// zero-fee change that passes admission but fails at handling still uses
+// one; and the count starts again the next UTC day.
 func TestAgentChangeDailyLimit(t *testing.T) {
 	vf := newVotingFixture(t) // block time 2026-11-15T00:00:02Z
-	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxPerOperator, a.MaxChangesPerDay = 5, 3 })
+	p, err := vf.Keeper.GetParams(vf.Ctx)
+	require.NoError(t, err)
+	require.Equal(t, uint32(5), p.Voting.Agents.MaxChangesPerDay, "the default")
 	g := gate(t, vf.Fixture, true)
 	operator := sample.AccAddress()
 	op := sdk.MustAccAddressFromBech32(operator)
-	nodes := make([]string, 5)
+	nodes := make([]string, 6)
 	for i := range nodes {
 		nodes[i] = sample.AccAddress()
 		vf.Network.Activate(sdk.MustAccAddressFromBech32(nodes[i]), op)
 	}
-	used := func(ctx sdk.Context) uint32 {
-		res, err := queryServer(vf.Fixture).AgentChanges(ctx, &types.QueryAgentChangesRequest{Operator: operator})
-		require.NoError(t, err)
-		return res.Used
-	}
-	paidAuthorize := func(ctx sdk.Context, node string) error {
-		_, err := vf.ms.AuthorizeVotingAgent(ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: node})
+	used := func(ctx sdk.Context) uint32 { return agentChangesUsed(t, vf.Fixture, ctx, operator) }
+	authorize := &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[0]}
+	revoke := &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[0]}
+	paid := func(ctx sdk.Context, msg sdk.Msg) error {
+		require.False(t, feeexempt.Admitted(ctx))
+		var err error
+		switch m := msg.(type) {
+		case *types.MsgAuthorizeVotingAgent:
+			_, err = vf.ms.AuthorizeVotingAgent(ctx, m)
+		case *types.MsgRevokeVotingAgent:
+			_, err = vf.ms.RevokeVotingAgent(ctx, m)
+		}
 		return err
 	}
 	zeroFee := func(ctx sdk.Context, msg sdk.Msg) error {
@@ -187,36 +216,50 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 		return err
 	}
 
-	// A paid authorization, a zero-fee one and a paid revoke: three changes,
-	// each counted once.
-	require.NoError(t, paidAuthorize(vf.Ctx, nodes[0]))
-	require.Equal(t, uint32(1), used(vf.Ctx))
-	require.NoError(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}))
-	require.Equal(t, uint32(2), used(vf.Ctx), "a zero-fee change is counted at admission only")
-	_, err := vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[0]})
+	// Twelve paid changes in one day: none is counted.
+	for i := 0; i < 6; i++ {
+		require.NoError(t, paid(vf.Ctx, authorize), i)
+		require.NoError(t, paid(vf.Ctx, revoke), i)
+	}
+	require.Equal(t, uint32(0), used(vf.Ctx), "paid changes are never counted")
+
+	// Five zero-fee changes use the day's five.
+	for i := 0; i < 2; i++ {
+		require.NoError(t, zeroFee(vf.Ctx, authorize), i)
+		require.NoError(t, zeroFee(vf.Ctx, revoke), i)
+	}
+	require.NoError(t, zeroFee(vf.Ctx, authorize))
+	require.Equal(t, uint32(5), used(vf.Ctx))
+	// The sixth fails at admission, uses nothing, and changes nothing; the
+	// same change with a fee works, and is not counted.
+	require.ErrorIs(t, zeroFee(vf.Ctx, revoke), types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimit)
+	has, err := vf.Keeper.VotingAgents.Has(vf.Ctx, nodes[0])
 	require.NoError(t, err)
-	require.Equal(t, uint32(3), used(vf.Ctx))
-
-	// At the limit nothing more goes through, paid or zero-fee, authorize or
-	// revoke, and nothing is used.
-	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[2]), types.ErrVotingAgentChangeLimit)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimit)
-	_, err = vf.ms.RevokeVotingAgent(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]})
-	require.ErrorIs(t, err, types.ErrVotingAgentChangeLimit)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimit)
-	require.Equal(t, uint32(3), used(vf.Ctx))
-	// A change refused for another reason is refused first and uses nothing.
-	require.ErrorIs(t, paidAuthorize(vf.Ctx, nodes[1]), types.ErrAgentAlreadyAuthorized)
-
-	// Late the same UTC day it is still refused; the next UTC day it starts
-	// again.
+	require.True(t, has, "the refused revoke changed nothing")
+	require.Equal(t, uint32(5), used(vf.Ctx))
+	require.NoError(t, paid(vf.Ctx, revoke))
+	require.NoError(t, paid(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}))
+	require.Equal(t, uint32(5), used(vf.Ctx))
+	// A change refused for another reason at admission uses nothing.
 	late := vf.Ctx.WithBlockTime(at(t, "2026-11-15T23:59:59Z"))
-	require.ErrorIs(t, paidAuthorize(late, nodes[2]), types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrAgentAlreadyAuthorized)
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimit,
+		"still refused late the same UTC day")
+
+	// The next UTC day starts again. A zero-fee change that passes
+	// admission but fails at handling, here because its node was
+	// deactivated in between, still uses one.
 	next := vf.Ctx.WithBlockTime(at(t, "2026-11-16T00:00:00Z"))
 	require.Equal(t, uint32(0), used(next))
-	require.NoError(t, paidAuthorize(next, nodes[2]))
+	admitted, err := admit(t, g, next, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[3]})
+	require.NoError(t, err)
 	require.Equal(t, uint32(1), used(next))
-	require.NoError(t, zeroFee(next, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[2]}))
+	vf.Network.Deactivate(sdk.MustAccAddressFromBech32(nodes[3]))
+	_, err = vf.ms.AuthorizeVotingAgent(admitted, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[3]})
+	require.ErrorIs(t, err, types.ErrNodeNotActive)
+	require.Equal(t, uint32(1), used(next), "the use stays")
+	require.NoError(t, zeroFee(next, &types.MsgRevokeVotingAgent{Operator: operator, Agent: nodes[1]}))
 	require.Equal(t, uint32(2), used(next))
 	require.NoError(t, vf.Keeper.CheckInvariants(next))
 }
@@ -266,22 +309,24 @@ func TestVoteRecorded(t *testing.T) {
 	require.Equal(t, types.Vote{DistributionType: "network", Day: day(t, voteDate), Operator: a.operator, Agent: a.agent,
 		Round: 1, Root: first.Root, Implementation: *first.Implementation,
 		Height: 9_400_001, Time: at(t, "2026-11-15T00:00:02Z")}, got)
-	summary, err := vf.Keeper.VotedRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
+	summary, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), first.Root))
 	require.NoError(t, err)
 	require.Equal(t, first.Summary, summary.Summary, "the summary is stored exactly as sent")
-	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its voted root")
+	require.Equal(t, uint32(1), summary.Summary.Algorithm, "the vote's algorithm is in its candidate root")
 	require.Equal(t, first.RewardsRoot, summary.RewardsRoot)
 
+	// EventVote has the distribution, the operator, the agent and the root,
+	// and no other field: the algorithm is in the candidate root's summary
+	// and the implementation in the stored vote, both checked above.
 	votes := eventsOf(ctx, types.EventTypeVote)
 	require.Len(t, votes, 2)
-	require.Equal(t, hex.EncodeToString(first.Root), attr(t, votes[0], types.AttributeKeyRoot))
-	require.Equal(t, "", attr(t, votes[0], types.AttributeKeyPreviousRoot))
-	require.Equal(t, "nodelabs.distributor", attr(t, votes[0], types.AttributeKeyImplementationID))
-	require.Equal(t, "1.2.3", attr(t, votes[0], types.AttributeKeyImplementationVersion))
-	require.Equal(t, "1", attr(t, votes[0], types.AttributeKeyAlgorithm))
-	require.Empty(t, eventsOf(ctx, types.EventTypeSnapshotHeightMismatch))
+	require.Len(t, ctx.EventManager().Events(), 2, "only EventVote")
+	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, first.Root))
+	requireAttrs(t, votes[1], voteEventAttrs(voteDate, 1, b.operator, b.agent, first.Root))
 
-	// A changed vote replaces the first and names the root it replaced.
+	// A changed vote replaces the first. Its event has the same fields, and
+	// does not name the root it replaced: the operator's earlier EventVote
+	// does.
 	ctx = ctx.WithEventManager(sdk.NewEventManager())
 	second := a.vote("two")
 	_, err = vf.ms.Vote(ctx, second)
@@ -289,39 +334,61 @@ func TestVoteRecorded(t *testing.T) {
 	got, err = vf.Keeper.Votes.Get(ctx, key)
 	require.NoError(t, err)
 	require.Equal(t, second.Root, got.Root)
-	require.Equal(t, hex.EncodeToString(first.Root), attr(t, eventsOf(ctx, types.EventTypeVote)[0], types.AttributeKeyPreviousRoot))
+	require.Equal(t, *second.Implementation, got.Implementation, "the implementation is in the stored vote")
+	require.Len(t, ctx.EventManager().Events(), 1)
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, second.Root))
+	replaced, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), second.Root))
+	require.NoError(t, err)
+	require.Equal(t, second.Summary.Algorithm, replaced.Summary.Algorithm, "the algorithm is in the root's summary")
 
 	q := queryServer(vf.Fixture)
 	// An operator with no vote, and a distribution that does not exist, are
 	// two different errors.
-	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: sample.AccAddress()})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 1, Operator: sample.AccAddress()})
 	require.Equal(t, codes.NotFound, status.Code(err), "%v", err)
 	require.ErrorContains(t, err, "has not voted on network "+voteDate)
 	require.NotErrorIs(t, err, types.ErrDistributionNotFound)
-	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: "2026-11-20", Operator: a.operator})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: "2026-11-20", Round: 1, Operator: a.operator})
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)
-	one, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Operator: a.operator})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 2, Operator: a.operator})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
+	one, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Date: voteDate, Round: 1, Operator: a.operator})
 	require.NoError(t, err)
-	require.True(t, one.Counts)
-	require.Equal(t, uint32(1), one.CurrentRound)
-	all, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Day: voteDate})
+	require.Equal(t, second.Root, one.Vote.Root)
+	require.Equal(t, voteDate, one.Vote.Date)
+	require.Equal(t, uint32(1), one.Vote.Round)
+	all, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	require.NoError(t, err)
 	require.Len(t, all.Votes, 2)
-	byRoot, err := q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Day: voteDate, Root: first.Root})
-	require.NoError(t, err)
-	require.Len(t, byRoot.Votes, 1)
-	require.Equal(t, b.operator, byRoot.Votes[0].Operator)
-	sums, err := q.VotedRoots(ctx, &types.QueryVotedRootsRequest{DistributionType: "network", Day: voteDate})
+	require.Equal(t, "network", all.DistributionType)
+	require.Equal(t, voteDate, all.Date)
+	require.Equal(t, uint32(1), all.Round)
+	require.Less(t, all.Votes[0].Operator, all.Votes[1].Operator, "in operator order")
+	_, err = q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.Votes(ctx, &types.QueryVotesRequest{DistributionType: "network", Date: voteDate, Round: 2})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
+	sums, err := q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: 1})
 	require.NoError(t, err)
 	require.Equal(t, uint32(1), sums.Round)
-	require.Len(t, sums.VotedRoots, 2, "the replaced root stays")
+	require.Equal(t, voteDate, sums.Date)
+	require.Len(t, sums.CandidateRoots, 2, "the replaced root stays")
+	_, err = q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate})
+	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest, "round 0")
+	_, err = q.CandidateRoots(ctx, &types.QueryCandidateRootsRequest{DistributionType: "network", Date: voteDate, Round: 2})
+	require.Equal(t, codes.NotFound, status.Code(err), "a round not yet opened")
 	require.NoError(t, vf.Keeper.CheckInvariants(ctx))
 }
 
-// A vote stating another snapshot height is recorded, and flagged with an
-// event naming both heights.
+// A vote stating another snapshot height is recorded, with EventVote and
+// no other event. The height it states is in the root's stored summary, and
+// distro_vote_snapshot_mismatch counts the vote (D-5).
 func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	vf := newVotingFixture(t)
+	inBlockExecution(vf.Fixture)
+	sink := useMetricsSink(t)
 	a := vf.newVoter(t)
 	ctx := vf.Ctx.WithEventManager(sdk.NewEventManager())
 	m := votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot-1, "x",
@@ -331,10 +398,25 @@ func TestVoteSnapshotHeightMismatch(t *testing.T) {
 	has, err := vf.Keeper.Votes.Has(ctx, collections.Join4("network", day(t, voteDate), uint32(1), a.operator))
 	require.NoError(t, err)
 	require.True(t, has)
-	flagged := eventsOf(ctx, types.EventTypeSnapshotHeightMismatch)
-	require.Len(t, flagged, 1)
-	require.Equal(t, "9399999", attr(t, flagged[0], types.AttributeKeyVoteSnapshotHeight))
-	require.Equal(t, "9400000", attr(t, flagged[0], types.AttributeKeySnapshotHeight))
+	require.Len(t, ctx.EventManager().Events(), 1, "only EventVote")
+	requireAttrs(t, eventsOf(ctx, types.EventTypeVote)[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, m.Root))
+	stored, err := vf.Keeper.CandidateRoots.Get(ctx, collections.Join4("network", day(t, voteDate), uint32(1), m.Root))
+	require.NoError(t, err)
+	require.Equal(t, int64(9_399_999), stored.Summary.SnapshotHeight, "the stored summary states the vote's height")
+	require.Equal(t, int64(9_400_000), snapshotOf(t, vf.Fixture, voteDate).Height)
+	requireCounter(t, sink, 1, keeper.MetricVoteSnapshotMismatch, net...)
+}
+
+// voteEventAttrs is EventVote's every field, in order.
+func voteEventAttrs(date string, round uint32, operator, agent string, root []byte) [][2]string {
+	return [][2]string{
+		{types.AttributeKeyDistributionType, "network"},
+		{types.AttributeKeyDate, date},
+		{types.AttributeKeyRound, strconv.FormatUint(uint64(round), 10)},
+		{types.AttributeKeyOperator, operator},
+		{types.AttributeKeyAgent, agent},
+		{types.AttributeKeyRoot, hex.EncodeToString(root)},
+	}
 }
 
 // Every rule of a vote, each with its error, from the handler. The shared
@@ -386,10 +468,10 @@ func TestVoteRules(t *testing.T) {
 		"never authorized":        {voter{agent: sample.AccAddress()}.vote("x"), types.ErrNotVotingAgent},
 		"node not active":         {gone.vote("x"), types.ErrNodeNotActive},
 		"unknown type":            {resealed(func(m *types.MsgVote) { m.DistributionType = "nosuch" }), types.ErrUnknownDistributionType},
-		"no distribution":         {resealed(func(m *types.MsgVote) { m.Day = "2026-11-20" }), types.ErrDistributionNotFound},
-		"waiting":                 {resealed(func(m *types.MsgVote) { m.Day = "2026-11-10" }), types.ErrDistributionNotVoting},
-		"stale":                   {resealed(func(m *types.MsgVote) { m.Day = "2026-11-11" }), types.ErrDistributionNotVoting},
-		"approved":                {resealed(func(m *types.MsgVote) { m.Day = "2026-11-12" }), types.ErrDistributionApproved},
+		"no distribution":         {resealed(func(m *types.MsgVote) { m.Date = "2026-11-20" }), types.ErrDistributionNotFound},
+		"waiting":                 {resealed(func(m *types.MsgVote) { m.Date = "2026-11-10" }), types.ErrDistributionNotVoting},
+		"stale":                   {resealed(func(m *types.MsgVote) { m.Date = "2026-11-11" }), types.ErrDistributionNotVoting},
+		"approved":                {resealed(func(m *types.MsgVote) { m.Date = "2026-11-12" }), types.ErrDistributionApproved},
 		"round ahead":             {resealed(func(m *types.MsgVote) { m.Round = 2 }), types.ErrWrongRound},
 		"round behind":            {resealed(func(m *types.MsgVote) { m.Round = 0 }), types.ErrWrongRound},
 		"duplicate":               {a.vote("current"), types.ErrDuplicateVote},
@@ -398,7 +480,7 @@ func TestVoteRules(t *testing.T) {
 		"bad implementation":      {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = "Bad Id" }), types.ErrInvalidImplementation},
 		"empty implementation id": {sealedThen(func(m *types.MsgVote) { m.Implementation = &types.Implementation{} }), types.ErrInvalidImplementation},
 		"implementation id of 33": {sealedThen(func(m *types.MsgVote) { m.Implementation.Id = strings.Repeat("a", 33) }), types.ErrInvalidImplementation},
-		"tree format version 0":   {sealedThen(func(m *types.MsgVote) { m.Summary.TreeFormatVersion = 0 }), types.ErrInvalidVote},
+		"tree format version 0":   {sealedThen(func(m *types.MsgVote) { m.Summary.TreeFormat = 0 }), types.ErrInvalidVote},
 		"summary leaf count 0":    {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 }), types.ErrInvalidSummaryProof},
 		"duplicate total ids":     {sealedThen(func(m *types.MsgVote) { m.Summary.RewardTypeTotals[1].RewardType = "network.node.trust" }), types.ErrInvalidVote},
 		"no denomination":         {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "" }), types.ErrInvalidVote},
@@ -464,10 +546,10 @@ func TestVoteAllowance(t *testing.T) {
 	vf.setAgentParams(t, func(a *types.VotingAgentParams) { a.MaxVotesPerRound = 3 })
 	g := gate(t, vf.Fixture, false)
 	used := func() uint32 {
-		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
+		res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: voteDate, Agent: a.agent})
 		require.NoError(t, err)
-		require.Equal(t, uint32(3), res.Limit)
-		return res.Used
+		require.Equal(t, uint32(3), res.VoteLimit)
+		return res.VoteCount
 	}
 
 	// A zero-fee vote is counted once: at admission, not again in the
@@ -523,75 +605,12 @@ func TestPaidVotesEachCounted(t *testing.T) {
 		_, err := vf.ms.Vote(vf.Ctx, a.vote(label))
 		require.NoError(t, err)
 	}
-	res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Day: voteDate, Agent: a.agent})
+	res, err := queryServer(vf.Fixture).VoteAllowance(vf.Ctx, &types.QueryVoteAllowanceRequest{DistributionType: "network", Date: voteDate, Agent: a.agent})
 	require.NoError(t, err)
-	require.Equal(t, uint32(3), res.Used)
+	require.Equal(t, uint32(3), res.VoteCount)
 	for _, m := range types.RequiredFeeExemptMessages() {
 		require.Equal(t, uint64(1), m.MaxPerTx)
 	}
-}
-
-// A vote cast by a voting agent that is then revoked does not count, even
-// after the agent is authorized again (P-20): the new authorization is later
-// than the vote. A new vote after the new authorization counts.
-func TestVoteUnderRevokedAgentStaysInvalid(t *testing.T) {
-	vf := newVotingFixture(t)
-	a := vf.newVoter(t)
-	_, err := vf.ms.Vote(vf.Ctx, a.vote("one"))
-	require.NoError(t, err)
-	q := queryServer(vf.Fixture)
-	counts := func(ctx sdk.Context) bool {
-		res, err := q.Vote(ctx, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
-		require.NoError(t, err)
-		return res.Counts
-	}
-	require.True(t, counts(vf.Ctx))
-
-	later := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
-	_, err = vf.ms.RevokeVotingAgent(later, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(later))
-	again := vf.Ctx.WithBlockHeight(9_400_003).WithBlockTime(at(t, "2026-11-15T00:00:12Z"))
-	_, err = vf.ms.AuthorizeVotingAgent(again, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(again), "the vote was cast before the new authorization")
-
-	// The same root again is not a duplicate of a vote that does not count.
-	_, err = vf.ms.Vote(again, a.vote("one"))
-	require.NoError(t, err)
-	require.True(t, counts(again))
-}
-
-// The recorded limit of the validity rule (P-20, agentStanding.counts): a
-// vote, a revoke and a new authorization of the same agent all at one block
-// time leave the vote counting, because the new authorization is no later than the
-// vote. Only the agent's own operator can do this, and it gains nothing it
-// would not have had by not revoking. A change to the rule that makes this
-// vote stop counting fails here, so it is a visible choice.
-func TestVoteRevokedAndAuthorizedInItsOwnBlockCounts(t *testing.T) {
-	vf := newVotingFixture(t)
-	a := vf.newVoter(t)
-	block := vf.Ctx.WithBlockHeight(9_400_002).WithBlockTime(at(t, "2026-11-15T00:00:07Z"))
-	_, err := vf.ms.Vote(block, a.vote("one"))
-	require.NoError(t, err)
-	q := queryServer(vf.Fixture)
-	counts := func() bool {
-		res, err := q.Vote(block, &types.QueryVoteRequest{DistributionType: "network", Day: voteDate, Operator: a.operator})
-		require.NoError(t, err)
-		return res.Counts
-	}
-	require.True(t, counts())
-
-	_, err = vf.ms.RevokeVotingAgent(block, &types.MsgRevokeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.False(t, counts(), "revoked: the agent is not a voting agent")
-	_, err = vf.ms.AuthorizeVotingAgent(block, &types.MsgAuthorizeVotingAgent{Operator: a.operator, Agent: a.agent})
-	require.NoError(t, err)
-	require.True(t, counts(), "authorized again in the vote's own block: the new authorization is no later than the vote")
-
-	// The standing vote counts, so the same root again is a duplicate.
-	_, err = vf.ms.Vote(block, a.vote("one"))
-	require.ErrorIs(t, err, types.ErrDuplicateVote)
 }
 
 // A vote reads the same records whatever the operator holds: the keeper
@@ -609,7 +628,7 @@ func TestVoteGasSameForEveryVoter(t *testing.T) {
 		require.Equal(t, 1, vf.Network.Reads-before, "one x/network read per vote")
 		return ctx.GasMeter().GasConsumed()
 	}
-	gas(vf.newVoter(t)) // the first vote writes the voted root
+	gas(vf.newVoter(t)) // the first vote writes the candidate root
 	require.Equal(t, gas(a), gas(b))
 }
 
@@ -680,7 +699,8 @@ func TestAgentChangeGasIndependentOfEarlierAgents(t *testing.T) {
 }
 
 // The implementation is optional (Q-27). A vote that sends none is
-// recorded with an empty implementation, and its event carries none; one
+// recorded with an empty implementation, and its event is the same as any
+// vote's; one
 // that sends an implementation without an id, or with a bad id, fails and
 // records nothing.
 func TestVoteImplementationOptional(t *testing.T) {
@@ -698,10 +718,7 @@ func TestVoteImplementationOptional(t *testing.T) {
 	require.Equal(t, types.Implementation{}, got.Implementation)
 	votes := eventsOf(ctx, types.EventTypeVote)
 	require.Len(t, votes, 1)
-	for _, key := range []string{types.AttributeKeyImplementationID, types.AttributeKeyImplementationVersion} {
-		_, ok := votes[0].GetAttribute(key)
-		require.False(t, ok, "no %s for a vote that sent no implementation", key)
-	}
+	requireAttrs(t, votes[0], voteEventAttrs(voteDate, 1, a.operator, a.agent, noneRoot))
 	// The record exports and validates as genesis.
 	gs, err := vf.Keeper.ExportGenesis(ctx)
 	require.NoError(t, err)
@@ -726,4 +743,16 @@ func TestVoteImplementationOptional(t *testing.T) {
 			require.Equal(t, noneRoot, got.Root, "the failed vote is not recorded")
 		})
 	}
+}
+
+// agentChangesUsed is how many voting agent changes the operator's counter
+// holds for the UTC day of ctx's block, as the daily limit reads it.
+func agentChangesUsed(t *testing.T, f *keepertest.Fixture, ctx sdk.Context, operator string) uint32 {
+	t.Helper()
+	c, err := f.Keeper.AgentChangeCounters.Get(ctx, operator)
+	if errors.Is(err, collections.ErrNotFound) {
+		return 0
+	}
+	require.NoError(t, err)
+	return uint32(counter.Current(uint64(c.Count), c.LastTime, ctx.BlockTime()))
 }

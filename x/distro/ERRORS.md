@@ -14,8 +14,8 @@ after what the module adds. A code missing from the list is retired and is never
 | 1103 | `ErrInvalidDate` | invalid date | Unknown |
 | 1104 | `ErrInvalidAddress` | invalid address | Unknown |
 | 1105 | `ErrInvalidConfig` | invalid config | Unknown |
-| 1106 | `ErrAlreadyTrusted` | already a trusted member | Unknown |
-| 1107 | `ErrNotTrusted` | not a trusted member | Unknown |
+| 1106 | `ErrAlreadyTrusted` | already a trusted operator | Unknown |
+| 1107 | `ErrNotTrusted` | not a trusted operator | Unknown |
 | 1108 | `ErrUnknownDistributionType` | unknown distribution type | NotFound |
 | 1109 | `ErrInvalidTypeConfig` | invalid type config | Unknown |
 | 1110 | `ErrUnknownRewardType` | reward type not in the algorithm's list for the distribution type | Unknown |
@@ -49,15 +49,13 @@ after what the module adds. A code missing from the list is retired and is never
 | 1147 | `ErrInvalidChallenge` | invalid challenge | Unknown |
 | 1148 | `ErrInvalidEvidence` | invalid evidence | Unknown |
 | 1149 | `ErrNotChallenger` | signer is not the challenger | Unknown |
-| 1150 | `ErrTooManyEvidenceAdditions` | too many evidence additions | Unknown |
+| 1150 | `ErrTooManyEvidenceEntries` | too many evidence entries | Unknown |
 | 1151 | `ErrChallengeNotFound` | challenge not found | NotFound |
 | 1152 | `ErrChallengeNotOpen` | challenge not open | Unknown |
 | 1153 | `ErrChallengeResolved` | challenge already resolved | Unknown |
 | 1154 | `ErrAlreadySupported` | challenge already supported | Unknown |
-| 1155 | `ErrNoVotingWeight` | no voting weight | Unknown |
 | 1156 | `ErrInvalidSlashFraction` | invalid slash fraction | Unknown |
 | 1158 | `ErrInvalidDuration` | invalid duration | Unknown |
-| 1159 | `ErrAlreadyPaused` | already paused | Unknown |
 | 1160 | `ErrNotPaused` | not paused | Unknown |
 | 1161 | `ErrInvalidResumeDate` | invalid resume date | Unknown |
 | 1162 | `ErrDistributionPaused` | distribution paused | Unknown |
@@ -75,7 +73,6 @@ after what the module adds. A code missing from the list is retired and is never
 | 1182 | `ErrInvalidSeededSnapshot` | invalid seeded snapshot | Unknown |
 | 1183 | `ErrRecordMismatch` | record mismatch | Unknown |
 | 1184 | `ErrApprovedRootMismatch` | the distribution's roots don't match its approved root | Unknown |
-| 1185 | `ErrInvalidReason` | invalid reason | Unknown |
 | 1186 | `ErrInvalidText` | invalid text | Unknown |
 | 1187 | `ErrChallengesOpen` | challenges still open | Unknown |
 | 1188 | `ErrDuplicateClaim` | two claim items for the same leaf | Unknown |
@@ -97,3 +94,11 @@ after what the module adds. A code missing from the list is retired and is never
 | 1206 | `ErrChallengePeriodNotExtendable` | challenge period cannot be extended | Unknown |
 | 1207 | `ErrInvalidAmount` | invalid amount | Unknown |
 | 1208 | `ErrSummaryCheckFailed` | summary breaks the network's rules | Unknown |
+| 1209 | `ErrInvalidResolution` | invalid resolution | Unknown |
+| 1210 | `ErrNotSupporter` | account does not support the challenge | Unknown |
+| 1211 | `ErrRecordsPruned` | records pruned | NotFound |
+| 1212 | `ErrQueryDisabled` | query disabled on this node | Unknown |
+| 1213 | `ErrPageTooLarge` | page too large | Unknown |
+| 1214 | `ErrChallengeBondMismatch` | bond is not the network's challenge bond | Unknown |
+| 1215 | `ErrChallengeDistributionMismatch` | distribution is not the challenged one | Unknown |
+| 1216 | `ErrSummaryCheckUnavailable` | summary check unavailable | Unknown |

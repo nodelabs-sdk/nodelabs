@@ -33,7 +33,7 @@ func TestDateCreatedInBlockNotTalliedInIt(t *testing.T) {
 	require.Len(t, eventsOf(ctx, types.EventTypeDistributionOpened), 4)
 	require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "created and opened in this block, so not tallied in it")
 	for _, typ := range []string{"network", "staking"} {
-		require.Equal(t, restart, distributionOf(t, f, typ, "2026-11-14").NextTallyTime, "due at once")
+		requireTime(t, restart, distributionOf(t, f, typ, "2026-11-14").NextTallyTime, "due at once")
 	}
 
 	// The next block tallies the first date of each type, one per type.
@@ -41,7 +41,7 @@ func TestDateCreatedInBlockNotTalliedInIt(t *testing.T) {
 	ran := eventsOf(ctx, types.EventTypeTallyRun)
 	require.Len(t, ran, 2)
 	for _, e := range ran {
-		require.Equal(t, "2026-11-14", attr(t, e, types.AttributeKeyDay))
+		require.Equal(t, "2026-11-14", attr(t, e, types.AttributeKeyDate))
 	}
 }
 
@@ -54,14 +54,14 @@ func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
 
 	t.Run("raised", func(t *testing.T) {
 		tf := newTallyFixture(t)
-		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		requireTime(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
 		tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = 96 * time.Hour })
 		held := opened.Add(96*time.Hour - 10*time.Minute)
 
 		ctx := tf.blockAt(t, firstTally)
 		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun), "held back")
-		require.Equal(t, held, distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
-		require.Equal(t, held, distributionOf(t, tf.Fixture, "staking", voteDate).NextTallyTime)
+		requireTime(t, held, distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		requireTime(t, held, distributionOf(t, tf.Fixture, "staking", voteDate).NextTallyTime)
 		// Held: the next blocks before it write nothing.
 		require.Empty(t, storeOps(t, tf.Fixture, func() { tf.blockAt(t, "2026-11-18T12:00:00Z") }))
 
@@ -76,7 +76,7 @@ func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
 		// is not brought forward.
 		ctx := tf.blockAt(t, "2026-11-17T00:00:02Z")
 		require.Empty(t, eventsOf(ctx, types.EventTypeTallyRun))
-		require.Equal(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
+		requireTime(t, at(t, "2026-11-18T00:00:00Z"), distributionOf(t, tf.Fixture, "network", voteDate).NextTallyTime)
 		ctx = tf.blockAt(t, firstTally)
 		require.Len(t, eventsOf(ctx, types.EventTypeTallyRun), 2)
 	})
@@ -92,19 +92,19 @@ func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
 	// the spacing term holds it.
 	tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = time.Hour })
 	tf.blockAt(t, "2026-11-16T00:00:02Z") // creates and opens 2026-11-15
-	require.Equal(t, at(t, "2026-11-16T01:00:00Z"), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+	requireTime(t, at(t, "2026-11-16T01:00:00Z"), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
 	tf.blockAt(t, firstTally)
 	require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 	approved := at(t, firstTally)
 	next := distributionOf(t, tf.Fixture, "network", "2026-11-15")
-	require.Equal(t, approved.Add(12*time.Hour), next.NextTallyTime, "now + min_interval")
+	requireTime(t, approved.Add(12*time.Hour), next.NextTallyTime, "now + min_interval")
 
 	tf.govern(t, func(p *types.Params) { p.Approval.MinInterval = 30 * time.Hour })
 	ctx := tf.blockAtTime(t, approved.Add(12*time.Hour))
 	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
-	require.Equal(t, approved.Add(30*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+	requireTime(t, approved.Add(30*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
 }
 
 // A vote stored under a key its own fields do not give is not counted, and
@@ -127,7 +127,6 @@ func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	rec := tf.record(t, "network", voteDate, 1)
 	require.False(t, rec.Approved)
 	require.Zero(t, rec.VotesCounted)
-	require.Zero(t, rec.VotesSkipped)
 	require.Zero(t, rec.Roots)
 	ev := eventsOf(ctx, types.EventTypeRecordMismatch)
 	require.Len(t, ev, 1)
@@ -137,27 +136,27 @@ func TestVoteUnderWrongKeyNotCounted(t *testing.T) {
 	require.Equal(t, "network", attr(t, ev[0], types.AttributeKeyDistributionType))
 }
 
-// A root whose voted root does not join to it, or that has none, is not
+// A root whose candidate root does not join to it, or that has none, is not
 // approved however its votes stand, and is reported.
-func TestVotedRootMismatchNotApproved(t *testing.T) {
+func TestCandidateRootMismatchNotApproved(t *testing.T) {
 	for name, c := range map[string]struct {
 		breakIt func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte])
 		fields  string
 	}{
 		"halves do not join": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
-			vr, err := tf.Keeper.VotedRoots.Get(tf.Ctx, key)
+			vr, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, key)
 			require.NoError(t, err)
 			vr.RewardsRoot = make([]byte, 32)
-			require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, key, vr))
+			require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
 		}, "join"},
 		"stored round differs": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
-			vr, err := tf.Keeper.VotedRoots.Get(tf.Ctx, key)
+			vr, err := tf.Keeper.CandidateRoots.Get(tf.Ctx, key)
 			require.NoError(t, err)
 			vr.Round = 3
-			require.NoError(t, tf.Keeper.VotedRoots.Set(tf.Ctx, key, vr))
+			require.NoError(t, tf.Keeper.CandidateRoots.Set(tf.Ctx, key, vr))
 		}, "round"},
 		"missing": {func(tf *tallyFixture, key collections.Quad[string, uint32, uint32, []byte]) {
-			require.NoError(t, tf.Keeper.VotedRoots.Remove(tf.Ctx, key))
+			require.NoError(t, tf.Keeper.CandidateRoots.Remove(tf.Ctx, key))
 		}, "missing"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -175,7 +174,7 @@ func TestVotedRootMismatchNotApproved(t *testing.T) {
 			require.Equal(t, types.StatusVoting, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 			ev := eventsOf(ctx, types.EventTypeRecordMismatch)
 			require.Len(t, ev, 1)
-			require.Equal(t, "voted_root", attr(t, ev[0], types.AttributeKeyRecord))
+			require.Equal(t, "candidate_root", attr(t, ev[0], types.AttributeKeyRecord))
 			require.Equal(t, c.fields, attr(t, ev[0], types.AttributeKeyFields))
 		})
 	}

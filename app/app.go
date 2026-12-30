@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 
 	"github.com/spf13/cast"
@@ -521,10 +522,22 @@ func NewApp(
 		DistroSummaryCheck,
 		distroCheck,
 		distroNetworkActions,
-		// Each date's SDK Tree Format version (D-173): version 1 for every
-		// date. NewKeeper validates it.
-		DistroTreeFormats,
+		// The SDK Tree Format versions (D-173): version 1 from the first
+		// date. NewKeeper validates the list.
+		DistroTreeFormats(),
 	)
+	// The node's own query options, the distro.queries section of its
+	// app.toml: the largest page of a paged query, and whether it answers
+	// Audit, TallyPreview and ChallengeSupport. Only the query service reads
+	// them, so nodes can differ. A value the module refuses, such as a
+	// max-page-size below 100, stops the node here, with the reason.
+	distroQueries, qerr := distrotypes.ReadQueryOptions(appOpts)
+	if qerr == nil {
+		qerr = app.DistroKeeper.SetQueryOptions(distroQueries)
+	}
+	if qerr != nil {
+		panic(fmt.Sprintf("distro: the node cannot start: %s", qerr))
+	}
 
 	// Fee exemption. Every module with fee-exempt msgs registers them here
 	// together with the keeper that admits them. The limits are code: the
@@ -709,7 +722,7 @@ func NewApp(
 
 	app.ModuleManager.SetOrderBeginBlockers(beginBlockerOrder...)
 
-	app.ModuleManager.SetOrderEndBlockers(
+	endBlockerOrder := []string{
 		govtypes.ModuleName, stakingtypes.ModuleName,
 		authtypes.ModuleName, banktypes.ModuleName,
 		evmtypes.ModuleName, erc20types.ModuleName, feemarkettypes.ModuleName,
@@ -720,7 +733,16 @@ func NewApp(
 		feegrant.ModuleName, upgradetypes.ModuleName, consensusparamtypes.ModuleName,
 		precisebanktypes.ModuleName,
 		vestingtypes.ModuleName,
-	)
+		// Distro closes the distributions whose last reward was claimed in
+		// the block, so it comes after the Governance Module, whose passed
+		// proposals can include a claim, and after every other module that
+		// runs messages at the end of a block: last.
+		distrotypes.ModuleName,
+	}
+	if err := distrotypes.ValidateEndBlockerOrder(endBlockerOrder); err != nil {
+		panic(err)
+	}
+	app.ModuleManager.SetOrderEndBlockers(endBlockerOrder...)
 
 	genesisModuleOrder := []string{
 		authtypes.ModuleName, banktypes.ModuleName,
@@ -854,21 +876,23 @@ var beginBlockerOrder = []string{
 }
 
 // moduleAccountPermissions are the module account permissions: Cosmos EVM's,
-// and the distro module's from its exported list: Minter (rewards are minted
-// on claim) and, since this app lets a slashed challenge bond be burned,
-// Burner.
+// and the distro module's two accounts from its exported map: distro with
+// Minter (rewards are minted on claim), and distro_bonds, which holds the
+// challenge bonds, with Burner, since this app lets a slashed bond be burned.
 func moduleAccountPermissions() map[string][]string {
 	perms := evmconfig.GetMaccPerms()
-	perms[distrotypes.ModuleName] = distrotypes.ModuleAccountPermissions(true)
+	maps.Copy(perms, distrotypes.ModuleAccountPermissions(true))
 	return perms
 }
 
 // blockedAddresses are the addresses that cannot receive funds through the
 // bank module: Cosmos EVM's, which cover its module accounts and
-// precompiles, and the distro module account.
+// precompiles, and the distro module's two accounts.
 func blockedAddresses() map[string]bool {
 	blocked := evmconfig.BlockedAddresses()
-	blocked[authtypes.NewModuleAddress(distrotypes.ModuleName).String()] = true
+	for name := range distrotypes.ModuleAccountPermissions(true) {
+		blocked[authtypes.NewModuleAddress(name).String()] = true
+	}
 	return blocked
 }
 

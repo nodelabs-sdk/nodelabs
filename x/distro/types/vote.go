@@ -68,7 +68,7 @@ func validUint256(a math.Int) bool {
 }
 
 // ValidateDistributionSummary checks a distribution summary on its own, as a
-// vote sends it and a voted root stores it: the reward total and every
+// vote sends it and a candidate root stores it: the reward total and every
 // reward-type total from 0 to 2^256 - 1, at most MaxVoteRewardTypeTotals
 // totals with valid and distinct reward type ids, the reward total and
 // every reward-type total 0 when reward_count is 0 (the total is the sum of
@@ -117,8 +117,8 @@ func ValidateDistributionSummary(s DistributionSummary) error {
 	if s.SnapshotHeight < 0 {
 		return ErrInvalidVote.Wrapf("snapshot_height %d is negative", s.SnapshotHeight)
 	}
-	if s.TreeFormatVersion == 0 {
-		return ErrInvalidVote.Wrap("tree_format_version must be at least 1")
+	if s.TreeFormat == 0 {
+		return ErrInvalidVote.Wrap("tree_format must be at least 1")
 	}
 	if s.SummaryLeafCount == 0 {
 		return ErrInvalidSummaryProof.Wrap("summary_leaf_count is 0: the summary subtree holds at least the distribution summary")
@@ -141,7 +141,7 @@ func (m *MsgVote) Validate() error {
 	if err := ValidateDistributionTypeID(m.DistributionType); err != nil {
 		return err
 	}
-	if _, err := DayFromDate(m.Day); err != nil {
+	if _, err := DayFromDate(m.Date); err != nil {
 		return err
 	}
 	if len(m.Root) != merkle.WordSize {
@@ -223,7 +223,7 @@ func (m *MsgVote) SummaryLeaf(chainID string, day uint32) (merkle.SummaryLeaf, e
 		return merkle.SummaryLeaf{}, ErrInvalidVote.Wrap(err.Error())
 	}
 	return merkle.SummaryLeaf{
-		TreeFormatVersion:    m.Summary.TreeFormatVersion,
+		TreeFormat:           m.Summary.TreeFormat,
 		ChainIDHash:          ChainIDHash(chainID),
 		DistributionTypeID:   merkle.TypeIDWord(m.DistributionType),
 		Day:                  uint64(day),

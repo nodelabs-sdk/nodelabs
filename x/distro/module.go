@@ -61,15 +61,18 @@ var (
 	_ module.AppModule        = AppModule{}
 
 	_ appmodule.HasBeginBlocker = AppModule{}
+	_ appmodule.HasEndBlocker   = AppModule{}
 	_ autocli.HasAutoCLIConfig  = AppModule{}
 )
 
 // AppModuleBasic is the module's basic part.
 type AppModuleBasic struct{}
 
-// AppModule is the distro module. All of its block work runs in its
-// BeginBlocker, in any position among the app's BeginBlockers (D-8); it has
-// no PreBlocker and no EndBlocker.
+// AppModule is the distro module. Its block work runs in its BeginBlocker, in
+// any position among the app's BeginBlockers (D-8), except closing the
+// distributions whose last reward was claimed in the block, which runs in its
+// EndBlocker (D-222). The app lists it in its EndBlock order after the
+// Governance Module (types.ValidateEndBlockerOrder). It has no PreBlocker.
 type AppModule struct {
 	AppModuleBasic
 	keeper keeper.Keeper
@@ -199,6 +202,15 @@ func (am AppModule) registerMigrations(cfg module.Configurator) error {
 // BeginBlockers does not matter, and an upgrade handler calls nothing first.
 func (am AppModule) BeginBlock(ctx context.Context) error {
 	return am.keeper.BeginBlock(ctx)
+}
+
+// EndBlock runs the end-of-block step: it closes the distributions whose last
+// reward was claimed in the block (Technical reference 8.7, D-222). The app
+// lists the module after the Governance Module in its EndBlock order, and
+// after any other module that runs messages at the end of a block
+// (types.ValidateEndBlockerOrder).
+func (am AppModule) EndBlock(ctx context.Context) error {
+	return am.keeper.EndBlock(ctx)
 }
 
 // ConsensusVersion returns the version the module reports: ConsensusVersion

@@ -124,12 +124,13 @@ func TestErrorsFile(t *testing.T) {
 	require.Equal(t, want, string(got), "x/distro/ERRORS.md is out of date: run go test ./types -run TestErrorsFile -update-errors")
 }
 
-// The six "not found" errors carry the gRPC status NotFound (Technical
+// The "not found" errors carry the gRPC status NotFound (Technical
 // reference 9); every other error the default, Unknown.
 func TestErrorsNotFoundStatus(t *testing.T) {
 	notFound := map[string]bool{
 		"ErrDistributionNotFound": true, "ErrUnknownDistributionType": true, "ErrAlgorithmNotFound": true,
 		"ErrVotingAgentNotFound": true, "ErrChallengeNotFound": true, "ErrWalletHoldNotFound": true,
+		"ErrRecordsPruned": true,
 	}
 	for _, e := range registeredErrors(t) {
 		want := "Unknown"
@@ -161,6 +162,7 @@ func TestErrorTexts(t *testing.T) {
 		1119: "ErrInvalidLimitRule", 1120: "ErrInvalidEmissionSettings", 1140: "ErrInvalidVoteLimit",
 		1177: "ErrClaimQuotaExceeded", 1178: "ErrWalletAlreadyOnHold", 1179: "ErrWalletHoldNotFound",
 		1180: "ErrTooManyWallets", 1203: "ErrNoWallets", 1204: "ErrDuplicateWallet",
+		1159: "ErrAlreadyPaused", 1185: "ErrInvalidReason",
 	} {
 		require.NotContains(t, string(file), name)
 		require.NotContains(t, string(file), fmt.Sprintf("| %d |", code))

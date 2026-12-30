@@ -37,23 +37,30 @@ func DefaultConfig() Config {
 			Resume:    ExtensionRange{Min: 6 * time.Hour, Max: 30 * Day},
 		},
 		Limits: LimitsConfig{
-			MaxEvidenceSummaryBytes:  1024,
-			MaxEvidenceAdditions:     10,
-			MaxReasonBytes:           512,
-			MaxImplementationIdBytes: 32,
-			MaxUriBytes:              256,
-			MaxProofDepth:            32,
-			MaxClaimsPerMsg:          50,
+			MaxChallengeSummaryBytes:  512,
+			MaxEvidenceSummaryBytes:   1024,
+			MaxEvidenceEntries:        10,
+			MaxResolutionSummaryBytes: 512,
+			MaxImplementationIdBytes:  32,
+			MaxUriBytes:               256,
+			MaxProofDepth:             32,
+			MaxClaimsPerMsg:           50,
 			// Reward type ids are limited to 32 bytes, so every leaf holds
 			// them as plain text (FB-4).
 			AllowLongRewardTypeIds: false,
 		},
 		Performance: PerformanceConfig{
 			MaxFinalizationsPerBlock: 10,
-			MaxPrunePerBlock:         500,
-			// Claim chunks are kept for good unless a network turns
-			// pruning them on (D-188).
-			PruneClaimChunks: false,
+		},
+		// Nothing is pruned unless a network turns a kind on: votes, vote
+		// counters and claim chunks are kept for good by default (D-169,
+		// D-188).
+		Pruning: PruningConfig{
+			Votes:              false,
+			VoteCounters:       false,
+			ClaimChunks:        false,
+			Interval:           10,
+			MaxRecordsPerBlock: 500,
 		},
 		// supply.max_supply 0 is no maximum (D-189). The supply check
 		// against the schedule is always on and has no setting (D-164).
@@ -72,22 +79,37 @@ const Day = 24 * time.Hour
 // configUints lists every uint32 config value with its inclusive range
 // (Technical reference 5.2).
 var configUints = []uintRange[Config]{
+	{"limits.max_challenge_summary_bytes", 32, MaxChallengeSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxChallengeSummaryBytes }},
 	{"limits.max_evidence_summary_bytes", 64, MaxEvidenceSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceSummaryBytes }},
-	{"limits.max_evidence_additions", 0, MaxEvidenceAdditionsCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceAdditions }},
-	{"limits.max_reason_bytes", 32, MaxReasonBytesCeiling, func(c Config) uint32 { return c.Limits.MaxReasonBytes }},
+	{"limits.max_evidence_entries", 1, MaxEvidenceEntriesCeiling, func(c Config) uint32 { return c.Limits.MaxEvidenceEntries }},
+	{"limits.max_resolution_summary_bytes", 32, MaxResolutionSummaryBytesCeiling, func(c Config) uint32 { return c.Limits.MaxResolutionSummaryBytes }},
 	{"limits.max_implementation_id_bytes", 16, MaxImplementationIDBytes, func(c Config) uint32 { return c.Limits.MaxImplementationIdBytes }},
 	{"limits.max_uri_bytes", 32, MaxURIBytesCeiling, func(c Config) uint32 { return c.Limits.MaxUriBytes }},
 	{"limits.max_proof_depth", 1, MaxProofDepthBound, func(c Config) uint32 { return c.Limits.MaxProofDepth }},
 	{"limits.max_claims_per_msg", 1, MaxClaimsPerMsgBound, func(c Config) uint32 { return c.Limits.MaxClaimsPerMsg }},
 	{"performance.max_finalizations_per_block", 1, 1000, func(c Config) uint32 { return c.Performance.MaxFinalizationsPerBlock }},
-	{"performance.max_prune_per_block", 0, 10000, func(c Config) uint32 { return c.Performance.MaxPrunePerBlock }},
 }
+
+// prunedConfigUints lists the pruning group's uint32 values with their
+// inclusive ranges. They are checked only while one of the group's switches
+// is on (PruningConfig.Any), so a network that leaves the whole group out
+// starts and prunes nothing (Technical reference 5.2).
+var prunedConfigUints = []uintRange[Config]{
+	{"pruning.interval", 1, 1000, func(c Config) uint32 { return c.Pruning.Interval }},
+	{"pruning.max_records_per_block", 1, 10000, func(c Config) uint32 { return c.Pruning.MaxRecordsPerBlock }},
+}
+
+// Any reports whether the network prunes any kind of record: one of the
+// three switches is on.
+func (p PruningConfig) Any() bool { return p.Votes || p.VoteCounters || p.ClaimChunks }
 
 // configDurations lists every duration config value with its fixed range.
 // Each extension's minimum is also checked against its maximum.
+// extensions.challenge.min is the least time a reject or close leaves on an
+// APPROVED date's challenge period, so it is kept to a day at most.
 var configDurations = []durationRange[Config]{
 	{"approval.voting_period_tolerance", 0, time.Hour, func(c Config) time.Duration { return c.Approval.VotingPeriodTolerance }},
-	{"extensions.challenge.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
+	{"extensions.challenge.min", 0, Day, func(c Config) time.Duration { return c.Extensions.Challenge.Min }},
 	{"extensions.challenge.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Challenge.Max }},
 	{"extensions.resume.min", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Min }},
 	{"extensions.resume.max", 0, 90 * Day, func(c Config) time.Duration { return c.Extensions.Resume.Max }},
@@ -97,6 +119,8 @@ var configDurations = []durationRange[Config]{
 // a valid denomination of at most 32 bytes; every duration whole minutes
 // and in range; each extension's minimum no more than its maximum; lockstep
 // false, since it is deferred (Q-4); supply.max_supply set and at least 0;
+// pruning.interval and pruning.max_records_per_block in range, but only
+// while one of the pruning switches is on;
 // every voter group defined, the voter-group rule and each group's
 // threshold (ValidateVoterGroupSettings, D-121, D-155, D-156, D-202); and
 // the license weights and cap (ValidateLicenseWeights). The fee exemptions
@@ -135,6 +159,11 @@ func (c Config) Validate() error {
 	}
 	if err := checkUints(c, configUints); err != nil {
 		return ErrInvalidConfig.Wrap(err.Error())
+	}
+	if c.Pruning.Any() {
+		if err := checkUints(c, prunedConfigUints); err != nil {
+			return ErrInvalidConfig.Wrap(err.Error())
+		}
 	}
 	if err := ValidateVoterGroupSettings(c.Voting.Groups); err != nil {
 		return err

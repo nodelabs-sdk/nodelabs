@@ -21,11 +21,13 @@ import (
 )
 
 // Keeper is the distro keeper. It holds the network's coded config and type
-// definitions, the params, access, trusted members, module totals, the type
-// states, snapshots and distributions, voting agents and votes, root
-// tallies, tally records and round records, challenges with their index and
-// supports, claim chunks and the prune queue, the rewards admitted zero-fee
-// claims will pay in this block (in the transient store), the network's
+// definitions, the params, access, trusted operators, module totals, the type
+// states, snapshots and distributions, voting agents and votes,
+// root tallies, tallies and round records, pruning records, challenges with
+// their index and supports, claims records, claim chunks and the closed
+// distributions whose chunks can be pruned, the rewards admitted zero-fee
+// claims will pay in this block and the distributions to close at its end
+// (in the transient store), the network's
 // limit rules, and the x/network, x/license, x/staking, bank, account and
 // community pool keepers. Every store prefix is numbered in types/keys.go.
 type Keeper struct {
@@ -36,16 +38,16 @@ type Keeper struct {
 	Params       collections.Item[types.Params]
 	ModuleTotals collections.Item[types.ModuleTotals]
 	Grants       accesskeeper.Grants
-	// TrustedMembers is the trusted voter group's members (D-154), with no
+	// TrustedOperators is the trusted operator voter group (D-154), with no
 	// upper limit.
-	TrustedMembers collections.KeySet[string]
+	TrustedOperators collections.KeySet[string]
 
 	ChallengeSeq collections.Sequence
 
-	// DistributionTypeStates holds each defined type's state record, created
+	// DistributionTypes holds each defined type's type record, created
 	// when the type is first seen: at genesis or at the first block after
 	// the start that added it to code.
-	DistributionTypeStates collections.Map[string, types.DistributionTypeState]
+	DistributionTypes collections.Map[string, types.DistributionType]
 
 	// Snapshots is keyed by day: each date's snapshot height, one unbroken
 	// run of dates from the earliest first date (D-135). Nothing else marks
@@ -62,21 +64,27 @@ type Keeper struct {
 	// are pruned, every round's, once the distribution is finalized, and
 	// never before (pruneVotes, D-169).
 	Votes collections.Map[collections.Quad[string, uint32, uint32, string], types.Vote]
-	// VotedRoots is keyed by (type, day, round, root): each root voted for,
+	// CandidateRoots is keyed by (type, day, round, root): each root voted for,
 	// with its halves and summary.
-	VotedRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.VotedRoot]
+	CandidateRoots collections.Map[collections.Quad[string, uint32, uint32, []byte], types.CandidateRoot]
 	// VoteCounters is keyed by (type, day, round, agent) (D-20).
 	VoteCounters collections.Map[collections.Quad[string, uint32, uint32, string], types.VoteCounter]
 	// RootTallies is keyed by (type, day, round, root): the latest tally's
-	// totals for each root with a counted vote (D-81).
+	// totals for each root with weight in an enabled voter group (D-81).
 	RootTallies collections.Map[collections.Quad[string, uint32, uint32, []byte], types.RootTally]
-	// TallyRecords is keyed by (type, day, round): the round's latest tally
-	// (Q-12, Q-20).
-	TallyRecords collections.Map[collections.Triple[string, uint32, uint32], types.TallyRecord]
+	// Tallies is keyed by (type, day, round): the round's latest tally, with
+	// the groups, thresholds and total eligible weights it used and its
+	// result (D-120).
+	Tallies collections.Map[collections.Triple[string, uint32, uint32], types.Tally]
 	// DistributionRounds is keyed by (type, day, round): written when the
 	// round opens, completed at approval and at reset, never
 	// pruned (D-80).
 	DistributionRounds collections.Map[collections.Triple[string, uint32, uint32], types.DistributionRound]
+	// DistributionPruning is keyed by (type, day): which of a
+	// distribution's records have been pruned, written in the block that
+	// prunes the first of them (D-222). A distribution with none pruned has
+	// no record. Queries answer from it, never from whether pruning is on.
+	DistributionPruning collections.Map[collections.Pair[string, uint32], types.DistributionPruning]
 
 	// VotingAgents is keyed by agent: the agent and its one operator
 	// (D-16). A revoke deletes it; past voting agents are in the events.
@@ -91,33 +99,49 @@ type Keeper struct {
 	// Challenges is keyed by challenge id, from 1 (ChallengeSeq holds the
 	// last id given out). ChallengesByDistribution indexes (type, day, id)
 	// for every challenge, in every status: each write of a challenge keeps
-	// it. ChallengeSupports is keyed by (challenge id, supporter).
+	// it. ChallengeSupporters is keyed by (challenge id, address).
 	Challenges               collections.Map[uint64, types.Challenge]
 	ChallengesByDistribution collections.KeySet[collections.Triple[string, uint32, uint64]]
-	ChallengeSupports        collections.Map[collections.Pair[uint64, string], types.ChallengeSupport]
+	ChallengeSupporters      collections.Map[collections.Pair[uint64, string], types.ChallengeSupporter]
 
+	// DistributionClaims is keyed by (type, day): what a finalized
+	// distribution's claims have paid (D-67, D-222). Finalizing creates it,
+	// with nothing claimed; a claim only updates it, never creates it; it is
+	// never deleted or overwritten. Every FINALIZED or CLOSED distribution
+	// has one, and no other.
+	DistributionClaims collections.Map[collections.Pair[string, uint32], types.DistributionClaims]
 	// ClaimChunks are the claim bits, 256 leaves a chunk (D-75), keyed
 	// (type, day, chunk). A chunk is written with the first claim of one of
 	// its leaves. Once its date is CLOSED the block step prunes it, but only
-	// while performance.prune_claim_chunks is on; off, the default, chunks
-	// are kept for good (D-188).
+	// while pruning.claim_chunks is on; off, the default, chunks are kept
+	// for good (D-188).
 	ClaimChunks collections.Map[collections.Triple[string, uint32, uint64], types.ClaimChunk]
-	// ClosedDaysToPrune is the prune queue: (type, day) of each CLOSED date
-	// that still has claim chunks. A claim that closes a date adds it,
-	// whether or not pruning is on; while performance.prune_claim_chunks is
-	// on, the block step removes it once the date's chunks are gone. Each
-	// type state's closed_days_to_prune counts its entries, so a type with
-	// none is never walked.
-	ClosedDaysToPrune collections.KeySet[collections.Pair[string, uint32]]
+	// ClaimChunksToPrune is (type, day) of each CLOSED date whose claim
+	// chunks can be pruned (Technical reference 2.8, D-188). Closing adds a
+	// date that has claim chunks, whether or not pruning is on; pruning
+	// removes it once its chunks are gone, or when it keeps them because a
+	// check failed. Its first key says whether there are chunks to prune,
+	// for every type at once.
+	ClaimChunksToPrune collections.KeySet[collections.Pair[string, uint32]]
 	// freeClaimRewards is FreeClaimRewards (Technical reference 2.8,
 	// D-203): (type, day, index) of each reward an admitted zero-fee claim
 	// will pay in this block, in the transient store, which the SDK clears
 	// after every block. It is unexported on purpose: admission of a
 	// zero-fee claim (admitSelfClaim) is the only code that reads or writes
-	// it. The claim handler, paid claims, queries, genesis, invariants and
-	// the block step never touch it, so nothing that can run inside an EVM
-	// precompile, which is given only the persistent stores, reaches it.
+	// it. The claim handler, paid claims, queries, genesis, the audit and
+	// the block steps never touch it.
 	freeClaimRewards collections.KeySet[collections.Triple[string, uint32, uint64]]
+	// distributionsToClose is DistributionsToClose (Technical reference 2.8,
+	// 8.7, D-222): (type, day) of each distribution whose last reward a
+	// claim paid in this block, in the transient store. The claim handler
+	// adds to it, and the module's EndBlock closes each one, and removes it,
+	// after the claims of the block, those of passed proposals included. A
+	// failed claim adds nothing: its writes are discarded with the rest.
+	// Since a claim writes the transient store, a claim cannot run inside
+	// an EVM precompile that is given only the persistent stores, as Cosmos
+	// EVM's are: the module has no precompile, and a network that adds one
+	// for claims must give it this store too.
+	distributionsToClose collections.KeySet[collections.Pair[string, uint32]]
 	// transientSchema is the transient store's schema, kept so tests can
 	// read its prefixes.
 	transientSchema collections.Schema
@@ -163,8 +187,13 @@ type startupState struct{ checked bool }
 
 // wiring is shared by every copy of the keeper: what the app sets after
 // building it. The app builds its fee-exemption gate from the keeper's
-// admission check, so the gate exists only after the keeper.
-type wiring struct{ feeExempt types.FeeExemptChecker }
+// admission check, so the gate exists only after the keeper. queries are the
+// node's query options (SetQueryOptions), which only the query service
+// reads.
+type wiring struct {
+	feeExempt types.FeeExemptChecker
+	queries   types.QueryOptions
+}
 
 // SetFeeExemptChecker gives the keeper the app's fee-exemption gate, which
 // the start-up checks read: the node refuses to start unless the checker
@@ -174,11 +203,35 @@ type wiring struct{ feeExempt types.FeeExemptChecker }
 // besides. Call it once, when the app is built, before the first block.
 func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExempt = c }
 
+// SetQueryOptions gives the keeper the node's query options, the
+// distro.queries section of its app.toml (types.ReadQueryOptions reads them
+// from the app options the node's app constructor is given): the largest
+// page of a paged query, and whether the node answers Audit, TallyPreview
+// and ChallengeSupport. Without a call the keeper uses
+// types.DefaultQueryOptions. Options that fail Validate are refused, and the
+// node must not start with them. Call it once, when the app is built, before
+// the node serves queries.
+//
+// They are each node's own choice: only the query service reads them. No
+// message, block step, genesis, upgrade or audit reads them, so they never
+// change what a block computes.
+func (k Keeper) SetQueryOptions(o types.QueryOptions) error {
+	if err := o.Validate(); err != nil {
+		return err
+	}
+	k.wiring.queries = o
+	return nil
+}
+
+// QueryOptions returns the node's query options (SetQueryOptions).
+func (k Keeper) QueryOptions() types.QueryOptions { return k.wiring.queries }
+
 // NewKeeper builds the keeper. storeService is the module's store and
 // transientStoreService its transient store (types.TransientStoreKey), which
 // the SDK clears after every block; both are required. The transient store
-// holds only FreeClaimRewards, which admission of a zero-fee claim reads and
-// writes (D-203). An empty authority defaults to the governance
+// holds FreeClaimRewards, which admission of a zero-fee claim reads and
+// writes (D-203), and DistributionsToClose, which a claim that pays a
+// distribution's last reward writes and EndBlock reads (D-222). An empty authority defaults to the governance
 // module account; depinject passes the configured one. networkKeeper is
 // x/network's keeper. It may be nil only on a chain with no voting:
 // authorizing a voting agent and voting fail without it, and a tally counts
@@ -220,15 +273,16 @@ func (k Keeper) SetFeeExemptChecker(c types.FeeExemptChecker) { k.wiring.feeExem
 //     Reasons method lists is badly named, starts with the claim category or
 //     is listed twice (types.ValidateClaimReasons).
 //   - networkActions are its own actions (D-182), or none: they join the
-//     module's vocabulary, scoped to a distribution type or module-wide, and
-//     are granted, revoked, queried and checked like the module's own
+//     module's vocabulary, module-wide like the module's own, and are
+//     granted, revoked, queried and checked like the module's own
 //     (RequireAction, HasAction); NewKeeper panics with
 //     ErrInvalidTypeConfig, naming the action, on one that is badly named,
 //     repeats another action or starts with a category the module uses
 //     (types.ValidateNetworkActions).
-//   - treeFormats is its SDK Tree Format version for each date (D-173);
-//     required: NewKeeper panics without it, or if it has a Validate method
-//     (as types.TreeFormatSchedule does) that refuses it.
+//   - treeFormats is its list of SDK Tree Format versions, each with its
+//     first date (D-173); required: NewKeeper panics on an empty or badly
+//     ordered list (types.TreeFormats.Validate). A version the running code
+//     does not support is allowed (D-151).
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, transientStoreService storetypes.TransientStoreService,
 	logger log.Logger, authority string,
 	networkKeeper types.NetworkKeeper, licenseKeeper types.LicenseKeeper, stakingKeeper types.StakingKeeper,
@@ -247,12 +301,16 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	}
 	// The bank keeper panics on a module with no entry in the account
 	// keeper's permission map, so a missing entry would surface only when
-	// the first challenge is filed.
-	addr, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
-	if addr == nil {
-		panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add it to the app's module account "+
-			"permissions (maccPerms) with types.ModuleAccountPermissions: %s, and %s if slashed bonds may be burned", types.ModuleName, authtypes.Minter, authtypes.Burner))
+	// the first claim is paid or the first challenge is filed. Both module
+	// accounts are checked (D-226).
+	for _, name := range []string{types.ModuleName, types.BondAccountName} {
+		if addr, _ := bonds.Account.GetModuleAddressAndPermissions(name); addr == nil {
+			panic(fmt.Sprintf("distro: the account keeper has no module account permissions for %q: add the module's two accounts to the app's "+
+				"module account permissions (maccPerms) with types.ModuleAccountPermissions: %s with %s, and %s with %s if slashed bonds may be burned",
+				name, types.ModuleName, authtypes.Minter, types.BondAccountName, authtypes.Burner))
+		}
 	}
+	_, perms := bonds.Account.GetModuleAddressAndPermissions(types.ModuleName)
 	// Claims mint what they pay (D-65, Technical reference 16): the app
 	// must give the module account the Minter permission. A claim also
 	// checks the account the chain stores (checkMinter), which an older
@@ -301,14 +359,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	if err != nil {
 		panic(err)
 	}
-	if treeFormats == nil {
-		panic("distro: the network's tree formats (types.TreeFormats) are required: they give each date's SDK Tree Format version; " +
-			"use types.OneTreeFormat(1) for version 1 on every date")
-	}
-	if v, ok := treeFormats.(interface{ Validate() error }); ok {
-		if err := v.Validate(); err != nil {
-			panic(fmt.Sprintf("distro: invalid tree formats: %s", err))
-		}
+	if err := treeFormats.Validate(); err != nil {
+		panic(fmt.Sprintf("distro: invalid tree formats: %s", err))
 	}
 	sb := collections.NewSchemaBuilder(storeService)
 
@@ -317,18 +369,14 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 
 		Params:       collections.NewItem(sb, types.ParamsPrefix, "params", codec.CollValue[types.Params](cdc)),
 		ModuleTotals: collections.NewItem(sb, types.ModuleTotalsPrefix, "module_totals", codec.CollValue[types.ModuleTotals](cdc)),
-		// Scoped actions, the module's and the network's, name a
-		// distribution type defined in code.
-		Grants: accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName,
-			defs.SpecFor(func(_ context.Context, scope string) (bool, error) {
-				return defs.Has(scope), nil
-			})),
-		TrustedMembers: collections.NewKeySet(sb, types.TrustedMembersPrefix, "trusted_members", collections.StringKey),
+		// The actions, the module's and the network's, take no scope.
+		Grants:           accesskeeper.NewGrants(sb, types.GrantsPrefix, "grants", types.ModuleName, defs.SpecFor()),
+		TrustedOperators: collections.NewKeySet(sb, types.TrustedOperatorsPrefix, "trusted_operators", collections.StringKey),
 
 		ChallengeSeq: collections.NewSequence(sb, types.ChallengeSeqPrefix, "challenge_seq"),
 
-		DistributionTypeStates: collections.NewMap(sb, types.DistributionTypeStatesPrefix, "distribution_type_states", collections.StringKey,
-			codec.CollValue[types.DistributionTypeState](cdc)),
+		DistributionTypes: collections.NewMap(sb, types.DistributionTypesPrefix, "distribution_types", collections.StringKey,
+			codec.CollValue[types.DistributionType](cdc)),
 
 		Snapshots: collections.NewMap(sb, types.SnapshotsPrefix, "snapshots", collections.Uint32Key, codec.CollValue[types.Snapshot](cdc)),
 		Distributions: collections.NewMap(sb, types.DistributionsPrefix, "distributions",
@@ -336,16 +384,18 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 
 		Votes: collections.NewMap(sb, types.VotesPrefix, "votes",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.Vote](cdc)),
-		VotedRoots: collections.NewMap(sb, types.VotedRootsPrefix, "voted_roots",
-			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.VotedRoot](cdc)),
+		CandidateRoots: collections.NewMap(sb, types.CandidateRootsPrefix, "candidate_roots",
+			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.CandidateRoot](cdc)),
 		VoteCounters: collections.NewMap(sb, types.VoteCountersPrefix, "vote_counters",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.StringKey), codec.CollValue[types.VoteCounter](cdc)),
 		RootTallies: collections.NewMap(sb, types.RootTalliesPrefix, "root_tallies",
 			collections.QuadKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key, collections.BytesKey), codec.CollValue[types.RootTally](cdc)),
-		TallyRecords: collections.NewMap(sb, types.TallyRecordsPrefix, "tally_records",
-			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.TallyRecord](cdc)),
+		Tallies: collections.NewMap(sb, types.TalliesPrefix, "tallies",
+			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.Tally](cdc)),
 		DistributionRounds: collections.NewMap(sb, types.DistributionRoundsPrefix, "distribution_rounds",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint32Key), codec.CollValue[types.DistributionRound](cdc)),
+		DistributionPruning: collections.NewMap(sb, types.DistributionPruningPrefix, "distribution_pruning",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.DistributionPruning](cdc)),
 
 		VotingAgents: collections.NewMap(sb, types.VotingAgentsPrefix, "voting_agents", collections.StringKey, codec.CollValue[types.VotingAgent](cdc)),
 		AgentsByOperator: collections.NewKeySet(sb, types.AgentsByOperatorPrefix, "agents_by_operator",
@@ -356,12 +406,14 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		Challenges: collections.NewMap(sb, types.ChallengesPrefix, "challenges", collections.Uint64Key, codec.CollValue[types.Challenge](cdc)),
 		ChallengesByDistribution: collections.NewKeySet(sb, types.ChallengesByDistributionPrefix, "challenges_by_distribution",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key)),
-		ChallengeSupports: collections.NewMap(sb, types.ChallengeSupportsPrefix, "challenge_supports",
-			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupport](cdc)),
+		ChallengeSupporters: collections.NewMap(sb, types.ChallengeSupportersPrefix, "challenge_supporters",
+			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey), codec.CollValue[types.ChallengeSupporter](cdc)),
 
 		ClaimChunks: collections.NewMap(sb, types.ClaimChunksPrefix, "claim_chunks",
 			collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key), codec.CollValue[types.ClaimChunk](cdc)),
-		ClosedDaysToPrune: collections.NewKeySet(sb, types.ClosedDaysToPrunePrefix, "closed_days_to_prune",
+		DistributionClaims: collections.NewMap(sb, types.DistributionClaimsPrefix, "distribution_claims",
+			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key), codec.CollValue[types.DistributionClaims](cdc)),
+		ClaimChunksToPrune: collections.NewKeySet(sb, types.ClaimChunksToPrunePrefix, "claim_chunks_to_prune",
 			collections.PairKeyCodec(collections.StringKey, collections.Uint32Key)),
 
 		storeService:   storeService,
@@ -369,9 +421,9 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		config:         config,
 		defs:           defs,
 		startup:        &startupState{},
-		wiring:         &wiring{},
+		wiring:         &wiring{queries: types.DefaultQueryOptions()},
 		limitRules:     limitRules,
-		treeFormats:    treeFormats,
+		treeFormats:    treeFormats.Clone(),
 		summaryCheck:   summaryCheck,
 		summaryReasons: summaryReasons,
 		claimCheck:     claimCheck,
@@ -393,6 +445,8 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 	tsb := collections.NewSchemaBuilderFromAccessor(transientStoreService.OpenTransientStore)
 	k.freeClaimRewards = collections.NewKeySet(tsb, types.FreeClaimRewardsPrefix, "free_claim_rewards",
 		collections.TripleKeyCodec(collections.StringKey, collections.Uint32Key, collections.Uint64Key))
+	k.distributionsToClose = collections.NewKeySet(tsb, types.DistributionsToClosePrefix, "distributions_to_close",
+		collections.PairKeyCodec(collections.StringKey, collections.Uint32Key))
 	if k.transientSchema, err = tsb.Build(); err != nil {
 		panic(err)
 	}
@@ -430,22 +484,22 @@ func (k Keeper) GetModuleTotals(ctx context.Context) (types.ModuleTotals, error)
 	return t, err
 }
 
-// HasAction reports whether address holds action for scope: the distribution
-// type for a scoped action, empty for an unscoped one. No account, the owner
-// and governance included, holds an action by default (D-39).
-func (k Keeper) HasAction(ctx context.Context, address, action, scope string) (bool, error) {
-	return k.Grants.HasGrant(ctx, address, action, scope)
+// HasAction reports whether address holds action. An action covers every
+// distribution type: it is checked with the empty scope. No account, the
+// owner and governance included, holds an action by default (D-39).
+func (k Keeper) HasAction(ctx context.Context, address, action string) (bool, error) {
+	return k.Grants.HasGrant(ctx, address, action, "")
 }
 
 // RequireAction returns ErrUnauthorized unless address holds the action.
 // Every permissioned handler calls it.
-func (k Keeper) RequireAction(ctx context.Context, address, action, scope string) error {
-	ok, err := k.HasAction(ctx, address, action, scope)
+func (k Keeper) RequireAction(ctx context.Context, address, action string) error {
+	ok, err := k.HasAction(ctx, address, action)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return types.ErrUnauthorized.Wrapf("%s does not hold %q for scope %q", address, action, scope)
+		return types.ErrUnauthorized.Wrapf("%s does not hold %q", address, action)
 	}
 	return nil
 }

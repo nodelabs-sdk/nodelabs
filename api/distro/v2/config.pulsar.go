@@ -23,6 +23,7 @@ var (
 	fd_Config_extensions     protoreflect.FieldDescriptor
 	fd_Config_limits         protoreflect.FieldDescriptor
 	fd_Config_performance    protoreflect.FieldDescriptor
+	fd_Config_pruning        protoreflect.FieldDescriptor
 	fd_Config_supply         protoreflect.FieldDescriptor
 	fd_Config_voting         protoreflect.FieldDescriptor
 	fd_Config_fee_exemptions protoreflect.FieldDescriptor
@@ -36,6 +37,7 @@ func init() {
 	fd_Config_extensions = md_Config.Fields().ByName("extensions")
 	fd_Config_limits = md_Config.Fields().ByName("limits")
 	fd_Config_performance = md_Config.Fields().ByName("performance")
+	fd_Config_pruning = md_Config.Fields().ByName("pruning")
 	fd_Config_supply = md_Config.Fields().ByName("supply")
 	fd_Config_voting = md_Config.Fields().ByName("voting")
 	fd_Config_fee_exemptions = md_Config.Fields().ByName("fee_exemptions")
@@ -136,6 +138,12 @@ func (x *fastReflection_Config) Range(f func(protoreflect.FieldDescriptor, proto
 			return
 		}
 	}
+	if x.Pruning != nil {
+		value := protoreflect.ValueOfMessage(x.Pruning.ProtoReflect())
+		if !f(fd_Config_pruning, value) {
+			return
+		}
+	}
 	if x.Supply != nil {
 		value := protoreflect.ValueOfMessage(x.Supply.ProtoReflect())
 		if !f(fd_Config_supply, value) {
@@ -179,6 +187,8 @@ func (x *fastReflection_Config) Has(fd protoreflect.FieldDescriptor) bool {
 		return x.Limits != nil
 	case "distro.v2.Config.performance":
 		return x.Performance != nil
+	case "distro.v2.Config.pruning":
+		return x.Pruning != nil
 	case "distro.v2.Config.supply":
 		return x.Supply != nil
 	case "distro.v2.Config.voting":
@@ -211,6 +221,8 @@ func (x *fastReflection_Config) Clear(fd protoreflect.FieldDescriptor) {
 		x.Limits = nil
 	case "distro.v2.Config.performance":
 		x.Performance = nil
+	case "distro.v2.Config.pruning":
+		x.Pruning = nil
 	case "distro.v2.Config.supply":
 		x.Supply = nil
 	case "distro.v2.Config.voting":
@@ -247,6 +259,9 @@ func (x *fastReflection_Config) Get(descriptor protoreflect.FieldDescriptor) pro
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	case "distro.v2.Config.performance":
 		value := x.Performance
+		return protoreflect.ValueOfMessage(value.ProtoReflect())
+	case "distro.v2.Config.pruning":
+		value := x.Pruning
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	case "distro.v2.Config.supply":
 		value := x.Supply
@@ -287,6 +302,8 @@ func (x *fastReflection_Config) Set(fd protoreflect.FieldDescriptor, value proto
 		x.Limits = value.Message().Interface().(*LimitsConfig)
 	case "distro.v2.Config.performance":
 		x.Performance = value.Message().Interface().(*PerformanceConfig)
+	case "distro.v2.Config.pruning":
+		x.Pruning = value.Message().Interface().(*PruningConfig)
 	case "distro.v2.Config.supply":
 		x.Supply = value.Message().Interface().(*SupplyConfig)
 	case "distro.v2.Config.voting":
@@ -333,6 +350,11 @@ func (x *fastReflection_Config) Mutable(fd protoreflect.FieldDescriptor) protore
 			x.Performance = new(PerformanceConfig)
 		}
 		return protoreflect.ValueOfMessage(x.Performance.ProtoReflect())
+	case "distro.v2.Config.pruning":
+		if x.Pruning == nil {
+			x.Pruning = new(PruningConfig)
+		}
+		return protoreflect.ValueOfMessage(x.Pruning.ProtoReflect())
 	case "distro.v2.Config.supply":
 		if x.Supply == nil {
 			x.Supply = new(SupplyConfig)
@@ -376,6 +398,9 @@ func (x *fastReflection_Config) NewField(fd protoreflect.FieldDescriptor) protor
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	case "distro.v2.Config.performance":
 		m := new(PerformanceConfig)
+		return protoreflect.ValueOfMessage(m.ProtoReflect())
+	case "distro.v2.Config.pruning":
+		m := new(PruningConfig)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	case "distro.v2.Config.supply":
 		m := new(SupplyConfig)
@@ -475,6 +500,10 @@ func (x *fastReflection_Config) ProtoMethods() *protoiface.Methods {
 			l = options.Size(x.Performance)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		if x.Pruning != nil {
+			l = options.Size(x.Pruning)
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if x.Supply != nil {
 			l = options.Size(x.Supply)
 			n += 1 + l + runtime.Sov(uint64(l))
@@ -515,6 +544,20 @@ func (x *fastReflection_Config) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
+		}
+		if x.Pruning != nil {
+			encoded, err := options.Marshal(x.Pruning)
+			if err != nil {
+				return protoiface.MarshalOutput{
+					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+					Buf:               input.Buf,
+				}, err
+			}
+			i -= len(encoded)
+			copy(dAtA[i:], encoded)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
+			i--
+			dAtA[i] = 0x4a
 		}
 		if x.FeeExemptions != nil {
 			encoded, err := options.Marshal(x.FeeExemptions)
@@ -843,6 +886,42 @@ func (x *fastReflection_Config) ProtoMethods() *protoiface.Methods {
 					x.Performance = &PerformanceConfig{}
 				}
 				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Performance); err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
+				}
+				iNdEx = postIndex
+			case 9:
+				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Pruning", wireType)
+				}
+				var msglen int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					msglen |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				if msglen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + msglen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if x.Pruning == nil {
+					x.Pruning = &PruningConfig{}
+				}
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Pruning); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
@@ -2507,23 +2586,25 @@ func (x *fastReflection_ExtensionRange) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_LimitsConfig                             protoreflect.MessageDescriptor
-	fd_LimitsConfig_max_evidence_summary_bytes  protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_evidence_additions      protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_reason_bytes            protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_implementation_id_bytes protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_uri_bytes               protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_proof_depth             protoreflect.FieldDescriptor
-	fd_LimitsConfig_max_claims_per_msg          protoreflect.FieldDescriptor
-	fd_LimitsConfig_allow_long_reward_type_ids  protoreflect.FieldDescriptor
+	md_LimitsConfig                              protoreflect.MessageDescriptor
+	fd_LimitsConfig_max_challenge_summary_bytes  protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_evidence_summary_bytes   protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_evidence_entries         protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_resolution_summary_bytes protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_implementation_id_bytes  protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_uri_bytes                protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_proof_depth              protoreflect.FieldDescriptor
+	fd_LimitsConfig_max_claims_per_msg           protoreflect.FieldDescriptor
+	fd_LimitsConfig_allow_long_reward_type_ids   protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_config_proto_init()
 	md_LimitsConfig = File_distro_v2_config_proto.Messages().ByName("LimitsConfig")
+	fd_LimitsConfig_max_challenge_summary_bytes = md_LimitsConfig.Fields().ByName("max_challenge_summary_bytes")
 	fd_LimitsConfig_max_evidence_summary_bytes = md_LimitsConfig.Fields().ByName("max_evidence_summary_bytes")
-	fd_LimitsConfig_max_evidence_additions = md_LimitsConfig.Fields().ByName("max_evidence_additions")
-	fd_LimitsConfig_max_reason_bytes = md_LimitsConfig.Fields().ByName("max_reason_bytes")
+	fd_LimitsConfig_max_evidence_entries = md_LimitsConfig.Fields().ByName("max_evidence_entries")
+	fd_LimitsConfig_max_resolution_summary_bytes = md_LimitsConfig.Fields().ByName("max_resolution_summary_bytes")
 	fd_LimitsConfig_max_implementation_id_bytes = md_LimitsConfig.Fields().ByName("max_implementation_id_bytes")
 	fd_LimitsConfig_max_uri_bytes = md_LimitsConfig.Fields().ByName("max_uri_bytes")
 	fd_LimitsConfig_max_proof_depth = md_LimitsConfig.Fields().ByName("max_proof_depth")
@@ -2596,21 +2677,27 @@ func (x *fastReflection_LimitsConfig) Interface() protoreflect.ProtoMessage {
 // While iterating, mutating operations may only be performed
 // on the current field descriptor.
 func (x *fastReflection_LimitsConfig) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+	if x.MaxChallengeSummaryBytes != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.MaxChallengeSummaryBytes)
+		if !f(fd_LimitsConfig_max_challenge_summary_bytes, value) {
+			return
+		}
+	}
 	if x.MaxEvidenceSummaryBytes != uint32(0) {
 		value := protoreflect.ValueOfUint32(x.MaxEvidenceSummaryBytes)
 		if !f(fd_LimitsConfig_max_evidence_summary_bytes, value) {
 			return
 		}
 	}
-	if x.MaxEvidenceAdditions != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.MaxEvidenceAdditions)
-		if !f(fd_LimitsConfig_max_evidence_additions, value) {
+	if x.MaxEvidenceEntries != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.MaxEvidenceEntries)
+		if !f(fd_LimitsConfig_max_evidence_entries, value) {
 			return
 		}
 	}
-	if x.MaxReasonBytes != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.MaxReasonBytes)
-		if !f(fd_LimitsConfig_max_reason_bytes, value) {
+	if x.MaxResolutionSummaryBytes != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.MaxResolutionSummaryBytes)
+		if !f(fd_LimitsConfig_max_resolution_summary_bytes, value) {
 			return
 		}
 	}
@@ -2659,12 +2746,14 @@ func (x *fastReflection_LimitsConfig) Range(f func(protoreflect.FieldDescriptor,
 // a repeated field is populated if it is non-empty.
 func (x *fastReflection_LimitsConfig) Has(fd protoreflect.FieldDescriptor) bool {
 	switch fd.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		return x.MaxChallengeSummaryBytes != uint32(0)
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		return x.MaxEvidenceSummaryBytes != uint32(0)
-	case "distro.v2.LimitsConfig.max_evidence_additions":
-		return x.MaxEvidenceAdditions != uint32(0)
-	case "distro.v2.LimitsConfig.max_reason_bytes":
-		return x.MaxReasonBytes != uint32(0)
+	case "distro.v2.LimitsConfig.max_evidence_entries":
+		return x.MaxEvidenceEntries != uint32(0)
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
+		return x.MaxResolutionSummaryBytes != uint32(0)
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		return x.MaxImplementationIdBytes != uint32(0)
 	case "distro.v2.LimitsConfig.max_uri_bytes":
@@ -2691,12 +2780,14 @@ func (x *fastReflection_LimitsConfig) Has(fd protoreflect.FieldDescriptor) bool 
 // Clear is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_LimitsConfig) Clear(fd protoreflect.FieldDescriptor) {
 	switch fd.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		x.MaxChallengeSummaryBytes = uint32(0)
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		x.MaxEvidenceSummaryBytes = uint32(0)
-	case "distro.v2.LimitsConfig.max_evidence_additions":
-		x.MaxEvidenceAdditions = uint32(0)
-	case "distro.v2.LimitsConfig.max_reason_bytes":
-		x.MaxReasonBytes = uint32(0)
+	case "distro.v2.LimitsConfig.max_evidence_entries":
+		x.MaxEvidenceEntries = uint32(0)
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
+		x.MaxResolutionSummaryBytes = uint32(0)
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		x.MaxImplementationIdBytes = uint32(0)
 	case "distro.v2.LimitsConfig.max_uri_bytes":
@@ -2723,14 +2814,17 @@ func (x *fastReflection_LimitsConfig) Clear(fd protoreflect.FieldDescriptor) {
 // of the value; to obtain a mutable reference, use Mutable.
 func (x *fastReflection_LimitsConfig) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
 	switch descriptor.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		value := x.MaxChallengeSummaryBytes
+		return protoreflect.ValueOfUint32(value)
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		value := x.MaxEvidenceSummaryBytes
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.LimitsConfig.max_evidence_additions":
-		value := x.MaxEvidenceAdditions
+	case "distro.v2.LimitsConfig.max_evidence_entries":
+		value := x.MaxEvidenceEntries
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.LimitsConfig.max_reason_bytes":
-		value := x.MaxReasonBytes
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
+		value := x.MaxResolutionSummaryBytes
 		return protoreflect.ValueOfUint32(value)
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		value := x.MaxImplementationIdBytes
@@ -2767,12 +2861,14 @@ func (x *fastReflection_LimitsConfig) Get(descriptor protoreflect.FieldDescripto
 // Set is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_LimitsConfig) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
 	switch fd.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		x.MaxChallengeSummaryBytes = uint32(value.Uint())
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		x.MaxEvidenceSummaryBytes = uint32(value.Uint())
-	case "distro.v2.LimitsConfig.max_evidence_additions":
-		x.MaxEvidenceAdditions = uint32(value.Uint())
-	case "distro.v2.LimitsConfig.max_reason_bytes":
-		x.MaxReasonBytes = uint32(value.Uint())
+	case "distro.v2.LimitsConfig.max_evidence_entries":
+		x.MaxEvidenceEntries = uint32(value.Uint())
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
+		x.MaxResolutionSummaryBytes = uint32(value.Uint())
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		x.MaxImplementationIdBytes = uint32(value.Uint())
 	case "distro.v2.LimitsConfig.max_uri_bytes":
@@ -2803,12 +2899,14 @@ func (x *fastReflection_LimitsConfig) Set(fd protoreflect.FieldDescriptor, value
 // Mutable is a mutating operation and unsafe for concurrent use.
 func (x *fastReflection_LimitsConfig) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		panic(fmt.Errorf("field max_challenge_summary_bytes of message distro.v2.LimitsConfig is not mutable"))
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		panic(fmt.Errorf("field max_evidence_summary_bytes of message distro.v2.LimitsConfig is not mutable"))
-	case "distro.v2.LimitsConfig.max_evidence_additions":
-		panic(fmt.Errorf("field max_evidence_additions of message distro.v2.LimitsConfig is not mutable"))
-	case "distro.v2.LimitsConfig.max_reason_bytes":
-		panic(fmt.Errorf("field max_reason_bytes of message distro.v2.LimitsConfig is not mutable"))
+	case "distro.v2.LimitsConfig.max_evidence_entries":
+		panic(fmt.Errorf("field max_evidence_entries of message distro.v2.LimitsConfig is not mutable"))
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
+		panic(fmt.Errorf("field max_resolution_summary_bytes of message distro.v2.LimitsConfig is not mutable"))
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		panic(fmt.Errorf("field max_implementation_id_bytes of message distro.v2.LimitsConfig is not mutable"))
 	case "distro.v2.LimitsConfig.max_uri_bytes":
@@ -2832,11 +2930,13 @@ func (x *fastReflection_LimitsConfig) Mutable(fd protoreflect.FieldDescriptor) p
 // For lists, maps, and messages, this returns a new, empty, mutable value.
 func (x *fastReflection_LimitsConfig) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
 	switch fd.FullName() {
+	case "distro.v2.LimitsConfig.max_challenge_summary_bytes":
+		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.LimitsConfig.max_evidence_summary_bytes":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.LimitsConfig.max_evidence_additions":
+	case "distro.v2.LimitsConfig.max_evidence_entries":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.LimitsConfig.max_reason_bytes":
+	case "distro.v2.LimitsConfig.max_resolution_summary_bytes":
 		return protoreflect.ValueOfUint32(uint32(0))
 	case "distro.v2.LimitsConfig.max_implementation_id_bytes":
 		return protoreflect.ValueOfUint32(uint32(0))
@@ -2917,14 +3017,17 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 		var n int
 		var l int
 		_ = l
+		if x.MaxChallengeSummaryBytes != 0 {
+			n += 1 + runtime.Sov(uint64(x.MaxChallengeSummaryBytes))
+		}
 		if x.MaxEvidenceSummaryBytes != 0 {
 			n += 1 + runtime.Sov(uint64(x.MaxEvidenceSummaryBytes))
 		}
-		if x.MaxEvidenceAdditions != 0 {
-			n += 1 + runtime.Sov(uint64(x.MaxEvidenceAdditions))
+		if x.MaxEvidenceEntries != 0 {
+			n += 1 + runtime.Sov(uint64(x.MaxEvidenceEntries))
 		}
-		if x.MaxReasonBytes != 0 {
-			n += 1 + runtime.Sov(uint64(x.MaxReasonBytes))
+		if x.MaxResolutionSummaryBytes != 0 {
+			n += 1 + runtime.Sov(uint64(x.MaxResolutionSummaryBytes))
 		}
 		if x.MaxImplementationIdBytes != 0 {
 			n += 1 + runtime.Sov(uint64(x.MaxImplementationIdBytes))
@@ -2970,6 +3073,16 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
+		if x.MaxChallengeSummaryBytes != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxChallengeSummaryBytes))
+			i--
+			dAtA[i] = 0x58
+		}
+		if x.MaxEvidenceEntries != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxEvidenceEntries))
+			i--
+			dAtA[i] = 0x50
+		}
 		if x.AllowLongRewardTypeIds {
 			i--
 			if x.AllowLongRewardTypeIds {
@@ -3000,15 +3113,10 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 			i--
 			dAtA[i] = 0x20
 		}
-		if x.MaxReasonBytes != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxReasonBytes))
+		if x.MaxResolutionSummaryBytes != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxResolutionSummaryBytes))
 			i--
 			dAtA[i] = 0x18
-		}
-		if x.MaxEvidenceAdditions != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxEvidenceAdditions))
-			i--
-			dAtA[i] = 0x10
 		}
 		if x.MaxEvidenceSummaryBytes != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxEvidenceSummaryBytes))
@@ -3064,6 +3172,25 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: LimitsConfig: illegal tag %d (wire type %d)", fieldNum, wire)
 			}
 			switch fieldNum {
+			case 11:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxChallengeSummaryBytes", wireType)
+				}
+				x.MaxChallengeSummaryBytes = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.MaxChallengeSummaryBytes |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
 			case 1:
 				if wireType != 0 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxEvidenceSummaryBytes", wireType)
@@ -3083,11 +3210,11 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
-			case 2:
+			case 10:
 				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxEvidenceAdditions", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxEvidenceEntries", wireType)
 				}
-				x.MaxEvidenceAdditions = 0
+				x.MaxEvidenceEntries = 0
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -3097,16 +3224,16 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					x.MaxEvidenceAdditions |= uint32(b&0x7F) << shift
+					x.MaxEvidenceEntries |= uint32(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
 				}
 			case 3:
 				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxReasonBytes", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxResolutionSummaryBytes", wireType)
 				}
-				x.MaxReasonBytes = 0
+				x.MaxResolutionSummaryBytes = 0
 				for shift := uint(0); ; shift += 7 {
 					if shift >= 64 {
 						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
@@ -3116,7 +3243,7 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 					}
 					b := dAtA[iNdEx]
 					iNdEx++
-					x.MaxReasonBytes |= uint32(b&0x7F) << shift
+					x.MaxResolutionSummaryBytes |= uint32(b&0x7F) << shift
 					if b < 0x80 {
 						break
 					}
@@ -3255,16 +3382,12 @@ func (x *fastReflection_LimitsConfig) ProtoMethods() *protoiface.Methods {
 var (
 	md_PerformanceConfig                             protoreflect.MessageDescriptor
 	fd_PerformanceConfig_max_finalizations_per_block protoreflect.FieldDescriptor
-	fd_PerformanceConfig_max_prune_per_block         protoreflect.FieldDescriptor
-	fd_PerformanceConfig_prune_claim_chunks          protoreflect.FieldDescriptor
 )
 
 func init() {
 	file_distro_v2_config_proto_init()
 	md_PerformanceConfig = File_distro_v2_config_proto.Messages().ByName("PerformanceConfig")
 	fd_PerformanceConfig_max_finalizations_per_block = md_PerformanceConfig.Fields().ByName("max_finalizations_per_block")
-	fd_PerformanceConfig_max_prune_per_block = md_PerformanceConfig.Fields().ByName("max_prune_per_block")
-	fd_PerformanceConfig_prune_claim_chunks = md_PerformanceConfig.Fields().ByName("prune_claim_chunks")
 }
 
 var _ protoreflect.Message = (*fastReflection_PerformanceConfig)(nil)
@@ -3338,18 +3461,6 @@ func (x *fastReflection_PerformanceConfig) Range(f func(protoreflect.FieldDescri
 			return
 		}
 	}
-	if x.MaxPrunePerBlock != uint32(0) {
-		value := protoreflect.ValueOfUint32(x.MaxPrunePerBlock)
-		if !f(fd_PerformanceConfig_max_prune_per_block, value) {
-			return
-		}
-	}
-	if x.PruneClaimChunks != false {
-		value := protoreflect.ValueOfBool(x.PruneClaimChunks)
-		if !f(fd_PerformanceConfig_prune_claim_chunks, value) {
-			return
-		}
-	}
 }
 
 // Has reports whether a field is populated.
@@ -3367,10 +3478,6 @@ func (x *fastReflection_PerformanceConfig) Has(fd protoreflect.FieldDescriptor) 
 	switch fd.FullName() {
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		return x.MaxFinalizationsPerBlock != uint32(0)
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		return x.MaxPrunePerBlock != uint32(0)
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		return x.PruneClaimChunks != false
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3389,10 +3496,6 @@ func (x *fastReflection_PerformanceConfig) Clear(fd protoreflect.FieldDescriptor
 	switch fd.FullName() {
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		x.MaxFinalizationsPerBlock = uint32(0)
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		x.MaxPrunePerBlock = uint32(0)
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		x.PruneClaimChunks = false
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3412,12 +3515,6 @@ func (x *fastReflection_PerformanceConfig) Get(descriptor protoreflect.FieldDesc
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		value := x.MaxFinalizationsPerBlock
 		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		value := x.MaxPrunePerBlock
-		return protoreflect.ValueOfUint32(value)
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		value := x.PruneClaimChunks
-		return protoreflect.ValueOfBool(value)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3440,10 +3537,6 @@ func (x *fastReflection_PerformanceConfig) Set(fd protoreflect.FieldDescriptor, 
 	switch fd.FullName() {
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		x.MaxFinalizationsPerBlock = uint32(value.Uint())
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		x.MaxPrunePerBlock = uint32(value.Uint())
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		x.PruneClaimChunks = value.Bool()
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3466,10 +3559,6 @@ func (x *fastReflection_PerformanceConfig) Mutable(fd protoreflect.FieldDescript
 	switch fd.FullName() {
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		panic(fmt.Errorf("field max_finalizations_per_block of message distro.v2.PerformanceConfig is not mutable"))
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		panic(fmt.Errorf("field max_prune_per_block of message distro.v2.PerformanceConfig is not mutable"))
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		panic(fmt.Errorf("field prune_claim_chunks of message distro.v2.PerformanceConfig is not mutable"))
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3485,10 +3574,6 @@ func (x *fastReflection_PerformanceConfig) NewField(fd protoreflect.FieldDescrip
 	switch fd.FullName() {
 	case "distro.v2.PerformanceConfig.max_finalizations_per_block":
 		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.PerformanceConfig.max_prune_per_block":
-		return protoreflect.ValueOfUint32(uint32(0))
-	case "distro.v2.PerformanceConfig.prune_claim_chunks":
-		return protoreflect.ValueOfBool(false)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PerformanceConfig"))
@@ -3561,12 +3646,6 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 		if x.MaxFinalizationsPerBlock != 0 {
 			n += 1 + runtime.Sov(uint64(x.MaxFinalizationsPerBlock))
 		}
-		if x.MaxPrunePerBlock != 0 {
-			n += 1 + runtime.Sov(uint64(x.MaxPrunePerBlock))
-		}
-		if x.PruneClaimChunks {
-			n += 2
-		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
 		}
@@ -3595,21 +3674,6 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 		if x.unknownFields != nil {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
-		}
-		if x.PruneClaimChunks {
-			i--
-			if x.PruneClaimChunks {
-				dAtA[i] = 1
-			} else {
-				dAtA[i] = 0
-			}
-			i--
-			dAtA[i] = 0x18
-		}
-		if x.MaxPrunePerBlock != 0 {
-			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxPrunePerBlock))
-			i--
-			dAtA[i] = 0x10
 		}
 		if x.MaxFinalizationsPerBlock != 0 {
 			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxFinalizationsPerBlock))
@@ -3684,28 +3748,525 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
-			case 2:
-				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxPrunePerBlock", wireType)
+			default:
+				iNdEx = preIndex
+				skippy, err := runtime.Skip(dAtA[iNdEx:])
+				if err != nil {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
-				x.MaxPrunePerBlock = 0
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					x.MaxPrunePerBlock |= uint32(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
+				if (skippy < 0) || (iNdEx+skippy) < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
 				}
-			case 3:
+				if (iNdEx + skippy) > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				if !options.DiscardUnknown {
+					x.unknownFields = append(x.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+				}
+				iNdEx += skippy
+			}
+		}
+
+		if iNdEx > l {
+			return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+		}
+		return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, nil
+	}
+	return &protoiface.Methods{
+		NoUnkeyedLiterals: struct{}{},
+		Flags:             protoiface.SupportMarshalDeterministic | protoiface.SupportUnmarshalDiscardUnknown,
+		Size:              size,
+		Marshal:           marshal,
+		Unmarshal:         unmarshal,
+		Merge:             nil,
+		CheckInitialized:  nil,
+	}
+}
+
+var (
+	md_PruningConfig                       protoreflect.MessageDescriptor
+	fd_PruningConfig_votes                 protoreflect.FieldDescriptor
+	fd_PruningConfig_vote_counters         protoreflect.FieldDescriptor
+	fd_PruningConfig_claim_chunks          protoreflect.FieldDescriptor
+	fd_PruningConfig_interval              protoreflect.FieldDescriptor
+	fd_PruningConfig_max_records_per_block protoreflect.FieldDescriptor
+)
+
+func init() {
+	file_distro_v2_config_proto_init()
+	md_PruningConfig = File_distro_v2_config_proto.Messages().ByName("PruningConfig")
+	fd_PruningConfig_votes = md_PruningConfig.Fields().ByName("votes")
+	fd_PruningConfig_vote_counters = md_PruningConfig.Fields().ByName("vote_counters")
+	fd_PruningConfig_claim_chunks = md_PruningConfig.Fields().ByName("claim_chunks")
+	fd_PruningConfig_interval = md_PruningConfig.Fields().ByName("interval")
+	fd_PruningConfig_max_records_per_block = md_PruningConfig.Fields().ByName("max_records_per_block")
+}
+
+var _ protoreflect.Message = (*fastReflection_PruningConfig)(nil)
+
+type fastReflection_PruningConfig PruningConfig
+
+func (x *PruningConfig) ProtoReflect() protoreflect.Message {
+	return (*fastReflection_PruningConfig)(x)
+}
+
+func (x *PruningConfig) slowProtoReflect() protoreflect.Message {
+	mi := &file_distro_v2_config_proto_msgTypes[6]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+var _fastReflection_PruningConfig_messageType fastReflection_PruningConfig_messageType
+var _ protoreflect.MessageType = fastReflection_PruningConfig_messageType{}
+
+type fastReflection_PruningConfig_messageType struct{}
+
+func (x fastReflection_PruningConfig_messageType) Zero() protoreflect.Message {
+	return (*fastReflection_PruningConfig)(nil)
+}
+func (x fastReflection_PruningConfig_messageType) New() protoreflect.Message {
+	return new(fastReflection_PruningConfig)
+}
+func (x fastReflection_PruningConfig_messageType) Descriptor() protoreflect.MessageDescriptor {
+	return md_PruningConfig
+}
+
+// Descriptor returns message descriptor, which contains only the protobuf
+// type information for the message.
+func (x *fastReflection_PruningConfig) Descriptor() protoreflect.MessageDescriptor {
+	return md_PruningConfig
+}
+
+// Type returns the message type, which encapsulates both Go and protobuf
+// type information. If the Go type information is not needed,
+// it is recommended that the message descriptor be used instead.
+func (x *fastReflection_PruningConfig) Type() protoreflect.MessageType {
+	return _fastReflection_PruningConfig_messageType
+}
+
+// New returns a newly allocated and mutable empty message.
+func (x *fastReflection_PruningConfig) New() protoreflect.Message {
+	return new(fastReflection_PruningConfig)
+}
+
+// Interface unwraps the message reflection interface and
+// returns the underlying ProtoMessage interface.
+func (x *fastReflection_PruningConfig) Interface() protoreflect.ProtoMessage {
+	return (*PruningConfig)(x)
+}
+
+// Range iterates over every populated field in an undefined order,
+// calling f for each field descriptor and value encountered.
+// Range returns immediately if f returns false.
+// While iterating, mutating operations may only be performed
+// on the current field descriptor.
+func (x *fastReflection_PruningConfig) Range(f func(protoreflect.FieldDescriptor, protoreflect.Value) bool) {
+	if x.Votes != false {
+		value := protoreflect.ValueOfBool(x.Votes)
+		if !f(fd_PruningConfig_votes, value) {
+			return
+		}
+	}
+	if x.VoteCounters != false {
+		value := protoreflect.ValueOfBool(x.VoteCounters)
+		if !f(fd_PruningConfig_vote_counters, value) {
+			return
+		}
+	}
+	if x.ClaimChunks != false {
+		value := protoreflect.ValueOfBool(x.ClaimChunks)
+		if !f(fd_PruningConfig_claim_chunks, value) {
+			return
+		}
+	}
+	if x.Interval != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.Interval)
+		if !f(fd_PruningConfig_interval, value) {
+			return
+		}
+	}
+	if x.MaxRecordsPerBlock != uint32(0) {
+		value := protoreflect.ValueOfUint32(x.MaxRecordsPerBlock)
+		if !f(fd_PruningConfig_max_records_per_block, value) {
+			return
+		}
+	}
+}
+
+// Has reports whether a field is populated.
+//
+// Some fields have the property of nullability where it is possible to
+// distinguish between the default value of a field and whether the field
+// was explicitly populated with the default value. Singular message fields,
+// member fields of a oneof, and proto2 scalar fields are nullable. Such
+// fields are populated only if explicitly set.
+//
+// In other cases (aside from the nullable cases above),
+// a proto3 scalar field is populated if it contains a non-zero value, and
+// a repeated field is populated if it is non-empty.
+func (x *fastReflection_PruningConfig) Has(fd protoreflect.FieldDescriptor) bool {
+	switch fd.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		return x.Votes != false
+	case "distro.v2.PruningConfig.vote_counters":
+		return x.VoteCounters != false
+	case "distro.v2.PruningConfig.claim_chunks":
+		return x.ClaimChunks != false
+	case "distro.v2.PruningConfig.interval":
+		return x.Interval != uint32(0)
+	case "distro.v2.PruningConfig.max_records_per_block":
+		return x.MaxRecordsPerBlock != uint32(0)
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", fd.FullName()))
+	}
+}
+
+// Clear clears the field such that a subsequent Has call reports false.
+//
+// Clearing an extension field clears both the extension type and value
+// associated with the given field number.
+//
+// Clear is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_PruningConfig) Clear(fd protoreflect.FieldDescriptor) {
+	switch fd.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		x.Votes = false
+	case "distro.v2.PruningConfig.vote_counters":
+		x.VoteCounters = false
+	case "distro.v2.PruningConfig.claim_chunks":
+		x.ClaimChunks = false
+	case "distro.v2.PruningConfig.interval":
+		x.Interval = uint32(0)
+	case "distro.v2.PruningConfig.max_records_per_block":
+		x.MaxRecordsPerBlock = uint32(0)
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", fd.FullName()))
+	}
+}
+
+// Get retrieves the value for a field.
+//
+// For unpopulated scalars, it returns the default value, where
+// the default value of a bytes scalar is guaranteed to be a copy.
+// For unpopulated composite types, it returns an empty, read-only view
+// of the value; to obtain a mutable reference, use Mutable.
+func (x *fastReflection_PruningConfig) Get(descriptor protoreflect.FieldDescriptor) protoreflect.Value {
+	switch descriptor.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		value := x.Votes
+		return protoreflect.ValueOfBool(value)
+	case "distro.v2.PruningConfig.vote_counters":
+		value := x.VoteCounters
+		return protoreflect.ValueOfBool(value)
+	case "distro.v2.PruningConfig.claim_chunks":
+		value := x.ClaimChunks
+		return protoreflect.ValueOfBool(value)
+	case "distro.v2.PruningConfig.interval":
+		value := x.Interval
+		return protoreflect.ValueOfUint32(value)
+	case "distro.v2.PruningConfig.max_records_per_block":
+		value := x.MaxRecordsPerBlock
+		return protoreflect.ValueOfUint32(value)
+	default:
+		if descriptor.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", descriptor.FullName()))
+	}
+}
+
+// Set stores the value for a field.
+//
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType.
+// When setting a composite type, it is unspecified whether the stored value
+// aliases the source's memory in any way. If the composite value is an
+// empty, read-only value, then it panics.
+//
+// Set is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_PruningConfig) Set(fd protoreflect.FieldDescriptor, value protoreflect.Value) {
+	switch fd.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		x.Votes = value.Bool()
+	case "distro.v2.PruningConfig.vote_counters":
+		x.VoteCounters = value.Bool()
+	case "distro.v2.PruningConfig.claim_chunks":
+		x.ClaimChunks = value.Bool()
+	case "distro.v2.PruningConfig.interval":
+		x.Interval = uint32(value.Uint())
+	case "distro.v2.PruningConfig.max_records_per_block":
+		x.MaxRecordsPerBlock = uint32(value.Uint())
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", fd.FullName()))
+	}
+}
+
+// Mutable returns a mutable reference to a composite type.
+//
+// If the field is unpopulated, it may allocate a composite value.
+// For a field belonging to a oneof, it implicitly clears any other field
+// that may be currently set within the same oneof.
+// For extension fields, it implicitly stores the provided ExtensionType
+// if not already stored.
+// It panics if the field does not contain a composite type.
+//
+// Mutable is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_PruningConfig) Mutable(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		panic(fmt.Errorf("field votes of message distro.v2.PruningConfig is not mutable"))
+	case "distro.v2.PruningConfig.vote_counters":
+		panic(fmt.Errorf("field vote_counters of message distro.v2.PruningConfig is not mutable"))
+	case "distro.v2.PruningConfig.claim_chunks":
+		panic(fmt.Errorf("field claim_chunks of message distro.v2.PruningConfig is not mutable"))
+	case "distro.v2.PruningConfig.interval":
+		panic(fmt.Errorf("field interval of message distro.v2.PruningConfig is not mutable"))
+	case "distro.v2.PruningConfig.max_records_per_block":
+		panic(fmt.Errorf("field max_records_per_block of message distro.v2.PruningConfig is not mutable"))
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", fd.FullName()))
+	}
+}
+
+// NewField returns a new value that is assignable to the field
+// for the given descriptor. For scalars, this returns the default value.
+// For lists, maps, and messages, this returns a new, empty, mutable value.
+func (x *fastReflection_PruningConfig) NewField(fd protoreflect.FieldDescriptor) protoreflect.Value {
+	switch fd.FullName() {
+	case "distro.v2.PruningConfig.votes":
+		return protoreflect.ValueOfBool(false)
+	case "distro.v2.PruningConfig.vote_counters":
+		return protoreflect.ValueOfBool(false)
+	case "distro.v2.PruningConfig.claim_chunks":
+		return protoreflect.ValueOfBool(false)
+	case "distro.v2.PruningConfig.interval":
+		return protoreflect.ValueOfUint32(uint32(0))
+	case "distro.v2.PruningConfig.max_records_per_block":
+		return protoreflect.ValueOfUint32(uint32(0))
+	default:
+		if fd.IsExtension() {
+			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.PruningConfig"))
+		}
+		panic(fmt.Errorf("message distro.v2.PruningConfig does not contain field %s", fd.FullName()))
+	}
+}
+
+// WhichOneof reports which field within the oneof is populated,
+// returning nil if none are populated.
+// It panics if the oneof descriptor does not belong to this message.
+func (x *fastReflection_PruningConfig) WhichOneof(d protoreflect.OneofDescriptor) protoreflect.FieldDescriptor {
+	switch d.FullName() {
+	default:
+		panic(fmt.Errorf("%s is not a oneof field in distro.v2.PruningConfig", d.FullName()))
+	}
+	panic("unreachable")
+}
+
+// GetUnknown retrieves the entire list of unknown fields.
+// The caller may only mutate the contents of the RawFields
+// if the mutated bytes are stored back into the message with SetUnknown.
+func (x *fastReflection_PruningConfig) GetUnknown() protoreflect.RawFields {
+	return x.unknownFields
+}
+
+// SetUnknown stores an entire list of unknown fields.
+// The raw fields must be syntactically valid according to the wire format.
+// An implementation may panic if this is not the case.
+// Once stored, the caller must not mutate the content of the RawFields.
+// An empty RawFields may be passed to clear the fields.
+//
+// SetUnknown is a mutating operation and unsafe for concurrent use.
+func (x *fastReflection_PruningConfig) SetUnknown(fields protoreflect.RawFields) {
+	x.unknownFields = fields
+}
+
+// IsValid reports whether the message is valid.
+//
+// An invalid message is an empty, read-only value.
+//
+// An invalid message often corresponds to a nil pointer of the concrete
+// message type, but the details are implementation dependent.
+// Validity is not part of the protobuf data model, and may not
+// be preserved in marshaling or other operations.
+func (x *fastReflection_PruningConfig) IsValid() bool {
+	return x != nil
+}
+
+// ProtoMethods returns optional fastReflectionFeature-path implementations of various operations.
+// This method may return nil.
+//
+// The returned methods type is identical to
+// "google.golang.org/protobuf/runtime/protoiface".Methods.
+// Consult the protoiface package documentation for details.
+func (x *fastReflection_PruningConfig) ProtoMethods() *protoiface.Methods {
+	size := func(input protoiface.SizeInput) protoiface.SizeOutput {
+		x := input.Message.Interface().(*PruningConfig)
+		if x == nil {
+			return protoiface.SizeOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Size:              0,
+			}
+		}
+		options := runtime.SizeInputToOptions(input)
+		_ = options
+		var n int
+		var l int
+		_ = l
+		if x.Votes {
+			n += 2
+		}
+		if x.VoteCounters {
+			n += 2
+		}
+		if x.ClaimChunks {
+			n += 2
+		}
+		if x.Interval != 0 {
+			n += 1 + runtime.Sov(uint64(x.Interval))
+		}
+		if x.MaxRecordsPerBlock != 0 {
+			n += 1 + runtime.Sov(uint64(x.MaxRecordsPerBlock))
+		}
+		if x.unknownFields != nil {
+			n += len(x.unknownFields)
+		}
+		return protoiface.SizeOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Size:              n,
+		}
+	}
+
+	marshal := func(input protoiface.MarshalInput) (protoiface.MarshalOutput, error) {
+		x := input.Message.Interface().(*PruningConfig)
+		if x == nil {
+			return protoiface.MarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Buf:               input.Buf,
+			}, nil
+		}
+		options := runtime.MarshalInputToOptions(input)
+		_ = options
+		size := options.Size(x)
+		dAtA := make([]byte, size)
+		i := len(dAtA)
+		_ = i
+		var l int
+		_ = l
+		if x.unknownFields != nil {
+			i -= len(x.unknownFields)
+			copy(dAtA[i:], x.unknownFields)
+		}
+		if x.MaxRecordsPerBlock != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.MaxRecordsPerBlock))
+			i--
+			dAtA[i] = 0x28
+		}
+		if x.Interval != 0 {
+			i = runtime.EncodeVarint(dAtA, i, uint64(x.Interval))
+			i--
+			dAtA[i] = 0x20
+		}
+		if x.ClaimChunks {
+			i--
+			if x.ClaimChunks {
+				dAtA[i] = 1
+			} else {
+				dAtA[i] = 0
+			}
+			i--
+			dAtA[i] = 0x18
+		}
+		if x.VoteCounters {
+			i--
+			if x.VoteCounters {
+				dAtA[i] = 1
+			} else {
+				dAtA[i] = 0
+			}
+			i--
+			dAtA[i] = 0x10
+		}
+		if x.Votes {
+			i--
+			if x.Votes {
+				dAtA[i] = 1
+			} else {
+				dAtA[i] = 0
+			}
+			i--
+			dAtA[i] = 0x8
+		}
+		if input.Buf != nil {
+			input.Buf = append(input.Buf, dAtA...)
+		} else {
+			input.Buf = dAtA
+		}
+		return protoiface.MarshalOutput{
+			NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+			Buf:               input.Buf,
+		}, nil
+	}
+	unmarshal := func(input protoiface.UnmarshalInput) (protoiface.UnmarshalOutput, error) {
+		x := input.Message.Interface().(*PruningConfig)
+		if x == nil {
+			return protoiface.UnmarshalOutput{
+				NoUnkeyedLiterals: input.NoUnkeyedLiterals,
+				Flags:             input.Flags,
+			}, nil
+		}
+		options := runtime.UnmarshalInputToOptions(input)
+		_ = options
+		dAtA := input.Buf
+		l := len(dAtA)
+		iNdEx := 0
+		for iNdEx < l {
+			preIndex := iNdEx
+			var wire uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				wire |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			fieldNum := int32(wire >> 3)
+			wireType := int(wire & 0x7)
+			if wireType == 4 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: PruningConfig: wiretype end group for non-group")
+			}
+			if fieldNum <= 0 {
+				return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: PruningConfig: illegal tag %d (wire type %d)", fieldNum, wire)
+			}
+			switch fieldNum {
+			case 1:
 				if wireType != 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field PruneClaimChunks", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Votes", wireType)
 				}
 				var v int
 				for shift := uint(0); ; shift += 7 {
@@ -3722,7 +4283,85 @@ func (x *fastReflection_PerformanceConfig) ProtoMethods() *protoiface.Methods {
 						break
 					}
 				}
-				x.PruneClaimChunks = bool(v != 0)
+				x.Votes = bool(v != 0)
+			case 2:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field VoteCounters", wireType)
+				}
+				var v int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					v |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				x.VoteCounters = bool(v != 0)
+			case 3:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field ClaimChunks", wireType)
+				}
+				var v int
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					v |= int(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				x.ClaimChunks = bool(v != 0)
+			case 4:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Interval", wireType)
+				}
+				x.Interval = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.Interval |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+			case 5:
+				if wireType != 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxRecordsPerBlock", wireType)
+				}
+				x.MaxRecordsPerBlock = 0
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					x.MaxRecordsPerBlock |= uint32(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
 			default:
 				iNdEx = preIndex
 				skippy, err := runtime.Skip(dAtA[iNdEx:])
@@ -3778,7 +4417,7 @@ func (x *SupplyConfig) ProtoReflect() protoreflect.Message {
 }
 
 func (x *SupplyConfig) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[6]
+	mi := &file_distro_v2_config_proto_msgTypes[7]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4198,7 +4837,7 @@ func (x *VotingConfig) ProtoReflect() protoreflect.Message {
 }
 
 func (x *VotingConfig) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[7]
+	mi := &file_distro_v2_config_proto_msgTypes[8]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4614,11 +5253,11 @@ func (x *fastReflection_VotingConfig) ProtoMethods() *protoiface.Methods {
 }
 
 var (
-	md_VoterGroups             protoreflect.MessageDescriptor
-	fd_VoterGroups_license     protoreflect.FieldDescriptor
-	fd_VoterGroups_validator   protoreflect.FieldDescriptor
-	fd_VoterGroups_stakeholder protoreflect.FieldDescriptor
-	fd_VoterGroups_trusted     protoreflect.FieldDescriptor
+	md_VoterGroups                  protoreflect.MessageDescriptor
+	fd_VoterGroups_license          protoreflect.FieldDescriptor
+	fd_VoterGroups_validator        protoreflect.FieldDescriptor
+	fd_VoterGroups_stakeholder      protoreflect.FieldDescriptor
+	fd_VoterGroups_trusted_operator protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -4627,7 +5266,7 @@ func init() {
 	fd_VoterGroups_license = md_VoterGroups.Fields().ByName("license")
 	fd_VoterGroups_validator = md_VoterGroups.Fields().ByName("validator")
 	fd_VoterGroups_stakeholder = md_VoterGroups.Fields().ByName("stakeholder")
-	fd_VoterGroups_trusted = md_VoterGroups.Fields().ByName("trusted")
+	fd_VoterGroups_trusted_operator = md_VoterGroups.Fields().ByName("trusted_operator")
 }
 
 var _ protoreflect.Message = (*fastReflection_VoterGroups)(nil)
@@ -4639,7 +5278,7 @@ func (x *VoterGroups) ProtoReflect() protoreflect.Message {
 }
 
 func (x *VoterGroups) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[8]
+	mi := &file_distro_v2_config_proto_msgTypes[9]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4713,9 +5352,9 @@ func (x *fastReflection_VoterGroups) Range(f func(protoreflect.FieldDescriptor, 
 			return
 		}
 	}
-	if x.Trusted != nil {
-		value := protoreflect.ValueOfMessage(x.Trusted.ProtoReflect())
-		if !f(fd_VoterGroups_trusted, value) {
+	if x.TrustedOperator != nil {
+		value := protoreflect.ValueOfMessage(x.TrustedOperator.ProtoReflect())
+		if !f(fd_VoterGroups_trusted_operator, value) {
 			return
 		}
 	}
@@ -4740,8 +5379,8 @@ func (x *fastReflection_VoterGroups) Has(fd protoreflect.FieldDescriptor) bool {
 		return x.Validator != nil
 	case "distro.v2.VoterGroups.stakeholder":
 		return x.Stakeholder != nil
-	case "distro.v2.VoterGroups.trusted":
-		return x.Trusted != nil
+	case "distro.v2.VoterGroups.trusted_operator":
+		return x.TrustedOperator != nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoterGroups"))
@@ -4764,8 +5403,8 @@ func (x *fastReflection_VoterGroups) Clear(fd protoreflect.FieldDescriptor) {
 		x.Validator = nil
 	case "distro.v2.VoterGroups.stakeholder":
 		x.Stakeholder = nil
-	case "distro.v2.VoterGroups.trusted":
-		x.Trusted = nil
+	case "distro.v2.VoterGroups.trusted_operator":
+		x.TrustedOperator = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoterGroups"))
@@ -4791,8 +5430,8 @@ func (x *fastReflection_VoterGroups) Get(descriptor protoreflect.FieldDescriptor
 	case "distro.v2.VoterGroups.stakeholder":
 		value := x.Stakeholder
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
-	case "distro.v2.VoterGroups.trusted":
-		value := x.Trusted
+	case "distro.v2.VoterGroups.trusted_operator":
+		value := x.TrustedOperator
 		return protoreflect.ValueOfMessage(value.ProtoReflect())
 	default:
 		if descriptor.IsExtension() {
@@ -4820,8 +5459,8 @@ func (x *fastReflection_VoterGroups) Set(fd protoreflect.FieldDescriptor, value 
 		x.Validator = value.Message().Interface().(*VoterGroup)
 	case "distro.v2.VoterGroups.stakeholder":
 		x.Stakeholder = value.Message().Interface().(*VoterGroup)
-	case "distro.v2.VoterGroups.trusted":
-		x.Trusted = value.Message().Interface().(*VoterGroup)
+	case "distro.v2.VoterGroups.trusted_operator":
+		x.TrustedOperator = value.Message().Interface().(*VoterGroup)
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoterGroups"))
@@ -4857,11 +5496,11 @@ func (x *fastReflection_VoterGroups) Mutable(fd protoreflect.FieldDescriptor) pr
 			x.Stakeholder = new(VoterGroup)
 		}
 		return protoreflect.ValueOfMessage(x.Stakeholder.ProtoReflect())
-	case "distro.v2.VoterGroups.trusted":
-		if x.Trusted == nil {
-			x.Trusted = new(VoterGroup)
+	case "distro.v2.VoterGroups.trusted_operator":
+		if x.TrustedOperator == nil {
+			x.TrustedOperator = new(VoterGroup)
 		}
-		return protoreflect.ValueOfMessage(x.Trusted.ProtoReflect())
+		return protoreflect.ValueOfMessage(x.TrustedOperator.ProtoReflect())
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.VoterGroups"))
@@ -4884,7 +5523,7 @@ func (x *fastReflection_VoterGroups) NewField(fd protoreflect.FieldDescriptor) p
 	case "distro.v2.VoterGroups.stakeholder":
 		m := new(VoterGroup)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
-	case "distro.v2.VoterGroups.trusted":
+	case "distro.v2.VoterGroups.trusted_operator":
 		m := new(VoterGroup)
 		return protoreflect.ValueOfMessage(m.ProtoReflect())
 	default:
@@ -4968,8 +5607,8 @@ func (x *fastReflection_VoterGroups) ProtoMethods() *protoiface.Methods {
 			l = options.Size(x.Stakeholder)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
-		if x.Trusted != nil {
-			l = options.Size(x.Trusted)
+		if x.TrustedOperator != nil {
+			l = options.Size(x.TrustedOperator)
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
 		if x.unknownFields != nil {
@@ -5001,8 +5640,8 @@ func (x *fastReflection_VoterGroups) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if x.Trusted != nil {
-			encoded, err := options.Marshal(x.Trusted)
+		if x.TrustedOperator != nil {
+			encoded, err := options.Marshal(x.TrustedOperator)
 			if err != nil {
 				return protoiface.MarshalOutput{
 					NoUnkeyedLiterals: input.NoUnkeyedLiterals,
@@ -5216,7 +5855,7 @@ func (x *fastReflection_VoterGroups) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 4:
 				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Trusted", wireType)
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field TrustedOperator", wireType)
 				}
 				var msglen int
 				for shift := uint(0); ; shift += 7 {
@@ -5243,10 +5882,10 @@ func (x *fastReflection_VoterGroups) ProtoMethods() *protoiface.Methods {
 				if postIndex > l {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
 				}
-				if x.Trusted == nil {
-					x.Trusted = &VoterGroup{}
+				if x.TrustedOperator == nil {
+					x.TrustedOperator = &VoterGroup{}
 				}
-				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Trusted); err != nil {
+				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.TrustedOperator); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
 				iNdEx = postIndex
@@ -5307,7 +5946,7 @@ func (x *VoterGroup) ProtoReflect() protoreflect.Message {
 }
 
 func (x *VoterGroup) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[9]
+	mi := &file_distro_v2_config_proto_msgTypes[10]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5759,54 +6398,54 @@ func (x *fastReflection_VoterGroup) ProtoMethods() *protoiface.Methods {
 	}
 }
 
-var _ protoreflect.List = (*_LicenseVoterGroup_3_list)(nil)
+var _ protoreflect.List = (*_LicenseVoterGroup_4_list)(nil)
 
-type _LicenseVoterGroup_3_list struct {
+type _LicenseVoterGroup_4_list struct {
 	list *[]*LicenseWeight
 }
 
-func (x *_LicenseVoterGroup_3_list) Len() int {
+func (x *_LicenseVoterGroup_4_list) Len() int {
 	if x.list == nil {
 		return 0
 	}
 	return len(*x.list)
 }
 
-func (x *_LicenseVoterGroup_3_list) Get(i int) protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) Get(i int) protoreflect.Value {
 	return protoreflect.ValueOfMessage((*x.list)[i].ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) Set(i int, value protoreflect.Value) {
+func (x *_LicenseVoterGroup_4_list) Set(i int, value protoreflect.Value) {
 	valueUnwrapped := value.Message()
 	concreteValue := valueUnwrapped.Interface().(*LicenseWeight)
 	(*x.list)[i] = concreteValue
 }
 
-func (x *_LicenseVoterGroup_3_list) Append(value protoreflect.Value) {
+func (x *_LicenseVoterGroup_4_list) Append(value protoreflect.Value) {
 	valueUnwrapped := value.Message()
 	concreteValue := valueUnwrapped.Interface().(*LicenseWeight)
 	*x.list = append(*x.list, concreteValue)
 }
 
-func (x *_LicenseVoterGroup_3_list) AppendMutable() protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) AppendMutable() protoreflect.Value {
 	v := new(LicenseWeight)
 	*x.list = append(*x.list, v)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) Truncate(n int) {
+func (x *_LicenseVoterGroup_4_list) Truncate(n int) {
 	for i := n; i < len(*x.list); i++ {
 		(*x.list)[i] = nil
 	}
 	*x.list = (*x.list)[:n]
 }
 
-func (x *_LicenseVoterGroup_3_list) NewElement() protoreflect.Value {
+func (x *_LicenseVoterGroup_4_list) NewElement() protoreflect.Value {
 	v := new(LicenseWeight)
 	return protoreflect.ValueOfMessage(v.ProtoReflect())
 }
 
-func (x *_LicenseVoterGroup_3_list) IsValid() bool {
+func (x *_LicenseVoterGroup_4_list) IsValid() bool {
 	return x.list != nil
 }
 
@@ -5814,8 +6453,8 @@ var (
 	md_LicenseVoterGroup                       protoreflect.MessageDescriptor
 	fd_LicenseVoterGroup_enabled               protoreflect.FieldDescriptor
 	fd_LicenseVoterGroup_threshold             protoreflect.FieldDescriptor
-	fd_LicenseVoterGroup_weights               protoreflect.FieldDescriptor
 	fd_LicenseVoterGroup_max_weight_per_holder protoreflect.FieldDescriptor
+	fd_LicenseVoterGroup_weights               protoreflect.FieldDescriptor
 )
 
 func init() {
@@ -5823,8 +6462,8 @@ func init() {
 	md_LicenseVoterGroup = File_distro_v2_config_proto.Messages().ByName("LicenseVoterGroup")
 	fd_LicenseVoterGroup_enabled = md_LicenseVoterGroup.Fields().ByName("enabled")
 	fd_LicenseVoterGroup_threshold = md_LicenseVoterGroup.Fields().ByName("threshold")
-	fd_LicenseVoterGroup_weights = md_LicenseVoterGroup.Fields().ByName("weights")
 	fd_LicenseVoterGroup_max_weight_per_holder = md_LicenseVoterGroup.Fields().ByName("max_weight_per_holder")
+	fd_LicenseVoterGroup_weights = md_LicenseVoterGroup.Fields().ByName("weights")
 }
 
 var _ protoreflect.Message = (*fastReflection_LicenseVoterGroup)(nil)
@@ -5836,7 +6475,7 @@ func (x *LicenseVoterGroup) ProtoReflect() protoreflect.Message {
 }
 
 func (x *LicenseVoterGroup) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[10]
+	mi := &file_distro_v2_config_proto_msgTypes[11]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5904,15 +6543,15 @@ func (x *fastReflection_LicenseVoterGroup) Range(f func(protoreflect.FieldDescri
 			return
 		}
 	}
-	if len(x.Weights) != 0 {
-		value := protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{list: &x.Weights})
-		if !f(fd_LicenseVoterGroup_weights, value) {
-			return
-		}
-	}
 	if x.MaxWeightPerHolder != "" {
 		value := protoreflect.ValueOfString(x.MaxWeightPerHolder)
 		if !f(fd_LicenseVoterGroup_max_weight_per_holder, value) {
+			return
+		}
+	}
+	if len(x.Weights) != 0 {
+		value := protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{list: &x.Weights})
+		if !f(fd_LicenseVoterGroup_weights, value) {
 			return
 		}
 	}
@@ -5935,10 +6574,10 @@ func (x *fastReflection_LicenseVoterGroup) Has(fd protoreflect.FieldDescriptor) 
 		return x.Enabled != false
 	case "distro.v2.LicenseVoterGroup.threshold":
 		return x.Threshold != ""
-	case "distro.v2.LicenseVoterGroup.weights":
-		return len(x.Weights) != 0
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		return x.MaxWeightPerHolder != ""
+	case "distro.v2.LicenseVoterGroup.weights":
+		return len(x.Weights) != 0
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -5959,10 +6598,10 @@ func (x *fastReflection_LicenseVoterGroup) Clear(fd protoreflect.FieldDescriptor
 		x.Enabled = false
 	case "distro.v2.LicenseVoterGroup.threshold":
 		x.Threshold = ""
-	case "distro.v2.LicenseVoterGroup.weights":
-		x.Weights = nil
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		x.MaxWeightPerHolder = ""
+	case "distro.v2.LicenseVoterGroup.weights":
+		x.Weights = nil
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -5985,15 +6624,15 @@ func (x *fastReflection_LicenseVoterGroup) Get(descriptor protoreflect.FieldDesc
 	case "distro.v2.LicenseVoterGroup.threshold":
 		value := x.Threshold
 		return protoreflect.ValueOfString(value)
-	case "distro.v2.LicenseVoterGroup.weights":
-		if len(x.Weights) == 0 {
-			return protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{})
-		}
-		listValue := &_LicenseVoterGroup_3_list{list: &x.Weights}
-		return protoreflect.ValueOfList(listValue)
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		value := x.MaxWeightPerHolder
 		return protoreflect.ValueOfString(value)
+	case "distro.v2.LicenseVoterGroup.weights":
+		if len(x.Weights) == 0 {
+			return protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{})
+		}
+		listValue := &_LicenseVoterGroup_4_list{list: &x.Weights}
+		return protoreflect.ValueOfList(listValue)
 	default:
 		if descriptor.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6018,12 +6657,12 @@ func (x *fastReflection_LicenseVoterGroup) Set(fd protoreflect.FieldDescriptor, 
 		x.Enabled = value.Bool()
 	case "distro.v2.LicenseVoterGroup.threshold":
 		x.Threshold = value.Interface().(string)
-	case "distro.v2.LicenseVoterGroup.weights":
-		lv := value.List()
-		clv := lv.(*_LicenseVoterGroup_3_list)
-		x.Weights = *clv.list
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		x.MaxWeightPerHolder = value.Interface().(string)
+	case "distro.v2.LicenseVoterGroup.weights":
+		lv := value.List()
+		clv := lv.(*_LicenseVoterGroup_4_list)
+		x.Weights = *clv.list
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6048,7 +6687,7 @@ func (x *fastReflection_LicenseVoterGroup) Mutable(fd protoreflect.FieldDescript
 		if x.Weights == nil {
 			x.Weights = []*LicenseWeight{}
 		}
-		value := &_LicenseVoterGroup_3_list{list: &x.Weights}
+		value := &_LicenseVoterGroup_4_list{list: &x.Weights}
 		return protoreflect.ValueOfList(value)
 	case "distro.v2.LicenseVoterGroup.enabled":
 		panic(fmt.Errorf("field enabled of message distro.v2.LicenseVoterGroup is not mutable"))
@@ -6073,11 +6712,11 @@ func (x *fastReflection_LicenseVoterGroup) NewField(fd protoreflect.FieldDescrip
 		return protoreflect.ValueOfBool(false)
 	case "distro.v2.LicenseVoterGroup.threshold":
 		return protoreflect.ValueOfString("")
-	case "distro.v2.LicenseVoterGroup.weights":
-		list := []*LicenseWeight{}
-		return protoreflect.ValueOfList(&_LicenseVoterGroup_3_list{list: &list})
 	case "distro.v2.LicenseVoterGroup.max_weight_per_holder":
 		return protoreflect.ValueOfString("")
+	case "distro.v2.LicenseVoterGroup.weights":
+		list := []*LicenseWeight{}
+		return protoreflect.ValueOfList(&_LicenseVoterGroup_4_list{list: &list})
 	default:
 		if fd.IsExtension() {
 			panic(fmt.Errorf("proto3 declared messages do not support extensions: distro.v2.LicenseVoterGroup"))
@@ -6154,15 +6793,15 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 		if l > 0 {
 			n += 1 + l + runtime.Sov(uint64(l))
 		}
+		l = len(x.MaxWeightPerHolder)
+		if l > 0 {
+			n += 1 + l + runtime.Sov(uint64(l))
+		}
 		if len(x.Weights) > 0 {
 			for _, e := range x.Weights {
 				l = options.Size(e)
 				n += 1 + l + runtime.Sov(uint64(l))
 			}
-		}
-		l = len(x.MaxWeightPerHolder)
-		if l > 0 {
-			n += 1 + l + runtime.Sov(uint64(l))
 		}
 		if x.unknownFields != nil {
 			n += len(x.unknownFields)
@@ -6193,13 +6832,6 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 			i -= len(x.unknownFields)
 			copy(dAtA[i:], x.unknownFields)
 		}
-		if len(x.MaxWeightPerHolder) > 0 {
-			i -= len(x.MaxWeightPerHolder)
-			copy(dAtA[i:], x.MaxWeightPerHolder)
-			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.MaxWeightPerHolder)))
-			i--
-			dAtA[i] = 0x22
-		}
 		if len(x.Weights) > 0 {
 			for iNdEx := len(x.Weights) - 1; iNdEx >= 0; iNdEx-- {
 				encoded, err := options.Marshal(x.Weights[iNdEx])
@@ -6213,8 +6845,15 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				copy(dAtA[i:], encoded)
 				i = runtime.EncodeVarint(dAtA, i, uint64(len(encoded)))
 				i--
-				dAtA[i] = 0x1a
+				dAtA[i] = 0x22
 			}
+		}
+		if len(x.MaxWeightPerHolder) > 0 {
+			i -= len(x.MaxWeightPerHolder)
+			copy(dAtA[i:], x.MaxWeightPerHolder)
+			i = runtime.EncodeVarint(dAtA, i, uint64(len(x.MaxWeightPerHolder)))
+			i--
+			dAtA[i] = 0x1a
 		}
 		if len(x.Threshold) > 0 {
 			i -= len(x.Threshold)
@@ -6336,6 +6975,38 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				iNdEx = postIndex
 			case 3:
 				if wireType != 2 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxWeightPerHolder", wireType)
+				}
+				var stringLen uint64
+				for shift := uint(0); ; shift += 7 {
+					if shift >= 64 {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
+					}
+					if iNdEx >= l {
+						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+					}
+					b := dAtA[iNdEx]
+					iNdEx++
+					stringLen |= uint64(b&0x7F) << shift
+					if b < 0x80 {
+						break
+					}
+				}
+				intStringLen := int(stringLen)
+				if intStringLen < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				postIndex := iNdEx + intStringLen
+				if postIndex < 0 {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
+				}
+				if postIndex > l {
+					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
+				}
+				x.MaxWeightPerHolder = string(dAtA[iNdEx:postIndex])
+				iNdEx = postIndex
+			case 4:
+				if wireType != 2 {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field Weights", wireType)
 				}
 				var msglen int
@@ -6367,38 +7038,6 @@ func (x *fastReflection_LicenseVoterGroup) ProtoMethods() *protoiface.Methods {
 				if err := options.Unmarshal(dAtA[iNdEx:postIndex], x.Weights[len(x.Weights)-1]); err != nil {
 					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, err
 				}
-				iNdEx = postIndex
-			case 4:
-				if wireType != 2 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, fmt.Errorf("proto: wrong wireType = %d for field MaxWeightPerHolder", wireType)
-				}
-				var stringLen uint64
-				for shift := uint(0); ; shift += 7 {
-					if shift >= 64 {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrIntOverflow
-					}
-					if iNdEx >= l {
-						return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-					}
-					b := dAtA[iNdEx]
-					iNdEx++
-					stringLen |= uint64(b&0x7F) << shift
-					if b < 0x80 {
-						break
-					}
-				}
-				intStringLen := int(stringLen)
-				if intStringLen < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				postIndex := iNdEx + intStringLen
-				if postIndex < 0 {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, runtime.ErrInvalidLength
-				}
-				if postIndex > l {
-					return protoiface.UnmarshalOutput{NoUnkeyedLiterals: input.NoUnkeyedLiterals, Flags: input.Flags}, io.ErrUnexpectedEOF
-				}
-				x.MaxWeightPerHolder = string(dAtA[iNdEx:postIndex])
 				iNdEx = postIndex
 			default:
 				iNdEx = preIndex
@@ -6457,7 +7096,7 @@ func (x *LicenseWeight) ProtoReflect() protoreflect.Message {
 }
 
 func (x *LicenseWeight) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[11]
+	mi := &file_distro_v2_config_proto_msgTypes[12]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6941,7 +7580,7 @@ func (x *FeeExemptionsConfig) ProtoReflect() protoreflect.Message {
 }
 
 func (x *FeeExemptionsConfig) slowProtoReflect() protoreflect.Message {
-	mi := &file_distro_v2_config_proto_msgTypes[12]
+	mi := &file_distro_v2_config_proto_msgTypes[13]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7417,8 +8056,12 @@ type Config struct {
 	Extensions *ExtensionsConfig `protobuf:"bytes,3,opt,name=extensions,proto3" json:"extensions,omitempty"`
 	// limits are size and count limits on messages.
 	Limits *LimitsConfig `protobuf:"bytes,4,opt,name=limits,proto3" json:"limits,omitempty"`
-	// performance are limits on work per block.
+	// performance are limits on finalizing per block.
 	Performance *PerformanceConfig `protobuf:"bytes,5,opt,name=performance,proto3" json:"performance,omitempty"`
+	// pruning is which records are pruned, in which blocks, and how many at a
+	// time. A network that leaves it out prunes nothing. Declared here, after
+	// performance, so the Config query returns it there.
+	Pruning *PruningConfig `protobuf:"bytes,9,opt,name=pruning,proto3" json:"pruning,omitempty"`
 	// supply is the maximum supply, checked at each claim (D-189). The check
 	// against the schedule is always on and has no setting (D-164).
 	Supply *SupplyConfig `protobuf:"bytes,6,opt,name=supply,proto3" json:"supply,omitempty"`
@@ -7481,6 +8124,13 @@ func (x *Config) GetLimits() *LimitsConfig {
 func (x *Config) GetPerformance() *PerformanceConfig {
 	if x != nil {
 		return x.Performance
+	}
+	return nil
+}
+
+func (x *Config) GetPruning() *PruningConfig {
+	if x != nil {
+		return x.Pruning
 	}
 	return nil
 }
@@ -7654,17 +8304,21 @@ type LimitsConfig struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
+	// max_challenge_summary_bytes is the longest challenge summary, 32 to
+	// 4096 (default 512) (D-141).
+	MaxChallengeSummaryBytes uint32 `protobuf:"varint,11,opt,name=max_challenge_summary_bytes,json=maxChallengeSummaryBytes,proto3" json:"max_challenge_summary_bytes,omitempty"`
 	// max_evidence_summary_bytes is the longest evidence summary (D-58).
 	MaxEvidenceSummaryBytes uint32 `protobuf:"varint,1,opt,name=max_evidence_summary_bytes,json=maxEvidenceSummaryBytes,proto3" json:"max_evidence_summary_bytes,omitempty"`
-	// max_evidence_additions is the most evidence entries added after filing
-	// (D-59, D-141).
-	MaxEvidenceAdditions uint32 `protobuf:"varint,2,opt,name=max_evidence_additions,json=maxEvidenceAdditions,proto3" json:"max_evidence_additions,omitempty"`
-	// max_reason_bytes is the longest ruling, pause, resume or reset reason.
-	MaxReasonBytes uint32 `protobuf:"varint,3,opt,name=max_reason_bytes,json=maxReasonBytes,proto3" json:"max_reason_bytes,omitempty"`
+	// max_evidence_entries is the most evidence entries a challenge can have,
+	// counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
+	MaxEvidenceEntries uint32 `protobuf:"varint,10,opt,name=max_evidence_entries,json=maxEvidenceEntries,proto3" json:"max_evidence_entries,omitempty"`
+	// max_resolution_summary_bytes is the longest resolution_summary a ruling
+	// can give (D-126), 32 to 4,096 (default 512).
+	MaxResolutionSummaryBytes uint32 `protobuf:"varint,3,opt,name=max_resolution_summary_bytes,json=maxResolutionSummaryBytes,proto3" json:"max_resolution_summary_bytes,omitempty"`
 	// max_implementation_id_bytes is the longest implementation id on a vote,
 	// 16 to 64 (default 32).
 	MaxImplementationIdBytes uint32 `protobuf:"varint,4,opt,name=max_implementation_id_bytes,json=maxImplementationIdBytes,proto3" json:"max_implementation_id_bytes,omitempty"`
-	// max_uri_bytes is the longest evidence_uri.
+	// max_uri_bytes is the longest evidence uri or resolution_uri.
 	MaxUriBytes uint32 `protobuf:"varint,5,opt,name=max_uri_bytes,json=maxUriBytes,proto3" json:"max_uri_bytes,omitempty"`
 	// max_proof_depth is the longest Merkle proof a claim may carry.
 	MaxProofDepth uint32 `protobuf:"varint,6,opt,name=max_proof_depth,json=maxProofDepth,proto3" json:"max_proof_depth,omitempty"`
@@ -7698,6 +8352,13 @@ func (*LimitsConfig) Descriptor() ([]byte, []int) {
 	return file_distro_v2_config_proto_rawDescGZIP(), []int{4}
 }
 
+func (x *LimitsConfig) GetMaxChallengeSummaryBytes() uint32 {
+	if x != nil {
+		return x.MaxChallengeSummaryBytes
+	}
+	return 0
+}
+
 func (x *LimitsConfig) GetMaxEvidenceSummaryBytes() uint32 {
 	if x != nil {
 		return x.MaxEvidenceSummaryBytes
@@ -7705,16 +8366,16 @@ func (x *LimitsConfig) GetMaxEvidenceSummaryBytes() uint32 {
 	return 0
 }
 
-func (x *LimitsConfig) GetMaxEvidenceAdditions() uint32 {
+func (x *LimitsConfig) GetMaxEvidenceEntries() uint32 {
 	if x != nil {
-		return x.MaxEvidenceAdditions
+		return x.MaxEvidenceEntries
 	}
 	return 0
 }
 
-func (x *LimitsConfig) GetMaxReasonBytes() uint32 {
+func (x *LimitsConfig) GetMaxResolutionSummaryBytes() uint32 {
 	if x != nil {
-		return x.MaxReasonBytes
+		return x.MaxResolutionSummaryBytes
 	}
 	return 0
 }
@@ -7754,7 +8415,7 @@ func (x *LimitsConfig) GetAllowLongRewardTypeIds() bool {
 	return false
 }
 
-// PerformanceConfig are limits on work per block.
+// PerformanceConfig are limits on finalizing per block.
 type PerformanceConfig struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7762,20 +8423,6 @@ type PerformanceConfig struct {
 
 	// max_finalizations_per_block is finalizations per type in one block.
 	MaxFinalizationsPerBlock uint32 `protobuf:"varint,1,opt,name=max_finalizations_per_block,json=maxFinalizationsPerBlock,proto3" json:"max_finalizations_per_block,omitempty"`
-	// max_prune_per_block is records pruned in one block; 0 disables pruning.
-	MaxPrunePerBlock uint32 `protobuf:"varint,2,opt,name=max_prune_per_block,json=maxPrunePerBlock,proto3" json:"max_prune_per_block,omitempty"`
-	// prune_claim_chunks is whether a CLOSED distribution's claim chunks are
-	// pruned (Technical reference 8.6, D-188). Off, the default, they are kept
-	// for good; the module still queues each distribution that closes with
-	// every reward and its whole total paid, so turning it on later prunes the
-	// earlier ones too. On, a queued distribution's chunks are pruned only if,
-	// read again first, it is CLOSED with leaves_claimed equal to R and
-	// amount_claimed equal to its summary's reward_total; otherwise they are
-	// kept, the date leaves the queue and is not tried again, and
-	// EventClaimChunksKept says why. A distribution that closes with less than
-	// its total paid is never queued, and the claim that closes it emits
-	// EventClaimChunksKept.
-	PruneClaimChunks bool `protobuf:"varint,3,opt,name=prune_claim_chunks,json=pruneClaimChunks,proto3" json:"prune_claim_chunks,omitempty"`
 }
 
 func (x *PerformanceConfig) Reset() {
@@ -7805,18 +8452,91 @@ func (x *PerformanceConfig) GetMaxFinalizationsPerBlock() uint32 {
 	return 0
 }
 
-func (x *PerformanceConfig) GetMaxPrunePerBlock() uint32 {
+// PruningConfig is which of a distribution's records are deleted once the
+// module no longer needs them, in which blocks, and how many at a time
+// (Technical reference 8.6). The names are Proposed. It is separate from a
+// node's own pruning options in app.toml, which control how much of the
+// chain's history that node keeps. Every switch is off by default: the
+// module then prunes nothing and reads nothing for it.
+type PruningConfig struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	// votes is whether a finalized distribution's votes, of every round, are
+	// pruned (D-169).
+	Votes bool `protobuf:"varint,1,opt,name=votes,proto3" json:"votes,omitempty"`
+	// vote_counters is whether a finalized distribution's vote counters, of
+	// every round, are pruned (D-169).
+	VoteCounters bool `protobuf:"varint,2,opt,name=vote_counters,json=voteCounters,proto3" json:"vote_counters,omitempty"`
+	// claim_chunks is whether a CLOSED distribution's claim chunks are pruned
+	// (D-188). Off, they are kept for good; a distribution that closes is
+	// still listed for pruning, so turning it on later prunes the earlier
+	// ones too.
+	ClaimChunks bool `protobuf:"varint,3,opt,name=claim_chunks,json=claimChunks,proto3" json:"claim_chunks,omitempty"`
+	// interval is in blocks: records are pruned only in blocks whose height is
+	// a multiple of it. 1 is every block. 1 to 1,000, checked only when a
+	// switch is on.
+	Interval uint32 `protobuf:"varint,4,opt,name=interval,proto3" json:"interval,omitempty"`
+	// max_records_per_block is the most records deleted in one of those
+	// blocks, every kind together. 1 to 10,000, checked only when a switch is
+	// on.
+	MaxRecordsPerBlock uint32 `protobuf:"varint,5,opt,name=max_records_per_block,json=maxRecordsPerBlock,proto3" json:"max_records_per_block,omitempty"`
+}
+
+func (x *PruningConfig) Reset() {
+	*x = PruningConfig{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_distro_v2_config_proto_msgTypes[6]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *PruningConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PruningConfig) ProtoMessage() {}
+
+// Deprecated: Use PruningConfig.ProtoReflect.Descriptor instead.
+func (*PruningConfig) Descriptor() ([]byte, []int) {
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *PruningConfig) GetVotes() bool {
 	if x != nil {
-		return x.MaxPrunePerBlock
+		return x.Votes
+	}
+	return false
+}
+
+func (x *PruningConfig) GetVoteCounters() bool {
+	if x != nil {
+		return x.VoteCounters
+	}
+	return false
+}
+
+func (x *PruningConfig) GetClaimChunks() bool {
+	if x != nil {
+		return x.ClaimChunks
+	}
+	return false
+}
+
+func (x *PruningConfig) GetInterval() uint32 {
+	if x != nil {
+		return x.Interval
 	}
 	return 0
 }
 
-func (x *PerformanceConfig) GetPruneClaimChunks() bool {
+func (x *PruningConfig) GetMaxRecordsPerBlock() uint32 {
 	if x != nil {
-		return x.PruneClaimChunks
+		return x.MaxRecordsPerBlock
 	}
-	return false
+	return 0
 }
 
 // SupplyConfig is the maximum supply, checked at each claim (D-189). Every
@@ -7841,7 +8561,7 @@ type SupplyConfig struct {
 func (x *SupplyConfig) Reset() {
 	*x = SupplyConfig{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[6]
+		mi := &file_distro_v2_config_proto_msgTypes[7]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7855,7 +8575,7 @@ func (*SupplyConfig) ProtoMessage() {}
 
 // Deprecated: Use SupplyConfig.ProtoReflect.Descriptor instead.
 func (*SupplyConfig) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{6}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SupplyConfig) GetMaxSupply() string {
@@ -7881,7 +8601,7 @@ type VotingConfig struct {
 func (x *VotingConfig) Reset() {
 	*x = VotingConfig{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[7]
+		mi := &file_distro_v2_config_proto_msgTypes[8]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7895,7 +8615,7 @@ func (*VotingConfig) ProtoMessage() {}
 
 // Deprecated: Use VotingConfig.ProtoReflect.Descriptor instead.
 func (*VotingConfig) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{7}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *VotingConfig) GetGroups() *VoterGroups {
@@ -7911,8 +8631,8 @@ func (x *VotingConfig) GetGroups() *VoterGroups {
 // left out. At least one is enabled, and at least one enabled group's
 // threshold is above 0.5 (D-121); each enabled group's threshold is in
 // (0.5, 1] and each disabled group's is 0 (D-156). Config.Validate checks
-// it, so a node does not start without it. Each tally records the groups
-// it used (TallyRecord.groups).
+// it, so a node does not start without it. Each tally records the enabled
+// groups it used, with their total eligible weights (Tally.voter_groups).
 type VoterGroups struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7926,16 +8646,16 @@ type VoterGroups struct {
 	// stakeholder is stakeholders, by their own bonded stake, tallied the way
 	// governance tallies a proposal (D-122, D-123).
 	Stakeholder *VoterGroup `protobuf:"bytes,3,opt,name=stakeholder,proto3" json:"stakeholder,omitempty"`
-	// trusted is the trusted members, kept in their own store (D-154). An
-	// enabled group with no members has no eligible weight and blocks
+	// trusted_operator is the trusted operators, kept in their own store
+	// (D-154). An enabled group with none has no eligible weight and blocks
 	// approval (D-7).
-	Trusted *VoterGroup `protobuf:"bytes,4,opt,name=trusted,proto3" json:"trusted,omitempty"`
+	TrustedOperator *VoterGroup `protobuf:"bytes,4,opt,name=trusted_operator,json=trustedOperator,proto3" json:"trusted_operator,omitempty"`
 }
 
 func (x *VoterGroups) Reset() {
 	*x = VoterGroups{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[8]
+		mi := &file_distro_v2_config_proto_msgTypes[9]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7949,7 +8669,7 @@ func (*VoterGroups) ProtoMessage() {}
 
 // Deprecated: Use VoterGroups.ProtoReflect.Descriptor instead.
 func (*VoterGroups) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{8}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *VoterGroups) GetLicense() *LicenseVoterGroup {
@@ -7973,15 +8693,15 @@ func (x *VoterGroups) GetStakeholder() *VoterGroup {
 	return nil
 }
 
-func (x *VoterGroups) GetTrusted() *VoterGroup {
+func (x *VoterGroups) GetTrustedOperator() *VoterGroup {
 	if x != nil {
-		return x.Trusted
+		return x.TrustedOperator
 	}
 	return nil
 }
 
 // VoterGroup is one voter group: the validator, stakeholder or trusted
-// group.
+// operator group.
 type VoterGroup struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -7999,7 +8719,7 @@ type VoterGroup struct {
 func (x *VoterGroup) Reset() {
 	*x = VoterGroup{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[9]
+		mi := &file_distro_v2_config_proto_msgTypes[10]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -8013,7 +8733,7 @@ func (*VoterGroup) ProtoMessage() {}
 
 // Deprecated: Use VoterGroup.ProtoReflect.Descriptor instead.
 func (*VoterGroup) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{9}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *VoterGroup) GetEnabled() bool {
@@ -8041,23 +8761,23 @@ type LicenseVoterGroup struct {
 	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// threshold is as VoterGroup's.
 	Threshold string `protobuf:"bytes,2,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	// max_weight_per_holder is the most license weight one holder counts for;
+	// 0 for no cap (D-27). At least 0, and 0 while the group is disabled
+	// (D-202).
+	MaxWeightPerHolder string `protobuf:"bytes,3,opt,name=max_weight_per_holder,json=maxWeightPerHolder,proto3" json:"max_weight_per_holder,omitempty"`
 	// weights are each license type's weight (D-176), each type listed once.
 	// A holder's license weight is the sum over these types of its current
 	// active count times the type's weight, then capped (D-26). At least one
 	// while the group is enabled, and none while it is disabled (D-202). A
 	// license type the License Module does not have counts 0, and is logged
 	// at start.
-	Weights []*LicenseWeight `protobuf:"bytes,3,rep,name=weights,proto3" json:"weights,omitempty"`
-	// max_weight_per_holder is the most license weight one holder counts for;
-	// 0 for no cap (D-27). At least 0, and 0 while the group is disabled
-	// (D-202).
-	MaxWeightPerHolder string `protobuf:"bytes,4,opt,name=max_weight_per_holder,json=maxWeightPerHolder,proto3" json:"max_weight_per_holder,omitempty"`
+	Weights []*LicenseWeight `protobuf:"bytes,4,rep,name=weights,proto3" json:"weights,omitempty"`
 }
 
 func (x *LicenseVoterGroup) Reset() {
 	*x = LicenseVoterGroup{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[10]
+		mi := &file_distro_v2_config_proto_msgTypes[11]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -8071,7 +8791,7 @@ func (*LicenseVoterGroup) ProtoMessage() {}
 
 // Deprecated: Use LicenseVoterGroup.ProtoReflect.Descriptor instead.
 func (*LicenseVoterGroup) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{10}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *LicenseVoterGroup) GetEnabled() bool {
@@ -8088,18 +8808,18 @@ func (x *LicenseVoterGroup) GetThreshold() string {
 	return ""
 }
 
-func (x *LicenseVoterGroup) GetWeights() []*LicenseWeight {
-	if x != nil {
-		return x.Weights
-	}
-	return nil
-}
-
 func (x *LicenseVoterGroup) GetMaxWeightPerHolder() string {
 	if x != nil {
 		return x.MaxWeightPerHolder
 	}
 	return ""
+}
+
+func (x *LicenseVoterGroup) GetWeights() []*LicenseWeight {
+	if x != nil {
+		return x.Weights
+	}
+	return nil
 }
 
 // LicenseWeight is one license type's weight in the license group (D-176).
@@ -8117,7 +8837,7 @@ type LicenseWeight struct {
 func (x *LicenseWeight) Reset() {
 	*x = LicenseWeight{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[11]
+		mi := &file_distro_v2_config_proto_msgTypes[12]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -8131,7 +8851,7 @@ func (*LicenseWeight) ProtoMessage() {}
 
 // Deprecated: Use LicenseWeight.ProtoReflect.Descriptor instead.
 func (*LicenseWeight) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{11}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *LicenseWeight) GetLicenseType() string {
@@ -8170,7 +8890,7 @@ type FeeExemptionsConfig struct {
 func (x *FeeExemptionsConfig) Reset() {
 	*x = FeeExemptionsConfig{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_distro_v2_config_proto_msgTypes[12]
+		mi := &file_distro_v2_config_proto_msgTypes[13]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -8184,7 +8904,7 @@ func (*FeeExemptionsConfig) ProtoMessage() {}
 
 // Deprecated: Use FeeExemptionsConfig.ProtoReflect.Descriptor instead.
 func (*FeeExemptionsConfig) Descriptor() ([]byte, []int) {
-	return file_distro_v2_config_proto_rawDescGZIP(), []int{12}
+	return file_distro_v2_config_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FeeExemptionsConfig) GetSelfClaims() bool {
@@ -8212,7 +8932,7 @@ var file_distro_v2_config_proto_rawDesc = []byte{
 	0x6f, 0x1a, 0x14, 0x67, 0x6f, 0x67, 0x6f, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x2f, 0x67, 0x6f, 0x67,
 	0x6f, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x1e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2f,
 	0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2f, 0x64, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f,
-	0x6e, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0x86, 0x04, 0x0a, 0x06, 0x43, 0x6f, 0x6e, 0x66,
+	0x6e, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x22, 0xc5, 0x04, 0x0a, 0x06, 0x43, 0x6f, 0x6e, 0x66,
 	0x69, 0x67, 0x12, 0x21, 0x0a, 0x0c, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x64, 0x65, 0x6e,
 	0x6f, 0x6d, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64,
 	0x44, 0x65, 0x6e, 0x6f, 0x6d, 0x12, 0x40, 0x0a, 0x08, 0x61, 0x70, 0x70, 0x72, 0x6f, 0x76, 0x61,
@@ -8232,167 +8952,188 @@ var file_distro_v2_config_proto_rawDesc = []byte{
 	0x32, 0x1c, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x50, 0x65, 0x72,
 	0x66, 0x6f, 0x72, 0x6d, 0x61, 0x6e, 0x63, 0x65, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09,
 	0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0b, 0x70, 0x65, 0x72, 0x66, 0x6f,
-	0x72, 0x6d, 0x61, 0x6e, 0x63, 0x65, 0x12, 0x3a, 0x0a, 0x06, 0x73, 0x75, 0x70, 0x70, 0x6c, 0x79,
-	0x18, 0x06, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x2e, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42,
-	0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x73, 0x75, 0x70, 0x70,
-	0x6c, 0x79, 0x12, 0x3a, 0x0a, 0x06, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x18, 0x07, 0x20, 0x01,
-	0x28, 0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56,
-	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09, 0xc8, 0xde, 0x1f,
-	0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x12, 0x50,
-	0x0a, 0x0e, 0x66, 0x65, 0x65, 0x5f, 0x65, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73,
-	0x18, 0x08, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1e, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
-	0x76, 0x32, 0x2e, 0x46, 0x65, 0x65, 0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73,
-	0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a,
-	0x01, 0x52, 0x0d, 0x66, 0x65, 0x65, 0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73,
-	0x22, 0x8e, 0x01, 0x0a, 0x0e, 0x41, 0x70, 0x70, 0x72, 0x6f, 0x76, 0x61, 0x6c, 0x43, 0x6f, 0x6e,
-	0x66, 0x69, 0x67, 0x12, 0x60, 0x0a, 0x17, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x5f, 0x70, 0x65,
-	0x72, 0x69, 0x6f, 0x64, 0x5f, 0x74, 0x6f, 0x6c, 0x65, 0x72, 0x61, 0x6e, 0x63, 0x65, 0x18, 0x01,
-	0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72,
-	0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x42,
-	0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x15,
-	0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x50, 0x65, 0x72, 0x69, 0x6f, 0x64, 0x54, 0x6f, 0x6c, 0x65,
-	0x72, 0x61, 0x6e, 0x63, 0x65, 0x12, 0x1a, 0x0a, 0x08, 0x6c, 0x6f, 0x63, 0x6b, 0x73, 0x74, 0x65,
-	0x70, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x08, 0x6c, 0x6f, 0x63, 0x6b, 0x73, 0x74, 0x65,
-	0x70, 0x22, 0x94, 0x01, 0x0a, 0x10, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x73,
-	0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x42, 0x0a, 0x09, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65,
-	0x6e, 0x67, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74,
+	0x72, 0x6d, 0x61, 0x6e, 0x63, 0x65, 0x12, 0x3d, 0x0a, 0x07, 0x70, 0x72, 0x75, 0x6e, 0x69, 0x6e,
+	0x67, 0x18, 0x09, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x2e, 0x50, 0x72, 0x75, 0x6e, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69,
+	0x67, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x70, 0x72,
+	0x75, 0x6e, 0x69, 0x6e, 0x67, 0x12, 0x3a, 0x0a, 0x06, 0x73, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x18,
+	0x06, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
+	0x32, 0x2e, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09,
+	0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x73, 0x75, 0x70, 0x70, 0x6c,
+	0x79, 0x12, 0x3a, 0x0a, 0x06, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x18, 0x07, 0x20, 0x01, 0x28,
+	0x0b, 0x32, 0x17, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f,
+	0x74, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00,
+	0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x12, 0x50, 0x0a,
+	0x0e, 0x66, 0x65, 0x65, 0x5f, 0x65, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x18,
+	0x08, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1e, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76,
+	0x32, 0x2e, 0x46, 0x65, 0x65, 0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x43,
+	0x6f, 0x6e, 0x66, 0x69, 0x67, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01,
+	0x52, 0x0d, 0x66, 0x65, 0x65, 0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x22,
+	0x8e, 0x01, 0x0a, 0x0e, 0x41, 0x70, 0x70, 0x72, 0x6f, 0x76, 0x61, 0x6c, 0x43, 0x6f, 0x6e, 0x66,
+	0x69, 0x67, 0x12, 0x60, 0x0a, 0x17, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x5f, 0x70, 0x65, 0x72,
+	0x69, 0x6f, 0x64, 0x5f, 0x74, 0x6f, 0x6c, 0x65, 0x72, 0x61, 0x6e, 0x63, 0x65, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f,
+	0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x42, 0x0d,
+	0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x15, 0x76,
+	0x6f, 0x74, 0x69, 0x6e, 0x67, 0x50, 0x65, 0x72, 0x69, 0x6f, 0x64, 0x54, 0x6f, 0x6c, 0x65, 0x72,
+	0x61, 0x6e, 0x63, 0x65, 0x12, 0x1a, 0x0a, 0x08, 0x6c, 0x6f, 0x63, 0x6b, 0x73, 0x74, 0x65, 0x70,
+	0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x08, 0x6c, 0x6f, 0x63, 0x6b, 0x73, 0x74, 0x65, 0x70,
+	0x22, 0x94, 0x01, 0x0a, 0x10, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x73, 0x43,
+	0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x42, 0x0a, 0x09, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e,
+	0x67, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
+	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x52, 0x61,
+	0x6e, 0x67, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09,
+	0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x12, 0x3c, 0x0a, 0x06, 0x72, 0x65, 0x73,
+	0x75, 0x6d, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73, 0x74,
 	0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x52,
 	0x61, 0x6e, 0x67, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52,
-	0x09, 0x63, 0x68, 0x61, 0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x12, 0x3c, 0x0a, 0x06, 0x72, 0x65,
-	0x73, 0x75, 0x6d, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x64, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x45, 0x78, 0x74, 0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e,
-	0x52, 0x61, 0x6e, 0x67, 0x65, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01,
-	0x52, 0x06, 0x72, 0x65, 0x73, 0x75, 0x6d, 0x65, 0x22, 0x88, 0x01, 0x0a, 0x0e, 0x45, 0x78, 0x74,
-	0x65, 0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x52, 0x61, 0x6e, 0x67, 0x65, 0x12, 0x3a, 0x0a, 0x03, 0x6d,
-	0x69, 0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c,
-	0x65, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74,
-	0x69, 0x6f, 0x6e, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0,
-	0x2a, 0x01, 0x52, 0x03, 0x6d, 0x69, 0x6e, 0x12, 0x3a, 0x0a, 0x03, 0x6d, 0x61, 0x78, 0x18, 0x02,
-	0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72,
-	0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x42,
-	0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x03,
-	0x6d, 0x61, 0x78, 0x22, 0xbf, 0x03, 0x0a, 0x0c, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x73, 0x43, 0x6f,
-	0x6e, 0x66, 0x69, 0x67, 0x12, 0x3b, 0x0a, 0x1a, 0x6d, 0x61, 0x78, 0x5f, 0x65, 0x76, 0x69, 0x64,
-	0x65, 0x6e, 0x63, 0x65, 0x5f, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f, 0x62, 0x79, 0x74,
-	0x65, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x17, 0x6d, 0x61, 0x78, 0x45, 0x76, 0x69,
-	0x64, 0x65, 0x6e, 0x63, 0x65, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x42, 0x79, 0x74, 0x65,
-	0x73, 0x12, 0x34, 0x0a, 0x16, 0x6d, 0x61, 0x78, 0x5f, 0x65, 0x76, 0x69, 0x64, 0x65, 0x6e, 0x63,
-	0x65, 0x5f, 0x61, 0x64, 0x64, 0x69, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x18, 0x02, 0x20, 0x01, 0x28,
-	0x0d, 0x52, 0x14, 0x6d, 0x61, 0x78, 0x45, 0x76, 0x69, 0x64, 0x65, 0x6e, 0x63, 0x65, 0x41, 0x64,
-	0x64, 0x69, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x12, 0x28, 0x0a, 0x10, 0x6d, 0x61, 0x78, 0x5f, 0x72,
-	0x65, 0x61, 0x73, 0x6f, 0x6e, 0x5f, 0x62, 0x79, 0x74, 0x65, 0x73, 0x18, 0x03, 0x20, 0x01, 0x28,
-	0x0d, 0x52, 0x0e, 0x6d, 0x61, 0x78, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x42, 0x79, 0x74, 0x65,
-	0x73, 0x12, 0x3d, 0x0a, 0x1b, 0x6d, 0x61, 0x78, 0x5f, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x6d, 0x65,
-	0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x5f, 0x62, 0x79, 0x74, 0x65, 0x73,
-	0x18, 0x04, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x18, 0x6d, 0x61, 0x78, 0x49, 0x6d, 0x70, 0x6c, 0x65,
-	0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x42, 0x79, 0x74, 0x65, 0x73,
-	0x12, 0x22, 0x0a, 0x0d, 0x6d, 0x61, 0x78, 0x5f, 0x75, 0x72, 0x69, 0x5f, 0x62, 0x79, 0x74, 0x65,
-	0x73, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0b, 0x6d, 0x61, 0x78, 0x55, 0x72, 0x69, 0x42,
-	0x79, 0x74, 0x65, 0x73, 0x12, 0x26, 0x0a, 0x0f, 0x6d, 0x61, 0x78, 0x5f, 0x70, 0x72, 0x6f, 0x6f,
-	0x66, 0x5f, 0x64, 0x65, 0x70, 0x74, 0x68, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d, 0x6d,
-	0x61, 0x78, 0x50, 0x72, 0x6f, 0x6f, 0x66, 0x44, 0x65, 0x70, 0x74, 0x68, 0x12, 0x2b, 0x0a, 0x12,
-	0x6d, 0x61, 0x78, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x6d,
-	0x73, 0x67, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0f, 0x6d, 0x61, 0x78, 0x43, 0x6c, 0x61,
-	0x69, 0x6d, 0x73, 0x50, 0x65, 0x72, 0x4d, 0x73, 0x67, 0x12, 0x3a, 0x0a, 0x1a, 0x61, 0x6c, 0x6c,
-	0x6f, 0x77, 0x5f, 0x6c, 0x6f, 0x6e, 0x67, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f, 0x74,
-	0x79, 0x70, 0x65, 0x5f, 0x69, 0x64, 0x73, 0x18, 0x09, 0x20, 0x01, 0x28, 0x08, 0x52, 0x16, 0x61,
-	0x6c, 0x6c, 0x6f, 0x77, 0x4c, 0x6f, 0x6e, 0x67, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54, 0x79,
-	0x70, 0x65, 0x49, 0x64, 0x73, 0x4a, 0x04, 0x08, 0x08, 0x10, 0x09, 0x52, 0x18, 0x6d, 0x61, 0x78,
-	0x5f, 0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c,
-	0x64, 0x5f, 0x6d, 0x73, 0x67, 0x22, 0xaf, 0x01, 0x0a, 0x11, 0x50, 0x65, 0x72, 0x66, 0x6f, 0x72,
-	0x6d, 0x61, 0x6e, 0x63, 0x65, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x3d, 0x0a, 0x1b, 0x6d,
-	0x61, 0x78, 0x5f, 0x66, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x73,
-	0x5f, 0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d,
-	0x52, 0x18, 0x6d, 0x61, 0x78, 0x46, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a, 0x61, 0x74, 0x69, 0x6f,
-	0x6e, 0x73, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x12, 0x2d, 0x0a, 0x13, 0x6d, 0x61,
-	0x78, 0x5f, 0x70, 0x72, 0x75, 0x6e, 0x65, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63,
-	0x6b, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x10, 0x6d, 0x61, 0x78, 0x50, 0x72, 0x75, 0x6e,
-	0x65, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x12, 0x2c, 0x0a, 0x12, 0x70, 0x72, 0x75,
-	0x6e, 0x65, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x18,
-	0x03, 0x20, 0x01, 0x28, 0x08, 0x52, 0x10, 0x70, 0x72, 0x75, 0x6e, 0x65, 0x43, 0x6c, 0x61, 0x69,
-	0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x22, 0x78, 0x0a, 0x0c, 0x53, 0x75, 0x70, 0x70, 0x6c,
-	0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x4f, 0x0a, 0x0a, 0x6d, 0x61, 0x78, 0x5f, 0x73,
-	0x75, 0x70, 0x70, 0x6c, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x42, 0x30, 0xc8, 0xde, 0x1f,
-	0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69,
-	0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e, 0x74, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f,
-	0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x6d,
-	0x61, 0x78, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x4a, 0x04, 0x08, 0x01, 0x10, 0x02, 0x4a, 0x04,
-	0x08, 0x02, 0x10, 0x03, 0x52, 0x05, 0x63, 0x68, 0x65, 0x63, 0x6b, 0x52, 0x04, 0x62, 0x61, 0x73,
-	0x65, 0x22, 0x49, 0x0a, 0x0c, 0x56, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69,
-	0x67, 0x12, 0x39, 0x0a, 0x06, 0x67, 0x72, 0x6f, 0x75, 0x70, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28,
-	0x0b, 0x32, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f,
-	0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x73, 0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8,
-	0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x67, 0x72, 0x6f, 0x75, 0x70, 0x73, 0x22, 0x80, 0x02, 0x0a,
-	0x0b, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x73, 0x12, 0x3d, 0x0a, 0x07,
-	0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x1c, 0x2e,
-	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73,
-	0x65, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0,
-	0x2a, 0x01, 0x52, 0x07, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x12, 0x3a, 0x0a, 0x09, 0x76,
-	0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15,
-	0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72,
-	0x47, 0x72, 0x6f, 0x75, 0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x76, 0x61,
-	0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x3e, 0x0a, 0x0b, 0x73, 0x74, 0x61, 0x6b, 0x65,
-	0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64,
-	0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72,
-	0x6f, 0x75, 0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0b, 0x73, 0x74, 0x61, 0x6b,
-	0x65, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x12, 0x36, 0x0a, 0x07, 0x74, 0x72, 0x75, 0x73, 0x74,
-	0x65, 0x64, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72,
-	0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x42,
-	0x05, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x74, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x22,
-	0x7c, 0x0a, 0x0a, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x12, 0x18, 0x0a,
-	0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x07,
-	0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x54, 0x0a, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73,
-	0x68, 0x6f, 0x6c, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00,
-	0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f,
-	0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2,
-	0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0,
-	0x2a, 0x01, 0x52, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68, 0x6f, 0x6c, 0x64, 0x22, 0xad, 0x02,
-	0x0a, 0x11, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72,
-	0x6f, 0x75, 0x70, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x01,
-	0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x54, 0x0a,
-	0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68, 0x6f, 0x6c, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09,
-	0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73,
-	0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61,
-	0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e,
-	0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68,
-	0x6f, 0x6c, 0x64, 0x12, 0x3d, 0x0a, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x73, 0x18, 0x03,
-	0x20, 0x03, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x42, 0x09,
-	0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68,
-	0x74, 0x73, 0x12, 0x69, 0x0a, 0x15, 0x6d, 0x61, 0x78, 0x5f, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74,
-	0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18, 0x04, 0x20, 0x01, 0x28,
+	0x06, 0x72, 0x65, 0x73, 0x75, 0x6d, 0x65, 0x22, 0x88, 0x01, 0x0a, 0x0e, 0x45, 0x78, 0x74, 0x65,
+	0x6e, 0x73, 0x69, 0x6f, 0x6e, 0x52, 0x61, 0x6e, 0x67, 0x65, 0x12, 0x3a, 0x0a, 0x03, 0x6d, 0x69,
+	0x6e, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65,
+	0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74, 0x69,
+	0x6f, 0x6e, 0x42, 0x0d, 0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a,
+	0x01, 0x52, 0x03, 0x6d, 0x69, 0x6e, 0x12, 0x3a, 0x0a, 0x03, 0x6d, 0x61, 0x78, 0x18, 0x02, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x67, 0x6f, 0x6f, 0x67, 0x6c, 0x65, 0x2e, 0x70, 0x72, 0x6f,
+	0x74, 0x6f, 0x62, 0x75, 0x66, 0x2e, 0x44, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x42, 0x0d,
+	0xc8, 0xde, 0x1f, 0x00, 0x98, 0xdf, 0x1f, 0x01, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x03, 0x6d,
+	0x61, 0x78, 0x22, 0xaf, 0x04, 0x0a, 0x0c, 0x4c, 0x69, 0x6d, 0x69, 0x74, 0x73, 0x43, 0x6f, 0x6e,
+	0x66, 0x69, 0x67, 0x12, 0x3d, 0x0a, 0x1b, 0x6d, 0x61, 0x78, 0x5f, 0x63, 0x68, 0x61, 0x6c, 0x6c,
+	0x65, 0x6e, 0x67, 0x65, 0x5f, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f, 0x62, 0x79, 0x74,
+	0x65, 0x73, 0x18, 0x0b, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x18, 0x6d, 0x61, 0x78, 0x43, 0x68, 0x61,
+	0x6c, 0x6c, 0x65, 0x6e, 0x67, 0x65, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x42, 0x79, 0x74,
+	0x65, 0x73, 0x12, 0x3b, 0x0a, 0x1a, 0x6d, 0x61, 0x78, 0x5f, 0x65, 0x76, 0x69, 0x64, 0x65, 0x6e,
+	0x63, 0x65, 0x5f, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f, 0x62, 0x79, 0x74, 0x65, 0x73,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x17, 0x6d, 0x61, 0x78, 0x45, 0x76, 0x69, 0x64, 0x65,
+	0x6e, 0x63, 0x65, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x42, 0x79, 0x74, 0x65, 0x73, 0x12,
+	0x30, 0x0a, 0x14, 0x6d, 0x61, 0x78, 0x5f, 0x65, 0x76, 0x69, 0x64, 0x65, 0x6e, 0x63, 0x65, 0x5f,
+	0x65, 0x6e, 0x74, 0x72, 0x69, 0x65, 0x73, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x12, 0x6d,
+	0x61, 0x78, 0x45, 0x76, 0x69, 0x64, 0x65, 0x6e, 0x63, 0x65, 0x45, 0x6e, 0x74, 0x72, 0x69, 0x65,
+	0x73, 0x12, 0x3f, 0x0a, 0x1c, 0x6d, 0x61, 0x78, 0x5f, 0x72, 0x65, 0x73, 0x6f, 0x6c, 0x75, 0x74,
+	0x69, 0x6f, 0x6e, 0x5f, 0x73, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x5f, 0x62, 0x79, 0x74, 0x65,
+	0x73, 0x18, 0x03, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x19, 0x6d, 0x61, 0x78, 0x52, 0x65, 0x73, 0x6f,
+	0x6c, 0x75, 0x74, 0x69, 0x6f, 0x6e, 0x53, 0x75, 0x6d, 0x6d, 0x61, 0x72, 0x79, 0x42, 0x79, 0x74,
+	0x65, 0x73, 0x12, 0x3d, 0x0a, 0x1b, 0x6d, 0x61, 0x78, 0x5f, 0x69, 0x6d, 0x70, 0x6c, 0x65, 0x6d,
+	0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x69, 0x64, 0x5f, 0x62, 0x79, 0x74, 0x65,
+	0x73, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x18, 0x6d, 0x61, 0x78, 0x49, 0x6d, 0x70, 0x6c,
+	0x65, 0x6d, 0x65, 0x6e, 0x74, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x49, 0x64, 0x42, 0x79, 0x74, 0x65,
+	0x73, 0x12, 0x22, 0x0a, 0x0d, 0x6d, 0x61, 0x78, 0x5f, 0x75, 0x72, 0x69, 0x5f, 0x62, 0x79, 0x74,
+	0x65, 0x73, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0b, 0x6d, 0x61, 0x78, 0x55, 0x72, 0x69,
+	0x42, 0x79, 0x74, 0x65, 0x73, 0x12, 0x26, 0x0a, 0x0f, 0x6d, 0x61, 0x78, 0x5f, 0x70, 0x72, 0x6f,
+	0x6f, 0x66, 0x5f, 0x64, 0x65, 0x70, 0x74, 0x68, 0x18, 0x06, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0d,
+	0x6d, 0x61, 0x78, 0x50, 0x72, 0x6f, 0x6f, 0x66, 0x44, 0x65, 0x70, 0x74, 0x68, 0x12, 0x2b, 0x0a,
+	0x12, 0x6d, 0x61, 0x78, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f,
+	0x6d, 0x73, 0x67, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0f, 0x6d, 0x61, 0x78, 0x43, 0x6c,
+	0x61, 0x69, 0x6d, 0x73, 0x50, 0x65, 0x72, 0x4d, 0x73, 0x67, 0x12, 0x3a, 0x0a, 0x1a, 0x61, 0x6c,
+	0x6c, 0x6f, 0x77, 0x5f, 0x6c, 0x6f, 0x6e, 0x67, 0x5f, 0x72, 0x65, 0x77, 0x61, 0x72, 0x64, 0x5f,
+	0x74, 0x79, 0x70, 0x65, 0x5f, 0x69, 0x64, 0x73, 0x18, 0x09, 0x20, 0x01, 0x28, 0x08, 0x52, 0x16,
+	0x61, 0x6c, 0x6c, 0x6f, 0x77, 0x4c, 0x6f, 0x6e, 0x67, 0x52, 0x65, 0x77, 0x61, 0x72, 0x64, 0x54,
+	0x79, 0x70, 0x65, 0x49, 0x64, 0x73, 0x4a, 0x04, 0x08, 0x02, 0x10, 0x03, 0x4a, 0x04, 0x08, 0x08,
+	0x10, 0x09, 0x52, 0x16, 0x6d, 0x61, 0x78, 0x5f, 0x65, 0x76, 0x69, 0x64, 0x65, 0x6e, 0x63, 0x65,
+	0x5f, 0x61, 0x64, 0x64, 0x69, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x52, 0x18, 0x6d, 0x61, 0x78, 0x5f,
+	0x77, 0x61, 0x6c, 0x6c, 0x65, 0x74, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c, 0x64,
+	0x5f, 0x6d, 0x73, 0x67, 0x22, 0x87, 0x01, 0x0a, 0x11, 0x50, 0x65, 0x72, 0x66, 0x6f, 0x72, 0x6d,
+	0x61, 0x6e, 0x63, 0x65, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x3d, 0x0a, 0x1b, 0x6d, 0x61,
+	0x78, 0x5f, 0x66, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x5f,
+	0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0d, 0x52,
+	0x18, 0x6d, 0x61, 0x78, 0x46, 0x69, 0x6e, 0x61, 0x6c, 0x69, 0x7a, 0x61, 0x74, 0x69, 0x6f, 0x6e,
+	0x73, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x4a, 0x04, 0x08, 0x02, 0x10, 0x03, 0x4a,
+	0x04, 0x08, 0x03, 0x10, 0x04, 0x52, 0x13, 0x6d, 0x61, 0x78, 0x5f, 0x70, 0x72, 0x75, 0x6e, 0x65,
+	0x5f, 0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x52, 0x12, 0x70, 0x72, 0x75, 0x6e,
+	0x65, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x22, 0xbc,
+	0x01, 0x0a, 0x0d, 0x50, 0x72, 0x75, 0x6e, 0x69, 0x6e, 0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67,
+	0x12, 0x14, 0x0a, 0x05, 0x76, 0x6f, 0x74, 0x65, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52,
+	0x05, 0x76, 0x6f, 0x74, 0x65, 0x73, 0x12, 0x23, 0x0a, 0x0d, 0x76, 0x6f, 0x74, 0x65, 0x5f, 0x63,
+	0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x73, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0c, 0x76,
+	0x6f, 0x74, 0x65, 0x43, 0x6f, 0x75, 0x6e, 0x74, 0x65, 0x72, 0x73, 0x12, 0x21, 0x0a, 0x0c, 0x63,
+	0x6c, 0x61, 0x69, 0x6d, 0x5f, 0x63, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x08, 0x52, 0x0b, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x12, 0x1a,
+	0x0a, 0x08, 0x69, 0x6e, 0x74, 0x65, 0x72, 0x76, 0x61, 0x6c, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0d,
+	0x52, 0x08, 0x69, 0x6e, 0x74, 0x65, 0x72, 0x76, 0x61, 0x6c, 0x12, 0x31, 0x0a, 0x15, 0x6d, 0x61,
+	0x78, 0x5f, 0x72, 0x65, 0x63, 0x6f, 0x72, 0x64, 0x73, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x62, 0x6c,
+	0x6f, 0x63, 0x6b, 0x18, 0x05, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x12, 0x6d, 0x61, 0x78, 0x52, 0x65,
+	0x63, 0x6f, 0x72, 0x64, 0x73, 0x50, 0x65, 0x72, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x22, 0x78, 0x0a,
+	0x0c, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x4f, 0x0a,
+	0x0a, 0x6d, 0x61, 0x78, 0x5f, 0x73, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x18, 0x03, 0x20, 0x01, 0x28,
+	0x09, 0x42, 0x30, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x15, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
+	0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x49, 0x6e, 0x74,
+	0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x49, 0x6e, 0x74, 0xa8, 0xe7,
+	0xb0, 0x2a, 0x01, 0x52, 0x09, 0x6d, 0x61, 0x78, 0x53, 0x75, 0x70, 0x70, 0x6c, 0x79, 0x4a, 0x04,
+	0x08, 0x01, 0x10, 0x02, 0x4a, 0x04, 0x08, 0x02, 0x10, 0x03, 0x52, 0x05, 0x63, 0x68, 0x65, 0x63,
+	0x6b, 0x52, 0x04, 0x62, 0x61, 0x73, 0x65, 0x22, 0x49, 0x0a, 0x0c, 0x56, 0x6f, 0x74, 0x69, 0x6e,
+	0x67, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x39, 0x0a, 0x06, 0x67, 0x72, 0x6f, 0x75, 0x70,
+	0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x16, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x73, 0x42,
+	0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x67, 0x72, 0x6f, 0x75,
+	0x70, 0x73, 0x22, 0x91, 0x02, 0x0a, 0x0b, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75,
+	0x70, 0x73, 0x12, 0x3d, 0x0a, 0x07, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x0b, 0x32, 0x1c, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e,
+	0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75,
+	0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73,
+	0x65, 0x12, 0x3a, 0x0a, 0x09, 0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x18, 0x02,
+	0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
+	0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0,
+	0x2a, 0x01, 0x52, 0x09, 0x76, 0x61, 0x6c, 0x69, 0x64, 0x61, 0x74, 0x6f, 0x72, 0x12, 0x3e, 0x0a,
+	0x0b, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x18, 0x03, 0x20, 0x01,
+	0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x2e, 0x56,
+	0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x42, 0x05, 0xa8, 0xe7, 0xb0, 0x2a, 0x01,
+	0x52, 0x0b, 0x73, 0x74, 0x61, 0x6b, 0x65, 0x68, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x12, 0x47, 0x0a,
+	0x10, 0x74, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x5f, 0x6f, 0x70, 0x65, 0x72, 0x61, 0x74, 0x6f,
+	0x72, 0x18, 0x04, 0x20, 0x01, 0x28, 0x0b, 0x32, 0x15, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f,
+	0x2e, 0x76, 0x32, 0x2e, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x42, 0x05,
+	0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x0f, 0x74, 0x72, 0x75, 0x73, 0x74, 0x65, 0x64, 0x4f, 0x70,
+	0x65, 0x72, 0x61, 0x74, 0x6f, 0x72, 0x22, 0x7c, 0x0a, 0x0a, 0x56, 0x6f, 0x74, 0x65, 0x72, 0x47,
+	0x72, 0x6f, 0x75, 0x70, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61, 0x62, 0x6c, 0x65, 0x64, 0x12, 0x54,
+	0x0a, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68, 0x6f, 0x6c, 0x64, 0x18, 0x02, 0x20, 0x01, 0x28,
 	0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
 	0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67,
 	0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73,
-	0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x12, 0x6d, 0x61, 0x78, 0x57, 0x65,
-	0x69, 0x67, 0x68, 0x74, 0x50, 0x65, 0x72, 0x48, 0x6f, 0x6c, 0x64, 0x65, 0x72, 0x22, 0x82, 0x01,
-	0x0a, 0x0d, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12,
-	0x21, 0x0a, 0x0c, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18,
-	0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x54, 0x79,
-	0x70, 0x65, 0x12, 0x4e, 0x0a, 0x06, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x18, 0x02, 0x20, 0x01,
-	0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d,
-	0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65,
-	0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f,
-	0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x06, 0x77, 0x65, 0x69, 0x67,
-	0x68, 0x74, 0x22, 0x6a, 0x0a, 0x13, 0x46, 0x65, 0x65, 0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69,
-	0x6f, 0x6e, 0x73, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x12, 0x1f, 0x0a, 0x0b, 0x73, 0x65, 0x6c,
-	0x66, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0a,
-	0x73, 0x65, 0x6c, 0x66, 0x43, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x12, 0x32, 0x0a, 0x15, 0x76, 0x6f,
-	0x74, 0x69, 0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65, 0x6e, 0x74, 0x5f, 0x6d, 0x65, 0x73, 0x73, 0x61,
-	0x67, 0x65, 0x73, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52, 0x13, 0x76, 0x6f, 0x74, 0x69, 0x6e,
-	0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x4d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x73, 0x42, 0x9a,
-	0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32,
-	0x42, 0x0b, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x50, 0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a,
-	0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65,
-	0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62,
-	0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b,
-	0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2, 0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02,
-	0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56, 0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73,
-	0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c,
-	0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74, 0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02,
-	0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a, 0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f,
-	0x74, 0x6f, 0x33,
+	0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73,
+	0x68, 0x6f, 0x6c, 0x64, 0x22, 0xad, 0x02, 0x0a, 0x11, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
+	0x56, 0x6f, 0x74, 0x65, 0x72, 0x47, 0x72, 0x6f, 0x75, 0x70, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x6e,
+	0x61, 0x62, 0x6c, 0x65, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x07, 0x65, 0x6e, 0x61,
+	0x62, 0x6c, 0x65, 0x64, 0x12, 0x54, 0x0a, 0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68, 0x6f, 0x6c,
+	0x64, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda, 0xde, 0x1f,
+	0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f, 0x6d, 0x61,
+	0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4, 0x2d, 0x0a,
+	0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52,
+	0x09, 0x74, 0x68, 0x72, 0x65, 0x73, 0x68, 0x6f, 0x6c, 0x64, 0x12, 0x69, 0x0a, 0x15, 0x6d, 0x61,
+	0x78, 0x5f, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x5f, 0x70, 0x65, 0x72, 0x5f, 0x68, 0x6f, 0x6c,
+	0x64, 0x65, 0x72, 0x18, 0x03, 0x20, 0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda,
+	0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f,
+	0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4,
+	0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a,
+	0x01, 0x52, 0x12, 0x6d, 0x61, 0x78, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x50, 0x65, 0x72, 0x48,
+	0x6f, 0x6c, 0x64, 0x65, 0x72, 0x12, 0x3d, 0x0a, 0x07, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x73,
+	0x18, 0x04, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x18, 0x2e, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e,
+	0x76, 0x32, 0x2e, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65, 0x57, 0x65, 0x69, 0x67, 0x68, 0x74,
+	0x42, 0x09, 0xc8, 0xde, 0x1f, 0x00, 0xa8, 0xe7, 0xb0, 0x2a, 0x01, 0x52, 0x07, 0x77, 0x65, 0x69,
+	0x67, 0x68, 0x74, 0x73, 0x22, 0x82, 0x01, 0x0a, 0x0d, 0x4c, 0x69, 0x63, 0x65, 0x6e, 0x73, 0x65,
+	0x57, 0x65, 0x69, 0x67, 0x68, 0x74, 0x12, 0x21, 0x0a, 0x0c, 0x6c, 0x69, 0x63, 0x65, 0x6e, 0x73,
+	0x65, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x6c, 0x69,
+	0x63, 0x65, 0x6e, 0x73, 0x65, 0x54, 0x79, 0x70, 0x65, 0x12, 0x4e, 0x0a, 0x06, 0x77, 0x65, 0x69,
+	0x67, 0x68, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x42, 0x36, 0xc8, 0xde, 0x1f, 0x00, 0xda,
+	0xde, 0x1f, 0x1b, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x73, 0x64, 0x6b, 0x2e, 0x69, 0x6f, 0x2f,
+	0x6d, 0x61, 0x74, 0x68, 0x2e, 0x4c, 0x65, 0x67, 0x61, 0x63, 0x79, 0x44, 0x65, 0x63, 0xd2, 0xb4,
+	0x2d, 0x0a, 0x63, 0x6f, 0x73, 0x6d, 0x6f, 0x73, 0x2e, 0x44, 0x65, 0x63, 0xa8, 0xe7, 0xb0, 0x2a,
+	0x01, 0x52, 0x06, 0x77, 0x65, 0x69, 0x67, 0x68, 0x74, 0x22, 0x6a, 0x0a, 0x13, 0x46, 0x65, 0x65,
+	0x45, 0x78, 0x65, 0x6d, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x73, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67,
+	0x12, 0x1f, 0x0a, 0x0b, 0x73, 0x65, 0x6c, 0x66, 0x5f, 0x63, 0x6c, 0x61, 0x69, 0x6d, 0x73, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0a, 0x73, 0x65, 0x6c, 0x66, 0x43, 0x6c, 0x61, 0x69, 0x6d,
+	0x73, 0x12, 0x32, 0x0a, 0x15, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x5f, 0x61, 0x67, 0x65, 0x6e,
+	0x74, 0x5f, 0x6d, 0x65, 0x73, 0x73, 0x61, 0x67, 0x65, 0x73, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x13, 0x76, 0x6f, 0x74, 0x69, 0x6e, 0x67, 0x41, 0x67, 0x65, 0x6e, 0x74, 0x4d, 0x65, 0x73,
+	0x73, 0x61, 0x67, 0x65, 0x73, 0x42, 0x9a, 0x01, 0x0a, 0x0d, 0x63, 0x6f, 0x6d, 0x2e, 0x64, 0x69,
+	0x73, 0x74, 0x72, 0x6f, 0x2e, 0x76, 0x32, 0x42, 0x0b, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x50,
+	0x72, 0x6f, 0x74, 0x6f, 0x50, 0x01, 0x5a, 0x37, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63,
+	0x6f, 0x6d, 0x2f, 0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2d, 0x73, 0x64, 0x6b, 0x2f,
+	0x6e, 0x6f, 0x64, 0x65, 0x6c, 0x61, 0x62, 0x73, 0x2f, 0x61, 0x70, 0x69, 0x2f, 0x64, 0x69, 0x73,
+	0x74, 0x72, 0x6f, 0x2f, 0x76, 0x32, 0x3b, 0x64, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x76, 0x32, 0xa2,
+	0x02, 0x03, 0x44, 0x58, 0x58, 0xaa, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x2e, 0x56,
+	0x32, 0xca, 0x02, 0x09, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0xe2, 0x02, 0x15,
+	0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x5c, 0x56, 0x32, 0x5c, 0x47, 0x50, 0x42, 0x4d, 0x65, 0x74,
+	0x61, 0x64, 0x61, 0x74, 0x61, 0xea, 0x02, 0x0a, 0x44, 0x69, 0x73, 0x74, 0x72, 0x6f, 0x3a, 0x3a,
+	0x56, 0x32, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -8407,7 +9148,7 @@ func file_distro_v2_config_proto_rawDescGZIP() []byte {
 	return file_distro_v2_config_proto_rawDescData
 }
 
-var file_distro_v2_config_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_distro_v2_config_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_distro_v2_config_proto_goTypes = []interface{}{
 	(*Config)(nil),              // 0: distro.v2.Config
 	(*ApprovalConfig)(nil),      // 1: distro.v2.ApprovalConfig
@@ -8415,39 +9156,41 @@ var file_distro_v2_config_proto_goTypes = []interface{}{
 	(*ExtensionRange)(nil),      // 3: distro.v2.ExtensionRange
 	(*LimitsConfig)(nil),        // 4: distro.v2.LimitsConfig
 	(*PerformanceConfig)(nil),   // 5: distro.v2.PerformanceConfig
-	(*SupplyConfig)(nil),        // 6: distro.v2.SupplyConfig
-	(*VotingConfig)(nil),        // 7: distro.v2.VotingConfig
-	(*VoterGroups)(nil),         // 8: distro.v2.VoterGroups
-	(*VoterGroup)(nil),          // 9: distro.v2.VoterGroup
-	(*LicenseVoterGroup)(nil),   // 10: distro.v2.LicenseVoterGroup
-	(*LicenseWeight)(nil),       // 11: distro.v2.LicenseWeight
-	(*FeeExemptionsConfig)(nil), // 12: distro.v2.FeeExemptionsConfig
-	(*durationpb.Duration)(nil), // 13: google.protobuf.Duration
+	(*PruningConfig)(nil),       // 6: distro.v2.PruningConfig
+	(*SupplyConfig)(nil),        // 7: distro.v2.SupplyConfig
+	(*VotingConfig)(nil),        // 8: distro.v2.VotingConfig
+	(*VoterGroups)(nil),         // 9: distro.v2.VoterGroups
+	(*VoterGroup)(nil),          // 10: distro.v2.VoterGroup
+	(*LicenseVoterGroup)(nil),   // 11: distro.v2.LicenseVoterGroup
+	(*LicenseWeight)(nil),       // 12: distro.v2.LicenseWeight
+	(*FeeExemptionsConfig)(nil), // 13: distro.v2.FeeExemptionsConfig
+	(*durationpb.Duration)(nil), // 14: google.protobuf.Duration
 }
 var file_distro_v2_config_proto_depIdxs = []int32{
 	1,  // 0: distro.v2.Config.approval:type_name -> distro.v2.ApprovalConfig
 	2,  // 1: distro.v2.Config.extensions:type_name -> distro.v2.ExtensionsConfig
 	4,  // 2: distro.v2.Config.limits:type_name -> distro.v2.LimitsConfig
 	5,  // 3: distro.v2.Config.performance:type_name -> distro.v2.PerformanceConfig
-	6,  // 4: distro.v2.Config.supply:type_name -> distro.v2.SupplyConfig
-	7,  // 5: distro.v2.Config.voting:type_name -> distro.v2.VotingConfig
-	12, // 6: distro.v2.Config.fee_exemptions:type_name -> distro.v2.FeeExemptionsConfig
-	13, // 7: distro.v2.ApprovalConfig.voting_period_tolerance:type_name -> google.protobuf.Duration
-	3,  // 8: distro.v2.ExtensionsConfig.challenge:type_name -> distro.v2.ExtensionRange
-	3,  // 9: distro.v2.ExtensionsConfig.resume:type_name -> distro.v2.ExtensionRange
-	13, // 10: distro.v2.ExtensionRange.min:type_name -> google.protobuf.Duration
-	13, // 11: distro.v2.ExtensionRange.max:type_name -> google.protobuf.Duration
-	8,  // 12: distro.v2.VotingConfig.groups:type_name -> distro.v2.VoterGroups
-	10, // 13: distro.v2.VoterGroups.license:type_name -> distro.v2.LicenseVoterGroup
-	9,  // 14: distro.v2.VoterGroups.validator:type_name -> distro.v2.VoterGroup
-	9,  // 15: distro.v2.VoterGroups.stakeholder:type_name -> distro.v2.VoterGroup
-	9,  // 16: distro.v2.VoterGroups.trusted:type_name -> distro.v2.VoterGroup
-	11, // 17: distro.v2.LicenseVoterGroup.weights:type_name -> distro.v2.LicenseWeight
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	6,  // 4: distro.v2.Config.pruning:type_name -> distro.v2.PruningConfig
+	7,  // 5: distro.v2.Config.supply:type_name -> distro.v2.SupplyConfig
+	8,  // 6: distro.v2.Config.voting:type_name -> distro.v2.VotingConfig
+	13, // 7: distro.v2.Config.fee_exemptions:type_name -> distro.v2.FeeExemptionsConfig
+	14, // 8: distro.v2.ApprovalConfig.voting_period_tolerance:type_name -> google.protobuf.Duration
+	3,  // 9: distro.v2.ExtensionsConfig.challenge:type_name -> distro.v2.ExtensionRange
+	3,  // 10: distro.v2.ExtensionsConfig.resume:type_name -> distro.v2.ExtensionRange
+	14, // 11: distro.v2.ExtensionRange.min:type_name -> google.protobuf.Duration
+	14, // 12: distro.v2.ExtensionRange.max:type_name -> google.protobuf.Duration
+	9,  // 13: distro.v2.VotingConfig.groups:type_name -> distro.v2.VoterGroups
+	11, // 14: distro.v2.VoterGroups.license:type_name -> distro.v2.LicenseVoterGroup
+	10, // 15: distro.v2.VoterGroups.validator:type_name -> distro.v2.VoterGroup
+	10, // 16: distro.v2.VoterGroups.stakeholder:type_name -> distro.v2.VoterGroup
+	10, // 17: distro.v2.VoterGroups.trusted_operator:type_name -> distro.v2.VoterGroup
+	12, // 18: distro.v2.LicenseVoterGroup.weights:type_name -> distro.v2.LicenseWeight
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_distro_v2_config_proto_init() }
@@ -8529,7 +9272,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[6].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*SupplyConfig); i {
+			switch v := v.(*PruningConfig); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8541,7 +9284,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[7].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*VotingConfig); i {
+			switch v := v.(*SupplyConfig); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8553,7 +9296,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[8].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*VoterGroups); i {
+			switch v := v.(*VotingConfig); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8565,7 +9308,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[9].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*VoterGroup); i {
+			switch v := v.(*VoterGroups); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8577,7 +9320,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[10].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*LicenseVoterGroup); i {
+			switch v := v.(*VoterGroup); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8589,7 +9332,7 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[11].Exporter = func(v interface{}, i int) interface{} {
-			switch v := v.(*LicenseWeight); i {
+			switch v := v.(*LicenseVoterGroup); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -8601,6 +9344,18 @@ func file_distro_v2_config_proto_init() {
 			}
 		}
 		file_distro_v2_config_proto_msgTypes[12].Exporter = func(v interface{}, i int) interface{} {
+			switch v := v.(*LicenseWeight); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_distro_v2_config_proto_msgTypes[13].Exporter = func(v interface{}, i int) interface{} {
 			switch v := v.(*FeeExemptionsConfig); i {
 			case 0:
 				return &v.state
@@ -8619,7 +9374,7 @@ func file_distro_v2_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_distro_v2_config_proto_rawDesc,
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

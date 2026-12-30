@@ -192,8 +192,8 @@ func TestLeafLayout(t *testing.T) {
 	require.ErrorIs(t, err, merkle.ErrValueOutOfRange)
 
 	s := merkle.SummaryLeaf{
-		TreeFormatVersion: 1,
-		ChainIDHash:       merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.TypeIDWord("network"),
+		TreeFormat:  1,
+		ChainIDHash: merkle.HashBytes([]byte("c")), DistributionTypeID: merkle.TypeIDWord("network"),
 		Day: 20406, Algorithm: 4, SnapshotHeight: 9400000, RewardDenom: mustDenom(t, "utsc"),
 		RewardCount: 9, RewardTotal: big.NewInt(77), RewardTypeTotalsHash: merkle.HashBytes([]byte("totals")),
 		SummaryLeafCount: 3,
@@ -223,7 +223,7 @@ func TestLeafLayout(t *testing.T) {
 	// is a summary root computed from such a leaf.
 	for _, v := range []uint32{0, 2} {
 		s.RewardTotal = big.NewInt(77)
-		s.TreeFormatVersion = v
+		s.TreeFormat = v
 		_, err = s.Encode()
 		require.ErrorIs(t, err, merkle.ErrUnsupportedFormatVersion, "version %d", v)
 		_, err = merkle.ComputeSummaryRoot(s, make([]merkle.Word, merkle.AuntCount(0, 3)))
@@ -392,7 +392,7 @@ func TestForgedProofs(t *testing.T) {
 	// always builds a type-1 leaf, so the summary leaf's proof cannot verify.
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
-		RewardCount: 5, RewardTotal: big.NewInt(5010), TreeFormatVersion: 1, SummaryLeafCount: 1,
+		RewardCount: 5, RewardTotal: big.NewInt(5010), TreeFormat: 1, SummaryLeafCount: 1,
 	}
 	summaryRoot, summaryAunts, err := merkletest.SummaryTree(summary, nil)
 	require.NoError(t, err)
@@ -430,7 +430,7 @@ func TestVoteRoot(t *testing.T) {
 	summary := merkle.SummaryLeaf{
 		ChainIDHash: leaves[0].ChainIDHash, DistributionTypeID: leaves[0].DistributionTypeID, Day: 20406,
 		RewardCount: 3, RewardTotal: big.NewInt(3003), Algorithm: 1,
-		SnapshotHeight: 100, TreeFormatVersion: 1, SummaryLeafCount: 4,
+		SnapshotHeight: 100, TreeFormat: 1, SummaryLeafCount: 4,
 	}
 	extra := [][]byte{[]byte("x"), []byte("y"), []byte("z")}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, extra)
@@ -579,7 +579,7 @@ func TestWrongAuntCountIsRejected(t *testing.T) {
 	require.NoError(t, merkle.VerifyRewardProof(oneRoot, 1, one, nil))
 	require.ErrorIs(t, merkle.VerifyRewardProof(oneRoot, 1, one, []merkle.Word{{1}}), merkle.ErrInvalidProof)
 
-	summary := merkle.SummaryLeaf{TreeFormatVersion: 1, RewardCount: 5, RewardTotal: big.NewInt(15), SummaryLeafCount: 3}
+	summary := merkle.SummaryLeaf{TreeFormat: 1, RewardCount: 5, RewardTotal: big.NewInt(15), SummaryLeafCount: 3}
 	summaryRoot, aunts, err := merkletest.SummaryTree(summary, [][]byte{{1}, {2}})
 	require.NoError(t, err)
 	got, err := merkle.ComputeSummaryRoot(summary, aunts)

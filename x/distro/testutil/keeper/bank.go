@@ -36,14 +36,17 @@ type Bank struct {
 
 var _ types.BankKeeper = (*Bank)(nil)
 
-// NewBank returns an empty bank that blocks the distro module account, as
-// the app does.
+// NewBank returns an empty bank that blocks the module's two accounts,
+// distro and distro_bonds, as the app does.
 func NewBank() *Bank {
 	return &Bank{
 		Balances: map[string]sdk.Coins{},
-		Blocked:  map[string]bool{authtypes.NewModuleAddress(types.ModuleName).String(): true},
-		Burned:   sdk.NewCoins(),
-		Minted:   sdk.NewCoins(),
+		Blocked: map[string]bool{
+			authtypes.NewModuleAddress(types.ModuleName).String():      true,
+			authtypes.NewModuleAddress(types.BondAccountName).String(): true,
+		},
+		Burned: sdk.NewCoins(),
+		Minted: sdk.NewCoins(),
 	}
 }
 
@@ -60,9 +63,16 @@ func (b *Bank) Balance(addr, denom string) sdk.Coin {
 	return sdk.NewCoin(denom, b.Balances[addr].AmountOf(denom))
 }
 
-// ModuleBalance is the distro module account's balance.
+// ModuleBalance is the distro module account's balance: what claims are
+// paid through. It never holds a bond.
 func (b *Bank) ModuleBalance() sdk.Coins {
 	return b.Balances[ModuleAddress(types.ModuleName).String()]
+}
+
+// BondBalance is the bond account's balance, distro_bonds: the bonds of the
+// challenges not yet ruled on, and anything else sent to it.
+func (b *Bank) BondBalance() sdk.Coins {
+	return b.Balances[ModuleAddress(types.BondAccountName).String()]
 }
 
 func (b *Bank) send(from, to string, amt sdk.Coins) error {
@@ -170,9 +180,10 @@ func (b *Bank) GetSupply(_ context.Context, denom string) sdk.Coin {
 }
 
 // Accounts gives module account permissions, the app's map: by default the
-// distro module's are Minter and Burner, as in the app. Stored is the
+// module's own map with burning allowed, types.ModuleAccountPermissions(true),
+// as in the app: distro with Minter, distro_bonds with Burner. Stored is the
 // accounts stored by address, empty by default, as on a chain where no
-// account was ever stored at the module address.
+// account was ever stored at the module addresses.
 type Accounts struct {
 	Permissions map[string][]string
 	Stored      map[string]sdk.AccountI
@@ -184,7 +195,7 @@ var _ types.AccountKeeper = (*Accounts)(nil)
 // read them.
 func NewAccounts(bank *Bank) *Accounts {
 	a := &Accounts{
-		Permissions: map[string][]string{types.ModuleName: {authtypes.Minter, authtypes.Burner}},
+		Permissions: types.ModuleAccountPermissions(true),
 		Stored:      map[string]sdk.AccountI{},
 	}
 	bank.accounts = a
@@ -221,6 +232,11 @@ func (a *Accounts) GetModuleAccount(_ context.Context, module string) sdk.Module
 	macc := authtypes.NewEmptyModuleAccount(module, a.Permissions[module]...)
 	a.Stored[key] = macc
 	return macc
+}
+
+// SetAccount implements types.AccountKeeper.
+func (a *Accounts) SetAccount(_ context.Context, acc sdk.AccountI) {
+	a.Stored[acc.GetAddress().String()] = acc
 }
 
 // StoreModuleAccount stores the module account of module with perms, as a

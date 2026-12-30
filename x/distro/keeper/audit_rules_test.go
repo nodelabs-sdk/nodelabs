@@ -22,7 +22,7 @@ import (
 // lc's voters and owner, at height 0, with no votes sent.
 func importLive(t *testing.T, lc *liveChain, gs *types.GenesisState) *liveChain {
 	t.Helper()
-	f, err := lc.ImportFresh(t, gs, lc.Bank.ModuleBalance())
+	f, err := lc.ImportFresh(t, gs, lc.Bank.BondBalance())
 	require.NoError(t, err)
 	return &liveChain{Fixture: f, ms: newMsgServer(f), voted: map[string]bool{}, trees: lc.trees,
 		owner: lc.owner, challenger: lc.challenger, voters: lc.voters, noVotes: true}

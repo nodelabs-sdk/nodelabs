@@ -28,8 +28,10 @@ func init() {
 // invalid one stops the app being built. LimitRules is the network's
 // emission schedule and limit rules (D-61, D-199), and SummaryCheck its
 // summary check (D-198), types.NoSummaryCheck{} for none, which the app
-// supplies; both are required. TreeFormats is the network's SDK Tree Format
-// version for each date (D-173), which the app supplies; it is required.
+// supplies; both are required. TreeFormats is the network's list of SDK Tree
+// Format versions, each with its first date (D-173), which the app supplies;
+// it is required, and an empty or badly ordered list stops the app being
+// built.
 // NetworkKeeper is
 // x/network's node registry, read by voting (D-16); without it voting-agent
 // authorizations and votes fail. LicenseKeeper and StakingKeeper are what the tally

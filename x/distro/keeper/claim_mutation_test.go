@@ -45,11 +45,11 @@ func rawReads(t testing.TB, f *keepertest.Fixture, fn func()) map[byte]int {
 	return out
 }
 
-// One message closes two dates of one type: the type's state is read once
-// and written once, with closed_days_to_prune raised by 2; the algorithm
-// version is read once. Events come in message order, name the claimer,
-// and each distribution_closed carries its leaves_claimed; the response is
-// the message's own total, not the module's minted total.
+// One message pays the last rewards of two dates of one type: the claim
+// writes no distribution and no type state, and the end of the block closes
+// both, each written once, and adds both to ClaimChunksToPrune. Events come
+// in message order and name the claimer; the response is the message's own
+// total, not the module's minted total.
 func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	a, b, service := sample.AccAddress(), sample.AccAddress(), sample.AccAddress()
 	lc := newLiveChain(t, "2026-11-14", 1)
@@ -65,7 +65,7 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	lc.trees["2026-11-15"], lc.trees["2026-11-16"] = t15, t16
 	finalizeOn(t, lc, "2026-11-16")
 	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-15").Status)
-	before := lc.state(t).ClosedDaysToPrune
+	before := queuedCount(t, lc.Fixture)
 
 	_, err := lc.claim(t, "2026-11-25T10:00:00Z", t15.claim(a, 0))
 	require.NoError(t, err)
@@ -75,24 +75,30 @@ func TestClaimClosesTwoDatesOfOneType(t *testing.T) {
 	ctx := lc.tx(t, "2026-11-25T11:00:00Z")
 	var res *types.MsgClaimResponse
 	var ops map[string][2]int
-	ops = prefixOps(t, lc.Fixture, func() { res, err = lc.ms.Claim(ctx, m) })
+	// The claim alone, then the end of its block.
+	ops = prefixOps(t, lc.Fixture, func() { res, err = keeper.NewMsgServerImpl(lc.Keeper).Claim(ctx, m) })
 	require.NoError(t, err)
-	require.Equal(t, math.NewInt(90), res.AmountPaid.Amount, "the message's total")
+	require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-15").Status, "closed only at the end of the block")
+	require.Zero(t, ops["type states"][1], "a claim writes no type state")
+	require.Zero(t, ops["distributions"][1], "a claim writes no distribution (D-222)")
+	ends := prefixOps(t, lc.Fixture, func() { require.NoError(t, lc.Keeper.EndBlock(ctx)) })
+	require.Equal(t, 2, ends["distributions"][1], "each date written once, by EndBlock")
+	require.Equal(t, math.NewInt(90), res.PaidTotal.Amount, "the message's total")
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-15").Status)
 	require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-16").Status)
-	require.Equal(t, before+2, lc.state(t).ClosedDaysToPrune)
-	require.Equal(t, 1, ops["type states"][1], "the type state written once")
+	require.Equal(t, before+2, queuedCount(t, lc.Fixture))
+
 	ev := eventsOf(ctx, types.EventTypeRewardClaimed)
 	require.Len(t, ev, 3)
 	for i, want := range []struct{ date, index string }{{"2026-11-16", "1"}, {"2026-11-15", "1"}, {"2026-11-16", "0"}} {
-		require.Equal(t, want.date, attr(t, ev[i], types.AttributeKeyDay), i)
+		require.Equal(t, want.date, attr(t, ev[i], types.AttributeKeyDate), i)
 		require.Equal(t, want.index, attr(t, ev[i], types.AttributeKeyIndex), i)
 		require.Equal(t, service, attr(t, ev[i], types.AttributeKeyClaimer), i)
 	}
 	closed := eventsOf(ctx, types.EventTypeDistributionClosed)
 	require.Len(t, closed, 2)
 	for _, e := range closed {
-		require.Equal(t, "2", attr(t, e, types.AttributeKeyLeavesClaimed))
+		require.Equal(t, "2", attr(t, e, types.AttributeKeyClaimedRewardCount))
 	}
 	lc.roundTrip(t)
 }
@@ -114,7 +120,7 @@ func TestClaimReadsTypeStateOnceAndNoVersion(t *testing.T) {
 		_, err = lc.ms.Claim(ctx, claimOf(a, t15.item(0), t16.item(0)))
 	})
 	require.NoError(t, err)
-	require.Equal(t, 1, raw[types.DistributionTypeStatesPrefix[0]], "type state")
+	require.Equal(t, 1, raw[types.DistributionTypesPrefix[0]], "type state")
 	require.Zero(t, raw[6], "nothing under the retired prefix 6, where algorithm versions were")
 	require.Zero(t, raw[23], "nothing under the retired prefix 23, where the emission settings were")
 	require.Equal(t, 2, raw[types.DistributionsPrefix[0]], "one get per distribution")
@@ -209,8 +215,8 @@ func TestClaimMintLimitsExact(t *testing.T) {
 	lc.Bank.ExtraSupply = nil
 }
 
-// Stored records the module never writes but the claim still checks: an
-// amount_claimed that leaves less of the summary total than the leaf, an
+// Stored records the module never writes but the claim still checks: a
+// claimed_reward_total that leaves less of the summary total than the leaf, an
 // approved summary stating a tree format version this build does not
 // support, and a claim chunk that does not
 // match its key or is not 32 bytes. Each fails the claim; the claim pays
@@ -221,16 +227,19 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 	d := lc.dist(t, "2026-11-14")
 	key := collections.Join3("network", d.Day, uint64(0))
 
-	low := d
-	low.AmountClaimed = d.Summary.RewardTotal.SubRaw(4)
-	setDistribution(t, lc.Fixture, low)
+	claims := lc.claims(t, "2026-11-14")
+	low := claims
+	low.ClaimedRewardTotal = d.Summary.RewardTotal.SubRaw(4)
+	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", d.Day), low))
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 	require.ErrorIs(t, err, types.ErrClaimExceedsTotal)
-	setDistribution(t, lc.Fixture, d)
+	require.NoError(t, lc.Keeper.DistributionClaims.Set(lc.Ctx, collections.Join("network", d.Day), claims))
 
 	for _, v := range []uint32{0, 99} {
 		bad := d
-		bad.Summary.TreeFormatVersion = v
+		summary := *d.Summary
+		summary.TreeFormat = v
+		bad.Summary = &summary
 		setDistribution(t, lc.Fixture, bad)
 		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
 		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
@@ -326,7 +335,7 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 		require.Equal(t, day(t, "2026-11-14"), r.Day)
 	}
 	require.Equal(t, []string{"2026-11-14/1:PAID", "2026-11-14/4:ALREADY_PAID claim.already_paid", "2026-11-14/0:PAID"}, outcomes(res))
-	require.Equal(t, math.NewInt(14), res.AmountPaid.Amount)
+	require.Equal(t, math.NewInt(14), res.PaidTotal.Amount)
 	require.Len(t, eventsOf(ctx, types.EventTypeRewardClaimed), 2, "an event per paid reward only")
 	require.Equal(t, math.NewInt(14), balance(lc.Fixture, b))
 
@@ -339,13 +348,13 @@ func TestClaimCheckInOneMessage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, calls+1, h.Calls, "the check runs even for a reward already ineligible")
 	require.Equal(t, []string{"2026-11-14/2:INELIGIBLE " + reasonWallet + "," + reasonExtra + "," + reasonHeld}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.True(t, res.PaidTotal.Amount.IsZero())
 
 	// A paused date is not a reason: the message fails with
 	// ErrDistributionPaused whatever skip names.
 	s := lc.state(t)
 	s.Pause = &types.DistributionTypePause{FromDay: day(t, "2026-11-14"), UpdatedBy: sample.AccAddress(), UpdatedHeight: 1, UpdatedTime: at(t, "2026-11-22T00:00:00Z")}
-	require.NoError(t, lc.Keeper.DistributionTypeStates.Set(lc.Ctx, "network", s))
+	require.NoError(t, lc.Keeper.DistributionTypes.Set(lc.Ctx, "network", s))
 	_, err = lc.claim(t, "2026-11-22T10:05:00Z", skip(tr.claim(b, 2), reasonWallet, reasonExtra, reasonHeld))
 	require.ErrorIs(t, err, types.ErrDistributionPaused)
 }
@@ -360,7 +369,7 @@ func TestClaimWithoutLicenseModule(t *testing.T) {
 	}
 	lc, tr := claimChain(t, "2026-11-14", "2026-11-14", specs, heldTypes(t, "2026-11-14")...)
 	lc.DropLicense()
-	lc.ms = keeper.NewMsgServerImpl(lc.Keeper)
+	lc.ms = newMsgServer(lc.Fixture)
 	reads := lc.License.Reads + lc.License.Walks + lc.License.TypeReads
 	_, err := lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(b, 0, 1))
 	require.NoError(t, err)
@@ -387,82 +396,81 @@ func TestClaimedRewardsReadsChunksOnce(t *testing.T) {
 
 // Pruning reads no more than it deletes: with a budget of 2, network's
 // queue has Nov 2 (2 chunks), Nov 3 and Nov 4 (1 each), staking's Nov 2
-// (1). The block reads two queue entries and two chunks, deletes Nov 2's
-// chunks, and reads nothing of Nov 3, Nov 4 or staking.
+// (1). The block reads queue entries up to Nov 3 (one past Nov 2) and two
+// chunks, deletes Nov 2's chunks, and reads no chunk of Nov 3, Nov 4 or
+// staking.
 func TestPruneClaimChunksReadsOnlyWhatItDeletes(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
 	f.SetConfig(func() types.Config {
 		c := f.Config
-		c.Performance.MaxPrunePerBlock = 2
-		c.Performance.PruneClaimChunks = true
+		c.Pruning.MaxRecordsPerBlock = 2
+		c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1
 		return c
 	}())
-	ctx := f.Ctx
+	ctx := f.Ctx.WithBlockHeight(10)
 	bits := func() []byte { b := make([]byte, 32); b[0] = 1; return b }
 	put := func(typ, date string, chunks ...uint64) {
-		setDistribution(t, f, closedPaid(typ, day(t, date)))
+		setClosedPaid(t, f, typ, day(t, date))
 		for _, c := range chunks {
 			require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3(typ, day(t, date), c),
 				types.ClaimChunk{DistributionType: typ, Day: day(t, date), Chunk: c, Bits: bits()}))
 		}
-		require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join(typ, day(t, date))))
+		require.NoError(t, f.Keeper.ClaimChunksToPrune.Set(ctx, collections.Join(typ, day(t, date))))
 	}
 	put("network", "2026-11-02", 0, 1)
 	put("network", "2026-11-03", 0)
 	put("network", "2026-11-04", 0)
 	put("staking", "2026-11-02", 0)
-	var states []types.DistributionTypeState
-	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
-		s.ClosedDaysToPrune = map[string]uint32{"network": 3, "staking": 1}[s.DistributionType]
-		require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, s.DistributionType, s))
+	var states []types.DistributionType
+	require.NoError(t, f.Keeper.DistributionTypes.Walk(ctx, nil, func(_ string, s types.DistributionType) (bool, error) {
 		states = append(states, s)
 		return false, nil
 	}))
-	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneVotesForTest(ctx, f.Keeper, states)) })
+	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneForTest(ctx, f.Keeper, states)) })
 	require.Equal(t, [2]int{2, 2}, ops["chunks"], "Nov 2's two chunks read and deleted, nothing more read")
-	require.Equal(t, [2]int{2, 1}, ops["prune queue"], "network's first two entries read, Nov 2's removed")
+	require.Equal(t, [2]int{1, 1}, ops["ClaimChunksToPrune"], "only network's first entry read, once the budget is used up, and removed")
+
 }
 
 // A block whose budget ends inside a date leaves that date queued and its
-// type's state unwritten: nothing about the state changed.
+// type's state unwritten.
 func TestPruneClaimChunksPartDateWritesNoState(t *testing.T) {
 	f := lifecycleFrom(t, "2026-11-01")
 	f.SetConfig(func() types.Config {
 		c := f.Config
-		c.Performance.MaxPrunePerBlock = 1
-		c.Performance.PruneClaimChunks = true
+		c.Pruning.MaxRecordsPerBlock = 1
+		c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1
 		return c
 	}())
-	ctx := f.Ctx
-	setDistribution(t, f, closedPaid("network", day(t, "2026-11-02")))
+	ctx := f.Ctx.WithBlockHeight(10)
+	setClosedPaid(t, f, "network", day(t, "2026-11-02"))
 	for _, c := range []uint64{0, 1} {
 		b := make([]byte, 32)
 		b[0] = 1
 		require.NoError(t, f.Keeper.ClaimChunks.Set(ctx, collections.Join3("network", day(t, "2026-11-02"), c),
 			types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-11-02"), Chunk: c, Bits: b}))
 	}
-	require.NoError(t, f.Keeper.ClosedDaysToPrune.Set(ctx, collections.Join("network", day(t, "2026-11-02"))))
-	s, err := f.Keeper.DistributionTypeStates.Get(ctx, "network")
-	require.NoError(t, err)
-	s.ClosedDaysToPrune = 1
-	require.NoError(t, f.Keeper.DistributionTypeStates.Set(ctx, "network", s))
-	var states []types.DistributionTypeState
-	require.NoError(t, f.Keeper.DistributionTypeStates.Walk(ctx, nil, func(_ string, s types.DistributionTypeState) (bool, error) {
+	require.NoError(t, f.Keeper.ClaimChunksToPrune.Set(ctx, collections.Join("network", day(t, "2026-11-02"))))
+	var states []types.DistributionType
+	require.NoError(t, f.Keeper.DistributionTypes.Walk(ctx, nil, func(_ string, s types.DistributionType) (bool, error) {
 		states = append(states, s)
 		return false, nil
 	}))
-	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneVotesForTest(ctx, f.Keeper, states)) })
+	ops := prefixOps(t, f, func() { require.NoError(t, keeper.PruneForTest(ctx, f.Keeper, states)) })
 	require.Equal(t, 1, ops["chunks"][1], "one chunk deleted")
 	require.Zero(t, ops["type states"][1], "no state written")
-	require.Zero(t, ops["prune queue"][1], "the date stays queued")
+	require.Zero(t, ops["ClaimChunksToPrune"][1], "the date stays queued")
 }
 
-// closedPaid is a CLOSED distribution of typ on day with its one reward
-// paid: one whose claim chunks may be pruned.
-func closedPaid(typ string, day uint32) types.Distribution {
-	return types.Distribution{
+// setClosedPaid writes a CLOSED distribution of typ on day with its one
+// reward paid, and its claims record: one whose claim chunks may be pruned.
+func setClosedPaid(t *testing.T, f *keepertest.Fixture, typ string, day uint32) {
+	t.Helper()
+	setDistribution(t, f, types.Distribution{
 		DistributionType: typ, Day: day, Status: types.StatusClosed, Round: 1,
-		LeavesClaimed: 1, AmountClaimed: math.NewInt(9), FinalizedHeight: 3, ClosedHeight: 4,
-		Summary: types.DistributionSummary{RewardCount: 1, RewardTotal: math.NewInt(9)},
-	}
+		FinalizedHeight: 3, ClosedHeight: 4,
+		Summary: &types.DistributionSummary{RewardCount: 1, RewardTotal: math.NewInt(9)},
+	})
+	require.NoError(t, f.Keeper.DistributionClaims.Set(f.Ctx, collections.Join(typ, day),
+		types.DistributionClaims{DistributionType: typ, Day: day, ClaimedRewardCount: 1, ClaimedRewardTotal: math.NewInt(9)}))
 }

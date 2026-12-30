@@ -7,6 +7,8 @@ import (
 	"cosmossdk.io/collections"
 	sdkmath "cosmossdk.io/math"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
 
@@ -29,9 +31,9 @@ func TallyWeightsForTest(ctx context.Context, k Keeper, voter string) (sdkmath.L
 	return w.license, w.power, stake, nil
 }
 
-// PruneVotesForTest runs the pruning step, votes then claim chunks, on the
+// PruneForTest runs the pruning step, votes then claim chunks, on the
 // given type states.
-func PruneVotesForTest(ctx context.Context, k Keeper, states []types.DistributionTypeState) error {
+func PruneForTest(ctx context.Context, k Keeper, states []types.DistributionType) error {
 	return k.prune(ctx, states)
 }
 
@@ -42,12 +44,18 @@ func RunStartupChecksForTest(ctx context.Context, k Keeper, atGenesis bool) erro
 	return k.runStartupChecks(ctx, atGenesis)
 }
 
-// ApplyMinRemainingForTest runs a ruling's or a close's challenge-period
-// hold on d, as a test of the event it emits needs.
-func ApplyMinRemainingForTest(ctx context.Context, k Keeper, d *types.Distribution, minRemaining time.Duration,
+// ExtendChallengePeriodForTest moves d's challenge period end to least, as
+// a ruling does, and emits challenge_period_extended when it moved, as a
+// test of the event needs.
+func ExtendChallengePeriodForTest(ctx context.Context, k Keeper, d *types.Distribution, least time.Time,
 	cause, challengeID, signer string,
 ) error {
-	return k.applyMinRemaining(ctx, d, minRemaining, cause, challengeID, signer)
+	moved, err := k.extendChallengePeriod(ctx, d, least)
+	if err != nil || !moved {
+		return err
+	}
+	sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(challengePeriodExtendedEvent(*d, cause, challengeID, signer))
+	return nil
 }
 
 // MarkStartupCheckedForTest marks the start-up checks as run in this
@@ -71,3 +79,42 @@ func ChallengeWindowEndForTest(p types.Params, day uint32, now time.Time) time.T
 
 // MetricsOnForTest is metricsOn: whether the module records metrics in ctx.
 func MetricsOnForTest(ctx context.Context) bool { return metricsOn(ctx) }
+
+// WithVoterGroupsForTest returns k with its voter groups replaced, without
+// the check NewKeeper makes, so a test can reach the tally's guard against
+// settings that break the voter-group rule, which a keeper built by
+// NewKeeper never has.
+func WithVoterGroupsForTest(k Keeper, g types.VoterGroups) Keeper {
+	k.config.Voting.Groups = g
+	return k
+}
+
+// DistributionsToCloseForTest lists the distributions in the transient
+// DistributionsToClose, in key order.
+func DistributionsToCloseForTest(ctx context.Context, k Keeper) ([]collections.Pair[string, uint32], error) {
+	var out []collections.Pair[string, uint32]
+	err := k.distributionsToClose.Walk(ctx, nil, func(key collections.Pair[string, uint32]) (bool, error) {
+		out = append(out, key)
+		return false, nil
+	})
+	return out, err
+}
+
+// AddToCloseForTest adds a distribution to DistributionsToClose, as a claim
+// paying its last reward does.
+func AddToCloseForTest(ctx context.Context, k Keeper, typ string, day uint32) error {
+	return k.distributionsToClose.Set(ctx, collections.Join(typ, day))
+}
+
+// ClosingReasonsForTest runs the six closing checks on a distribution and
+// returns the reasons it cannot close.
+func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32) ([]string, error) {
+	c, err := k.closingChecks(ctx, collections.Join(typ, day))
+	return c.reasons, err
+}
+
+// TallyOutcomeForTest is the result MetricTallyRun records for a tally that
+// approved a root or not, with the given blocked reasons.
+func TallyOutcomeForTest(approved bool, reasons []string) string {
+	return tallyOutcome(tallyResult{tally: types.Tally{Approved: approved, BlockedReasons: reasons}})
+}

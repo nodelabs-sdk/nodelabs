@@ -23,7 +23,7 @@ func TestGroupThresholdsRefusedInCode(t *testing.T) {
 		"enabled at 0.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5") },
 		"enabled at 1.5":        func(g *types.VoterGroups) { g.Validator.Threshold = math.LegacyMustNewDecFromStr("1.5") },
 		"disabled at 1": func(g *types.VoterGroups) {
-			g.Trusted = &types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
+			g.TrustedOperator = &types.VoterGroup{Enabled: false, Threshold: math.LegacyOneDec()}
 		},
 		"license on, no weights": func(g *types.VoterGroups) { g.License.Weights = nil },
 	}
@@ -46,42 +46,46 @@ func TestGroupThresholdsRefusedInCode(t *testing.T) {
 	rec := tf.record(t, "network", voteDate, 1)
 	require.True(t, rec.Approved)
 	require.True(t, rec.GroupsValid)
-	require.Equal(t, "1.000000000000000000", rec.Groups.Validator.Threshold.String())
+	require.Equal(t, "1.000000000000000000", rec.VoterGroups.Validator.Threshold.String())
 	require.NoError(t, tf.Keeper.CheckInvariants(tf.Ctx))
 }
 
-// RootMeetsGroups never lets an enabled group with a threshold outside
-// (0.5, 1] through, whatever the totals, and ignores a disabled group's
-// threshold (D-155). The rule stays as a guard for recorded tallies.
+// A tally's groups never let an enabled group with a threshold outside
+// (0.5, 1] through, whatever the totals, and leave out a disabled group and
+// its threshold (D-155). The rule stays as a guard for recorded tallies.
 func TestRootMeetsGroupsThresholdRange(t *testing.T) {
-	rt := types.RootTally{LicenseWeight: math.LegacyNewDec(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
+	rt := types.RootTally{LicenseWeight: math.LegacyNewDec(10), ValidatorWeight: math.NewInt(10), StakeholderWeight: math.ZeroInt()}
 	eligible := types.EligibleTotals{LicenseWeight: math.LegacyNewDec(10), ValidatorPower: math.NewInt(10), Stake: math.ZeroInt()}
 	groups := func(th math.LegacyDec) types.VoterGroups {
 		return types.VoterGroups{
-			License:     &types.LicenseVoterGroup{Enabled: true, Threshold: keepertest.TestThreshold},
-			Validator:   &types.VoterGroup{Enabled: true, Threshold: th},
-			Stakeholder: &types.VoterGroup{},
-			Trusted:     &types.VoterGroup{},
+			License:         &types.LicenseVoterGroup{Enabled: true, Threshold: keepertest.TestThreshold},
+			Validator:       &types.VoterGroup{Enabled: true, Threshold: th},
+			Stakeholder:     &types.VoterGroup{},
+			TrustedOperator: &types.VoterGroup{},
 		}
 	}
-	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
-	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyMustNewDecFromStr("0.51"))))
+	meets := func(rt types.RootTally, e types.EligibleTotals, g types.VoterGroups) bool {
+		return types.NewTallyVoterGroups(g, e).RootMeets(rt)
+	}
+	require.True(t, meets(rt, eligible, groups(math.LegacyOneDec())))
+	require.True(t, meets(rt, eligible, groups(math.LegacyMustNewDecFromStr("0.51"))))
 	for _, th := range []math.LegacyDec{{}, math.LegacyZeroDec(), math.LegacyMustNewDecFromStr("0.1"),
 		math.LegacyMustNewDecFromStr("0.5"), math.LegacyMustNewDecFromStr("1.000000000000000001")} {
-		require.False(t, types.RootMeetsGroups(rt, eligible, groups(th)), "%v", th)
+		require.False(t, meets(rt, eligible, groups(th)), "%v", th)
 	}
 	disabled := groups(math.LegacyOneDec())
-	disabled.Trusted = &types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
-	require.True(t, types.RootMeetsGroups(rt, eligible, disabled))
-	// A record missing a group meets nothing (D-202).
+	disabled.TrustedOperator = &types.VoterGroup{Enabled: false, Threshold: math.LegacyMustNewDecFromStr("0.3")}
+	require.True(t, meets(rt, eligible, disabled))
+	// Groups missing one break the voter-group rule (D-202): the tally
+	// stops at voter_groups_invalid before any root is compared.
 	undefined := groups(math.LegacyOneDec())
 	undefined.Stakeholder = nil
-	require.False(t, types.RootMeetsGroups(rt, eligible, undefined))
+	require.Error(t, types.ValidateVoterGroupSettings(undefined))
 
 	// The license group compares exactly: 6.669999999999999999 of 10 is
 	// short of 0.667; 6.67 meets it.
 	rt.LicenseWeight = math.LegacyMustNewDecFromStr("6.669999999999999999")
-	require.False(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
+	require.False(t, meets(rt, eligible, groups(math.LegacyOneDec())))
 	rt.LicenseWeight = math.LegacyMustNewDecFromStr("6.67")
-	require.True(t, types.RootMeetsGroups(rt, eligible, groups(math.LegacyOneDec())))
+	require.True(t, meets(rt, eligible, groups(math.LegacyOneDec())))
 }

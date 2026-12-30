@@ -173,7 +173,7 @@ func TestMetricsTally(t *testing.T) {
 			return []string{"example.summary.other"}, nil
 		})
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallySummaryCheck)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallySummaryCheck)...)
 		requireCounter(t, sink, 1, keeper.MetricSummaryCheckRefused, with(keeper.LabelStage, keeper.StageTally, keeper.LabelReason, "example.summary.other")...)
 		requireCounter(t, sink, 0, keeper.MetricTallyRun, result(keeper.TallyApproved)...)
 	})
@@ -185,7 +185,7 @@ func TestMetricsTally(t *testing.T) {
 			lc, sink := tallyChain(t)
 			withSummaryCheck(lc, c.check)
 			tallyNow(t, lc)
-			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyLimitUnavailable)...)
+			requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
 			requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceSummaryCheck, c.reason)...)
 		})
 	}
@@ -198,14 +198,14 @@ func TestMetricsTally(t *testing.T) {
 			return nil
 		}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyLimitUnavailable)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyLimitsUnavailable)...)
 		requireCounter(t, sink, 1, keeper.MetricLimitUnavailable, unavailable(types.LimitSourceRules, types.LimitReasonError)...)
 	})
 	t.Run("over the allocation", func(t *testing.T) {
 		lc, sink := tallyChain(t)
 		lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		tallyNow(t, lc)
-		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(keeper.TallyOverAllocation)...)
+		requireCounter(t, sink, 1, keeper.MetricTallyRun, result(types.TallyOverAllocation)...)
 	})
 }
 
@@ -291,7 +291,7 @@ func TestMetricsClaims(t *testing.T) {
 		{recipient: alice, rewardType: "network.node.lite", amount: tokens(t, "2")},
 	}
 	lc := newLiveChainWith(t, "2026-11-14", 1, lifecycleTypes(t, "2026-11-14"))
-	lc.setConfig(func(c *types.Config) { c.Performance.PruneClaimChunks = true })
+	lc.setConfig(func(c *types.Config) { c.Pruning.ClaimChunks, c.Pruning.Interval = true, 1 })
 	tr := newRewardTree(t, lc.Keeper.TypeDefinitions(), "network", "2026-11-14", specs)
 	lc.trees["2026-11-14"] = tr
 	finalizeOn(t, lc, "2026-11-14")
@@ -365,7 +365,7 @@ func TestMetricsChallenges(t *testing.T) {
 
 	id = cf.file(t, ctx, "2026-11-02")
 	cf.review(t, ctx, id)
-	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, Reason: "double counted"})
+	_, err := cf.ms.UpholdChallenge(ctx, &types.MsgUpholdChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "double counted"})
 	require.NoError(t, err)
 	requireCounter(t, sink, 1, keeper.MetricChallengeResolved, outcome(types.OutcomeUpheld)...)
 	requireCounter(t, sink, 8, keeper.MetricDistributionStale, net...) // 2026-11-02 to 2026-11-09
@@ -373,7 +373,7 @@ func TestMetricsChallenges(t *testing.T) {
 
 	id = cf.file(t, ctx, "2026-11-01")
 	cf.review(t, ctx, id)
-	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, SlashFraction: dec("0"), Reason: "withdrawn"})
+	_, err = cf.ms.CloseChallenge(ctx, &types.MsgCloseChallenge{Signer: cf.reviewer, ChallengeId: id, ResolutionSummary: "withdrawn"})
 	require.NoError(t, err)
 	requireCounter(t, sink, 1, keeper.MetricChallengeResolved, outcome(types.OutcomeClosed)...)
 	requireCounter(t, sink, 3, keeper.MetricChallengeFiled, net...)
@@ -388,9 +388,9 @@ func TestMetricsReset(t *testing.T) {
 	inBlockExecution(lc.Fixture)
 	sink := useMetricsSink(t)
 	ctx := lc.tx(t, "2026-12-07T10:00:00Z")
-	require.NoError(t, lc.reset(ctx, "2026-12-04", "fixed"))
-	require.NoError(t, lc.reset(ctx, "2026-12-02", "fixed"))
-	require.ErrorIs(t, lc.reset(ctx, "2026-12-02", "fixed"), types.ErrNotStale)
+	require.NoError(t, lc.reset(ctx, "2026-12-04"))
+	require.NoError(t, lc.reset(ctx, "2026-12-02"))
+	require.ErrorIs(t, lc.reset(ctx, "2026-12-02"), types.ErrNotStale)
 	requireCounter(t, sink, 2, keeper.MetricDistributionReset, net...)
 }
 
@@ -398,10 +398,12 @@ func TestMetricsReset(t *testing.T) {
 // counters of four finalized dates, three a block.
 func TestMetricsPruned(t *testing.T) {
 	lc := newLiveChain(t, "2026-11-14", 5)
-	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 0 })
 	lc.run(t, at(t, "2026-11-14T23:00:02Z"), at(t, "2026-11-24T01:00:00Z"), time.Hour, nil)
 	require.Equal(t, day(t, "2026-11-17"), lc.state(t).LastFinalizedDay)
-	lc.setConfig(func(c *types.Config) { c.Performance.MaxPrunePerBlock = 3 })
+	lc.setConfig(func(c *types.Config) {
+		c.Pruning.Votes, c.Pruning.VoteCounters, c.Pruning.Interval, c.Pruning.MaxRecordsPerBlock = true, true, 1, 3
+	})
+
 	lc.noVotes = true
 	inBlockExecution(lc.Fixture)
 	sink := useMetricsSink(t)
@@ -423,7 +425,7 @@ func TestMetricsRecordMismatch(t *testing.T) {
 	f := approvedChain(t, 0)
 	approveByHand(t, f, "network", "2026-11-01", approved, due, 1)
 	wrong := distributionOf(t, f, "network", "2026-11-02")
-	wrong.Status, wrong.Round, wrong.NextTallyTime = types.StatusWaiting, 0, time.Time{}
+	wrong.Status, wrong.Round, wrong.NextTallyTime = types.StatusWaiting, 0, nil
 	wrong.Day = day(t, "2026-11-03")
 	require.NoError(t, f.Keeper.Distributions.Set(f.Ctx, collections.Join("network", day(t, "2026-11-02")), wrong))
 	inBlockExecution(f)

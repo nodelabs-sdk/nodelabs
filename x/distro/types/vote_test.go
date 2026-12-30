@@ -48,7 +48,7 @@ func TestMsgVoteValidate(t *testing.T) {
 	}{
 		"bad agent":             {func(m *types.MsgVote) { m.Agent = "nope" }, "invalid address"},
 		"bad distribution type": {func(m *types.MsgVote) { m.DistributionType = "Network" }, `id "Network" does not match [a-z0-9_]{1,32}`},
-		"bad date":              {func(m *types.MsgVote) { m.Day = "2026-11-4" }, "2026-11-4"},
+		"bad date":              {func(m *types.MsgVote) { m.Date = "2026-11-4" }, "2026-11-4"},
 		"short root":            {func(m *types.MsgVote) { m.Root = m.Root[:31] }, "root is 31 bytes, not 32"},
 		"short rewards root":    {func(m *types.MsgVote) { m.RewardsRoot = m.RewardsRoot[:31] }, "rewards_root is 31 bytes, not 32"},
 		"reward total nil":      {func(m *types.MsgVote) { m.Summary.RewardTotal = math.Int{} }, "reward_total must be from 0 to 2^256 - 1"},
@@ -68,7 +68,7 @@ func TestMsgVoteValidate(t *testing.T) {
 		"total nil": {func(m *types.MsgVote) { m.Summary.RewardTypeTotals[0].Amount = math.Int{} },
 			`reward type "network.node.trust" total must be from 0 to 2^256 - 1`},
 		"negative snapshot height": {func(m *types.MsgVote) { m.Summary.SnapshotHeight = -1 }, "snapshot_height -1 is negative"},
-		"tree format version 0":    {func(m *types.MsgVote) { m.Summary.TreeFormatVersion = 0 }, "tree_format_version must be at least 1"},
+		"tree format version 0":    {func(m *types.MsgVote) { m.Summary.TreeFormat = 0 }, "tree_format must be at least 1"},
 		"summary leaf count 0": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0; m.SummaryProof = nil },
 			"summary_leaf_count is 0: the summary subtree holds at least the distribution summary"},
 		"summary leaf count 0 with aunts": {func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 0 },
@@ -103,7 +103,7 @@ func TestMsgVoteValidate(t *testing.T) {
 func TestDistributionSummaryNoLeavesPaysNothing(t *testing.T) {
 	summary := func(total int64, totals ...types.RewardTypeAmount) types.DistributionSummary {
 		return types.DistributionSummary{RewardCount: 0, RewardTotal: math.NewInt(total), RewardTypeTotals: totals,
-			TreeFormatVersion: 1, RewardDenom: votetest.RewardDenom, SummaryLeafCount: 1}
+			TreeFormat: 1, RewardDenom: votetest.RewardDenom, SummaryLeafCount: 1}
 	}
 	require.NoError(t, types.ValidateDistributionSummary(summary(0)))
 	require.NoError(t, types.ValidateDistributionSummary(summary(0, votetest.Total("network.node.trust", 0))))

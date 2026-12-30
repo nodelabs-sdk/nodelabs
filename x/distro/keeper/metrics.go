@@ -63,6 +63,8 @@ const (
 	MetricLimitUnavailable        = "limit_unavailable"
 	MetricSummaryCheckRefused     = "summary_check_refused"
 	MetricFinalizationBlocked     = "finalization_blocked"
+	MetricClosingBlocked          = "closing_blocked"
+	MetricClaimChunksKept         = "claim_chunks_kept"
 	MetricRecordMismatch          = "record_mismatch"
 
 	// Messages beyond MetricMsg.
@@ -101,14 +103,12 @@ const (
 	ResultPanic = "panic"
 )
 
-// Values of LabelResult on MetricTallyRun.
+// Values of LabelResult on MetricTallyRun besides the tally's blocked
+// reasons (types.TallyVoterGroupsInvalid and the rest), which it takes as
+// they are.
 const (
-	TallyApproved         = "approved"
-	TallyGroupsInvalid    = "groups_invalid"
-	TallyNoRoot           = "no_root"
-	TallyOverAllocation   = "over_allocation"
-	TallySummaryCheck     = "summary_check"
-	TallyLimitUnavailable = "limit_unavailable"
+	TallyApproved = "approved"
+	TallyNoRoot   = "no_root"
 )
 
 // Values of LabelStage on MetricSummaryCheckRefused and MetricLimitUnavailable.
@@ -233,17 +233,25 @@ func recordBeginBlock(ctx context.Context, start time.Time) {
 	}
 }
 
+// recordEndBlock records the end-of-block step's time as the SDK's own
+// modules do: end_blocker{module="distro"}. Deferred with telemetry.Now().
+func recordEndBlock(ctx context.Context, start time.Time) {
+	if metricsOn(ctx) {
+		telemetry.ModuleMeasureSince(types.ModuleName, start, telemetry.MetricKeyEndBlocker)
+	}
+}
+
 // recordTypeGauges sets a type's gauges at the end of its walk, from what the
-// walk holds: the state record as it leaves it, and the type's first date
+// walk holds: the type record as it leaves it, and the type's first date
 // not finalized if the walk read it. It reads nothing.
-func (k Keeper) recordTypeGauges(ctx context.Context, s types.DistributionTypeState, dates *typeDates, finalized int) {
+func (k Keeper) recordTypeGauges(ctx context.Context, s types.DistributionType, dates *typeDates, finalized int) {
 	if !metricsOn(ctx) {
 		return
 	}
-	typ := typeLabel(s.DistributionType)
+	typ := typeLabel(s.Id)
 	gauge(MetricLastFinalizedDay, float32(s.LastFinalizedDay), typ)
 	behind := int64(0)
-	if t, ok := k.defs.Get(s.DistributionType); ok {
+	if t, ok := k.defs.Get(s.Id); ok {
 		if y := lastEndedDay(ctx); y >= 0 {
 			last := int64(y)
 			if y <= int64(^uint32(0)) {
@@ -291,21 +299,18 @@ func recordPruned(ctx context.Context, typ, record string, n int) {
 	}
 }
 
-// tallyOutcome is MetricTallyRun's result for a tally: the limit check's
-// outcome when a root met every group, else why none did.
+// tallyOutcome is MetricTallyRun's result for a tally, in the tally's own
+// names: approved; or the first of its blocked reasons in the order the
+// Technical reference lists them (types.FirstTallyBlockedReason), so
+// voter_groups_invalid when the groups break the voter-group rule; or no_root
+// when no root has enough support yet.
 func tallyOutcome(res tallyResult) string {
-	switch res.limitCheck {
-	case types.LimitCheckWithin:
+	t := res.tally
+	if t.Approved {
 		return TallyApproved
-	case types.LimitCheckOver:
-		return TallyOverAllocation
-	case types.LimitCheckSummaryCheck:
-		return TallySummaryCheck
-	case types.LimitCheckUnavailable:
-		return TallyLimitUnavailable
 	}
-	if !res.record.GroupsValid {
-		return TallyGroupsInvalid
+	if r := types.FirstTallyBlockedReason(t.BlockedReasons); r != "" {
+		return r
 	}
 	return TallyNoRoot
 }
@@ -353,6 +358,17 @@ func recordFinalizationBlocked(ctx context.Context, typ string, reasons []string
 	recordLimitUnavailable(ctx, typ, StageFinalization, sched.fault)
 }
 
+// recordClosingBlocked counts a date the end-of-block step could not close,
+// once per failed check (the Closing* reasons).
+func recordClosingBlocked(ctx context.Context, typ string, reasons []string) {
+	if !metricsOn(ctx) {
+		return
+	}
+	for _, r := range reasons {
+		count(MetricClosingBlocked, 1, typeLabel(typ), label(LabelReason, r))
+	}
+}
+
 func recordRecordMismatch(ctx context.Context, typ, record string) {
 	if metricsOn(ctx) {
 		count(MetricRecordMismatch, 1, typeLabel(typ), label(LabelRecord, record))
@@ -382,9 +398,9 @@ func recordVote(ctx context.Context, typ string, snapshotMismatch bool) {
 }
 
 // recordClaim counts a paid claim from its plan: per distribution type the
-// rewards paid and their amount, the rewards skipped by reason (a reward
-// skipped for two reasons counts under each), and the dates the claim
-// closed.
+// rewards paid and their amount, and the rewards skipped by reason (a reward
+// skipped for two reasons counts under each). Dates close in the
+// end-of-block step, which counts them.
 func recordClaim(ctx context.Context, plan *claimPlan) {
 	if !metricsOn(ctx) {
 		return
@@ -396,9 +412,6 @@ func recordClaim(ctx context.Context, plan *claimPlan) {
 		typ := typeLabel(g.key.K1())
 		count(MetricClaimRewardsPaid, float32(g.paid), typ)
 		count(MetricClaimAmountPaid, amountValue(g.total), typ)
-		if g.closes {
-			count(MetricDistributionClosed, 1, typ)
-		}
 	}
 	for _, e := range plan.skipped {
 		for _, r := range e.reasons {

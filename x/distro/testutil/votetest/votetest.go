@@ -34,18 +34,18 @@ func Total(rewardType string, amount int64) types.RewardTypeAmount {
 // algorithm and snapshot height are the ones given, and the rewards
 // root is derived from label, so two labels give two roots. The summary
 // states SDK Tree Format version 1; a test that needs another sets
-// Summary.TreeFormatVersion before Seal. It reports an implementation. Seal it before sending.
+// Summary.TreeFormat before Seal. It reports an implementation. Seal it before sending.
 func New(agent, distributionType, date string, round, version uint32, snapshotHeight int64, label string, totals ...types.RewardTypeAmount) *types.MsgVote {
 	sum := math.ZeroInt()
 	for _, t := range totals {
 		sum = sum.Add(t.Amount)
 	}
 	return &types.MsgVote{
-		Agent: agent, DistributionType: distributionType, Day: date, Round: round,
+		Agent: agent, DistributionType: distributionType, Date: date, Round: round,
 		RewardsRoot: Word("rewards/" + label),
 		Summary: types.DistributionSummary{
 			RewardCount: uint64(len(totals)), RewardDenom: RewardDenom, RewardTotal: sum, RewardTypeTotals: totals,
-			Algorithm: version, SnapshotHeight: snapshotHeight, TreeFormatVersion: merkle.TreeFormatVersion1,
+			Algorithm: version, SnapshotHeight: snapshotHeight, TreeFormat: merkle.TreeFormatVersion1,
 		},
 		Implementation: &types.Implementation{Id: "nodelabs.distributor", Major: 1, Minor: 2, Patch: 3},
 	}
@@ -61,7 +61,7 @@ func New(agent, distributionType, date string, round, version uint32, snapshotHe
 // proof is evaluated.
 func Seal(m *types.MsgVote, chainID string, further int) *types.MsgVote {
 	m.Summary.SummaryLeafCount = uint32(further + 1)
-	if !merkle.IsSupportedFormat(m.Summary.TreeFormatVersion) {
+	if !merkle.IsSupportedFormat(m.Summary.TreeFormat) {
 		aunts := make([]merkle.Word, merkle.AuntCount(0, uint64(further+1)))
 		for i := range aunts {
 			aunts[i] = sha256.Sum256([]byte(fmt.Sprintf("unbuildable aunt/%d", i)))
@@ -101,7 +101,7 @@ func SealLarge(m *types.MsgVote, chainID string, summaryLeafCount uint32) *types
 }
 
 func summaryLeaf(m *types.MsgVote, chainID string) merkle.SummaryLeaf {
-	day, err := types.DayFromDate(m.Day)
+	day, err := types.DayFromDate(m.Date)
 	if err != nil {
 		panic(err)
 	}

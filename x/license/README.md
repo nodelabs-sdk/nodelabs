@@ -214,9 +214,17 @@ Grants are removed three ways:
 | `MsgRenounceAccess` | the holder | the signer's own listed pairs, or with `all` every grant it holds |
 
 A revoke or renounce lists pairs or sets `all`, never both and never neither
-(`ErrInvalidRequest`): an empty list is never read as "everything". Pairs
-that aren't held are ignored, so each message can be re-sent safely. `all`
-and clear also remove grants of actions the vocabulary no longer has. A
+(`ErrInvalidRequest`), and lists at most 100 pairs, each action's name not
+empty and only lowercase letters, digits, `.`, `_` and `-`
+(`ErrInvalidRequest`). A pair whose action the module doesn't have and the
+account doesn't hold fails the whole message with Module Access's
+`ErrInvalidAction`, so a mistyped name such as `isue` is noticed instead of
+succeeding and removing nothing; then nothing is removed and no event is
+emitted. A pair the account holds can always be removed, even if the
+vocabulary no longer has its action. A pair of a real action that isn't
+held is ignored, so each message can be re-sent safely. `all`
+and clear name no action, and also remove grants of actions the vocabulary
+no longer has. A
 renounce has no field naming another account, so it can never touch anyone
 else's grants, and needs no owner: a holder whose key is compromised can give
 its actions up at once.

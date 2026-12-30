@@ -73,7 +73,7 @@ func (c heldCheck) CheckClaim(ctx context.Context, r distrotypes.ClaimReward) ([
 // releaseHeld is the test network's release handler: signer must hold
 // actionReleaseHeld in distro's access control.
 func releaseHeld(ctx context.Context, a *NodelabsApp, s store.KVStoreService, signer string, recipient sdk.AccAddress, date string) error {
-	if err := a.DistroKeeper.RequireAction(ctx, signer, actionReleaseHeld, ""); err != nil {
+	if err := a.DistroKeeper.RequireAction(ctx, signer, actionReleaseHeld); err != nil {
 		return err
 	}
 	return s.OpenKVStore(ctx).Set(releasedKey(recipient, date), []byte{1})
@@ -168,7 +168,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 				proof[j] = a.Bytes()
 			}
 			m.Items = append(m.Items, distrotypes.ClaimItem{
-				DistributionType: "network", Day: voteDate, Index: uint64(i), Recipient: recipients[i].String(),
+				DistributionType: "network", Date: voteDate, Index: uint64(i), Recipient: recipients[i].String(),
 				RewardType: rtypes[i], Amount: amounts[i], Attributes: attrs[i], Proof: proof,
 			})
 		}
@@ -211,7 +211,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 	require.Equal(t, amounts[1], bal(holder.addr))
 	require.Equal(t, amounts[2], bal(other.addr))
 	d := f.distribution(t, "network", voteDate)
-	require.Equal(t, uint64(2), d.LeavesClaimed)
+	require.Equal(t, uint64(2), f.claims(t, "network", voteDate).ClaimedRewardCount)
 	require.Equal(t, distrotypes.StatusFinalized, d.Status)
 
 	// Only an account with the network's action can release; it is granted
@@ -228,7 +228,7 @@ func TestDistroNetworkClaimCheck(t *testing.T) {
 	require.Equal(t, amounts[0].Add(amounts[1]), bal(holder.addr))
 	d = f.distribution(t, "network", voteDate)
 	require.Equal(t, distrotypes.StatusClosed, d.Status)
-	require.Equal(t, amounts[0].Add(amounts[1]).Add(amounts[2]), d.AmountClaimed)
+	require.Equal(t, amounts[0].Add(amounts[1]).Add(amounts[2]), f.claims(t, "network", voteDate).ClaimedRewardTotal)
 
 	// The network's key in the distro store is the network's: the
 	// invariants and the export pass, and the export carries the grant.

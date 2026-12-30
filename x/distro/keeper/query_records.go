@@ -3,7 +3,8 @@ package keeper
 import (
 	"context"
 	"errors"
-	"sort"
+	"math"
+	"slices"
 
 	"cosmossdk.io/collections"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // DistributionType returns a type an algorithm in code lists: its id, its
-// last finalized date and its pause (typeInfo).
+// last finalized date and its pause (typeView).
 func (q Querier) DistributionType(ctx context.Context, req *types.QueryDistributionTypeRequest) (*types.QueryDistributionTypeResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
@@ -23,11 +24,11 @@ func (q Querier) DistributionType(ctx context.Context, req *types.QueryDistribut
 	if !ok {
 		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.Id)
 	}
-	info, err := q.typeInfo(ctx, t)
+	v, err := q.typeView(ctx, t)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryDistributionTypeResponse{DistributionType: info}, nil
+	return &types.QueryDistributionTypeResponse{DistributionType: v}, nil
 }
 
 // DistributionTypes returns every type an algorithm in code lists, in id
@@ -37,130 +38,44 @@ func (q Querier) DistributionTypes(ctx context.Context, req *types.QueryDistribu
 		return nil, errEmptyRequest
 	}
 	list := q.defs.List()
-	out := make([]types.DistributionTypeInfo, 0, len(list))
+	out := make([]types.DistributionTypeView, 0, len(list))
 	for _, t := range list {
-		info, err := q.typeInfo(ctx, t)
+		v, err := q.typeView(ctx, t)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, info)
+		out = append(out, v)
 	}
 	return &types.QueryDistributionTypesResponse{DistributionTypes: out}, nil
 }
 
-// typeInfo is a type's entry: its state record's last finalized date and
-// pause. A type the module has not started yet has no record: its entry
-// has the day before its first date in code, which is what the record
-// starts with, and no pause.
-func (q Querier) typeInfo(ctx context.Context, t types.DistributionType) (types.DistributionTypeInfo, error) {
-	s, err := q.DistributionTypeStates.Get(ctx, t.Id)
+// typeView is a type's entry: its record's last finalized date and pause,
+// with their dates as text. A type the module has not started yet has no
+// record: its entry has the day before its first date in code, which is
+// what the record starts with, and no pause.
+func (q Querier) typeView(ctx context.Context, t types.TypeDates) (types.DistributionTypeView, error) {
+	s, err := q.Keeper.DistributionTypes.Get(ctx, t.Id)
 	if errors.Is(err, collections.ErrNotFound) {
-		return types.DistributionTypeInfo{Id: t.Id, LastFinalizedDay: t.StartDay - 1}, nil
+		return types.NewDistributionTypeView(t.Id, t.FirstDay-1, nil), nil
 	}
 	if err != nil {
-		return types.DistributionTypeInfo{}, err
+		return types.DistributionTypeView{}, err
 	}
-	return types.DistributionTypeInfo{Id: t.Id, LastFinalizedDay: s.LastFinalizedDay, Pause: s.Pause}, nil
+	return types.NewDistributionTypeView(t.Id, s.LastFinalizedDay, s.Pause), nil
 }
 
-// RewardType returns a reward type as an algorithm in the running code
-// defines it (FB-6, D-192), with the distribution type it belongs to. The
-// algorithm is required (0 is an invalid request). An algorithm the code
-// does not define is ErrAlgorithmNotFound; a reward type it does not list is
-// ErrUnknownRewardType.
-func (q Querier) RewardType(_ context.Context, req *types.QueryRewardTypeRequest) (*types.QueryRewardTypeResponse, error) {
+// Algorithm returns an algorithm from the running code (D-192), with its
+// distribution types, their reward types and each reward type's attribute
+// fields; ErrAlgorithmNotFound for a number the code does not define.
+func (q Querier) Algorithm(_ context.Context, req *types.QueryAlgorithmRequest) (*types.QueryAlgorithmResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	if err := q.requireAlgorithm(req.Algorithm); err != nil {
-		return nil, err
-	}
-	rt, typeID, ok := q.defs.RewardType(req.Algorithm, req.Id)
+	a, ok := q.defs.Algorithm(req.Number)
 	if !ok {
-		return nil, types.ErrUnknownRewardType.Wrapf("algorithm %d lists no reward type %q", req.Algorithm, req.Id)
+		return nil, types.ErrAlgorithmNotFound.Wrapf("the running code does not define algorithm %d", req.Number)
 	}
-	return &types.QueryRewardTypeResponse{DistributionType: typeID, RewardType: rt}, nil
-}
-
-// RewardTypes returns the reward types an algorithm in the running code
-// defines (FB-6, D-192), in id order, optionally of one distribution type.
-// The algorithm is required, as in RewardType.
-func (q Querier) RewardTypes(_ context.Context, req *types.QueryRewardTypesRequest) (*types.QueryRewardTypesResponse, error) {
-	if req == nil {
-		return nil, errEmptyRequest
-	}
-	if err := q.requireAlgorithm(req.Algorithm); err != nil {
-		return nil, err
-	}
-	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
-		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
-	}
-	out, _ := q.defs.RewardTypes(req.Algorithm, req.DistributionType)
-	return &types.QueryRewardTypesResponse{RewardTypes: out}, nil
-}
-
-// requireAlgorithm checks a requested algorithm number: ErrInvalidRequest
-// for 0 and ErrAlgorithmNotFound for one the running code does not define.
-func (q Querier) requireAlgorithm(n uint32) error {
-	if n == 0 {
-		return sdkerrors.ErrInvalidRequest.Wrap("algorithm is required")
-	}
-	if !q.defs.HasAlgorithm(n) {
-		return types.ErrAlgorithmNotFound.Wrapf("the running code does not define algorithm %d", n)
-	}
-	return nil
-}
-
-// AlgorithmsInUse returns the algorithms used by distributions that are not
-// closed, each once, ascending, and whether the running code defines each.
-// A distribution with an approved summary stored (summary_root set:
-// APPROVED, FINALIZED, or STALE after approval) counts under the algorithm
-// its summary names, whose definitions its claims use; one with none yet
-// counts under the algorithm the code gives its date, which its votes
-// need, if one does.
-//
-// It walks every distribution, as TreeFormatVersionsInUse does: there is no
-// status index (D-125), and it adds no state. It is meant for release
-// checks, not for apps to poll.
-//
-// It reads nothing from the request, so a nil request is accepted, like the
-// other such queries.
-func (q Querier) AlgorithmsInUse(ctx context.Context, _ *types.QueryAlgorithmsInUseRequest) (*types.QueryAlgorithmsInUseResponse, error) {
-	seen := map[uint32]struct{}{}
-	err := q.Keeper.Distributions.Walk(ctx, nil, func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
-		if d.Status == types.StatusClosed {
-			return false, nil
-		}
-		if len(d.SummaryRoot) != 0 {
-			seen[d.Summary.Algorithm] = struct{}{}
-			return false, nil
-		}
-		if n, ok := q.defs.AlgorithmFor(d.Day); ok {
-			seen[n] = struct{}{}
-		}
-		return false, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]types.AlgorithmInUse, 0, len(seen))
-	for n := range seen {
-		out = append(out, types.AlgorithmInUse{Algorithm: n, Defined: q.defs.HasAlgorithm(n)})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Algorithm < out[j].Algorithm })
-	return &types.QueryAlgorithmsInUseResponse{Algorithms: out}, nil
-}
-
-// Algorithm returns an algorithm from the running code (D-192);
-// ErrAlgorithmNotFound for one the code does not define.
-func (q Querier) Algorithm(ctx context.Context, req *types.QueryAlgorithmRequest) (*types.QueryAlgorithmResponse, error) {
-	if req == nil {
-		return nil, errEmptyRequest
-	}
-	if err := q.requireAlgorithm(req.Number); err != nil {
-		return nil, err
-	}
-	return &types.QueryAlgorithmResponse{Entry: q.algorithmEntry(req.Number)}, nil
+	return &types.QueryAlgorithmResponse{Algorithm: types.NewAlgorithmView(a)}, nil
 }
 
 // Algorithms returns every algorithm in the running code, in number order.
@@ -169,119 +84,161 @@ func (q Querier) Algorithms(_ context.Context, req *types.QueryAlgorithmsRequest
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	nums := q.defs.Numbers()
-	out := make([]types.AlgorithmEntry, 0, len(nums))
-	for _, n := range nums {
-		out = append(out, q.algorithmEntry(n))
+	all := q.defs.Algorithms()
+	out := make([]types.AlgorithmView, 0, len(all))
+	for _, a := range all {
+		out = append(out, types.NewAlgorithmView(a))
 	}
-	return &types.QueryAlgorithmsResponse{Entries: out}, nil
+	return &types.QueryAlgorithmsResponse{Algorithms: out}, nil
 }
 
-// ActiveAlgorithm returns the algorithm the running code gives a date (the
-// one with the latest effective date on or before it); ErrAlgorithmNotFound
-// for a date before the first algorithm.
-func (q Querier) ActiveAlgorithm(ctx context.Context, req *types.QueryActiveAlgorithmRequest) (*types.QueryActiveAlgorithmResponse, error) {
+// Allocations returns the most every distribution type together can pay
+// for a date (AllocationForDay, D-165), and the most each type the date's
+// algorithm lists can pay, in id order (DistributionTypeAllocationForDay,
+// D-197), as the network's code gives them now. Nothing is read from state,
+// so it answers for future dates too; it is for checks and audits, and a
+// date already approved may have been checked against another amount by an
+// earlier release. A malformed date is ErrInvalidDate, a date before the
+// first algorithm ErrAlgorithmNotFound, and limit rules that fail or panic,
+// for the date or for any of its types, ErrLimitUnavailable (D-150): it
+// never returns part of an answer.
+func (q Querier) Allocations(ctx context.Context, req *types.QueryAllocationsRequest) (*types.QueryAllocationsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	day, err := types.DayFromDate(req.Day)
+	day, err := types.DayFromDate(req.Date)
 	if err != nil {
 		return nil, err
 	}
-	n, found := q.defs.AlgorithmFor(day)
-	if !found {
-		return nil, types.ErrAlgorithmNotFound.Wrapf("the running code gives no algorithm for %s", req.Day)
-	}
-	return &types.QueryActiveAlgorithmResponse{Entry: q.algorithmEntry(n)}, nil
-}
-
-// Limits returns a date's distribution type allocation as the network's
-// code gives it now (readAllocation, D-148, D-197): what a vote, the
-// approving tally and finalization would check the date's reward_total
-// against if they ran in this block. Limits the network applies in its
-// summary check are not included; a finalized date's claims are bound only
-// by its approved total. Limit rules that fail give ErrLimitUnavailable
-// (D-150). A date outside the type's first and last dates in code never has
-// a distribution: ErrDistributionNotFound.
-func (q Querier) Limits(ctx context.Context, req *types.QueryLimitsRequest) (*types.QueryLimitsResponse, error) {
-	if req == nil {
-		return nil, errEmptyRequest
-	}
-	day, err := types.DayFromDate(req.Day)
-	if err != nil {
-		return nil, err
-	}
-	t, ok := q.defs.Get(req.DistributionType)
+	n, ok := q.defs.AlgorithmFor(day)
 	if !ok {
-		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
+		return nil, types.ErrAlgorithmNotFound.Wrapf("the running code gives no algorithm for %s", req.Date)
 	}
-	if !types.CreatesDistributionFor(t, day) {
-		return nil, types.ErrDistributionNotFound.Wrapf("%s has no distribution for %s and will not get one", t.Id, req.Day)
-	}
-	allocation, err := q.readAllocation(ctx, t.Id, day)
+	a, _ := q.defs.Algorithm(n)
+	limit, err := q.readAllocationForDay(ctx, day)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryLimitsResponse{DistributionTypeAllocation: allocation}, nil
+	ids := make([]string, 0, len(a.DistributionTypes))
+	for _, t := range a.DistributionTypes {
+		ids = append(ids, t.Id)
+	}
+	slices.Sort(ids)
+	allocations := make([]types.DistributionTypeAllocation, 0, len(ids))
+	for _, id := range ids {
+		l, err := q.readAllocation(ctx, id, day)
+		if err != nil {
+			return nil, err
+		}
+		allocations = append(allocations, types.DistributionTypeAllocation{DistributionType: id, Limit: l})
+	}
+	return &types.QueryAllocationsResponse{Date: req.Date, Algorithm: n, Limit: limit, Allocations: allocations}, nil
 }
 
-// algorithmEntry is one algorithm the code defines, from the code only
-// (D-192). An algorithm names no tree format (D-173): TreeFormatVersion and
-// TreeFormatVersionsInUse report on those. The caller has checked that the
-// code defines n.
-func (q Querier) algorithmEntry(n uint32) types.AlgorithmEntry {
-	a, _ := q.defs.Algorithm(n)
-	return types.AlgorithmEntry{Algorithm: a}
-}
-
-// Snapshot returns a day's snapshot record.
+// Snapshot returns a date's snapshot height (D-5), or NotFound when none
+// is recorded for it.
 func (q Querier) Snapshot(ctx context.Context, req *types.QuerySnapshotRequest) (*types.QuerySnapshotResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	day, err := types.DayFromDate(req.Day)
+	day, err := types.DayFromDate(req.Date)
 	if err != nil {
 		return nil, err
 	}
 	s, err := q.Keeper.Snapshots.Get(ctx, day)
 	if errors.Is(err, collections.ErrNotFound) {
-		return nil, sdkerrors.ErrNotFound.Wrapf("no snapshot is recorded for %s", req.Day)
+		return nil, sdkerrors.ErrNotFound.Wrapf("no snapshot is recorded for %s", req.Date)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &types.QuerySnapshotResponse{Snapshot: s}, nil
+	return &types.QuerySnapshotResponse{Snapshot: types.NewSnapshotView(s)}, nil
 }
 
-// Snapshots returns the snapshot records within an optional day range.
+// Snapshots returns the snapshot heights from from_date to to_date, both
+// optional, in date order. The read starts at from_date and stops after
+// to_date, so a date outside the range is never read. A to_date before
+// from_date fails with ErrInvalidDate.
+//
+// The page (page) works as the SDK's collection pagination does: key is the
+// store key of the first snapshot to return, as next_key gives it;
+// count_total counts every snapshot in the range, given only with no key,
+// and only then is the read carried on past the page; offset skips that
+// many; reverse walks the range from its end, from the key down when one is
+// given.
 func (q Querier) Snapshots(ctx context.Context, req *types.QuerySnapshotsRequest) (*types.QuerySnapshotsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	r, err := parseDayRange(req.FromDay, req.ToDay)
+	page, err := q.page(req.Pagination)
 	if err != nil {
 		return nil, err
 	}
-	var filter func(uint32, types.Snapshot) (bool, error)
-	if r.bounded() {
-		filter = func(day uint32, _ types.Snapshot) (bool, error) { return r.contains(day), nil }
-	}
-	snaps, page, err := query.CollectionFilteredPaginate(ctx, q.Keeper.Snapshots, req.Pagination, filter,
-		func(_ uint32, s types.Snapshot) (types.Snapshot, error) { return s, nil })
+	r, err := parseDayRange(req.FromDate, req.ToDate)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QuerySnapshotsResponse{Snapshots: snaps, Pagination: page}, nil
+	lo, hi := r.bounds()
+	codec := q.Keeper.Snapshots.KeyCodec()
+	if page.Key != nil {
+		n, k, err := codec.Decode(page.Key)
+		if err != nil || n != len(page.Key) {
+			return nil, sdkerrors.ErrInvalidRequest.Wrap("invalid pagination key")
+		}
+		if page.Reverse {
+			hi = min(hi, k)
+		} else {
+			lo = max(lo, k)
+		}
+	}
+	out := []types.SnapshotView{}
+	resp := &query.PageResponse{}
+	if lo > hi {
+		return &types.QuerySnapshotsResponse{Snapshots: out, Pagination: resp}, nil
+	}
+	rng := new(collections.Range[uint32]).StartInclusive(lo).EndInclusive(hi)
+	if page.Reverse {
+		rng = rng.Descending()
+	}
+	var selected uint64
+	skip := page.Offset
+	err = q.Keeper.Snapshots.Walk(ctx, rng, func(day uint32, s types.Snapshot) (bool, error) {
+		selected++
+		switch {
+		case skip > 0:
+			skip--
+		case uint64(len(out)) < page.Limit:
+			out = append(out, types.NewSnapshotView(s))
+		case resp.NextKey == nil:
+			buf := make([]byte, codec.Size(day))
+			if _, err := codec.Encode(buf, day); err != nil {
+				return true, err
+			}
+			resp.NextKey = buf
+			return !page.CountTotal, nil
+		}
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if page.CountTotal && page.Key == nil {
+		resp.Total = selected
+	}
+	return &types.QuerySnapshotsResponse{Snapshots: out, Pagination: resp}, nil
 }
 
-// Distribution returns a distribution's full record, its current round
-// record once it has one, and whether it is paused, worked out from its type
-// (D-127).
+// Distribution returns one distribution, the same entry as Distributions
+// gives for it (distributionView): every field of its record with its date
+// as text, whether it is paused, and its claimed count and total. A
+// finalized distribution with no claims record fails with
+// ErrRecordMismatch. When its rounds opened and were approved is in
+// DistributionRounds and DistributionRound.
 func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionRequest) (*types.QueryDistributionResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	d, _, err := q.queryDistribution(ctx, req.DistributionType, req.Day)
+	d, _, err := q.queryDistribution(ctx, req.DistributionType, req.Date)
 	if err != nil {
 		return nil, err
 	}
@@ -289,73 +246,107 @@ func (q Querier) Distribution(ctx context.Context, req *types.QueryDistributionR
 	if err != nil {
 		return nil, err
 	}
-	resp := &types.QueryDistributionResponse{Distribution: d, Paused: paused}
-	if d.Round > 0 {
-		r, err := q.Keeper.DistributionRounds.Get(ctx, collections.Join3(d.DistributionType, d.Day, d.Round))
-		if err != nil && !errors.Is(err, collections.ErrNotFound) {
-			return nil, err
-		}
-		if err == nil {
-			resp.CurrentRound = &r
-		}
+	v, err := q.distributionView(ctx, d, paused)
+	if err != nil {
+		return nil, err
 	}
-	return resp, nil
+	return &types.QueryDistributionResponse{Distribution: v}, nil
 }
 
-// Distributions returns distributions, optionally of one type, in one status
-// and within a day range, in (type, day) order, each with every field of its
-// record and whether it is paused (pagedDistributions).
+// distributionView is a distribution's entry in Distributions and
+// Distribution, the one function that fills it: every field of its record,
+// its date as text, paused, and its claimed count and total from its claims
+// record (claimedOf).
+func (q Querier) distributionView(ctx context.Context, d types.Distribution, paused bool) (types.DistributionView, error) {
+	count, total, err := q.claimedOf(ctx, d)
+	if err != nil {
+		return types.DistributionView{}, err
+	}
+	return types.NewDistributionView(d, paused, count, total), nil
+}
+
+// Distributions returns distributions, optionally of one type, in some
+// statuses and within a range of dates, in (type, date) order, each as
+// Distribution gives it (pagedDistributions). Before anything is read, an
+// unknown type fails with ErrUnknownDistributionType, a status that is not
+// a real one with ErrInvalidRequest, and a to_date before from_date with
+// ErrInvalidDate. A known type that has nothing to list, one the module has
+// not started included, gives an empty list.
 func (q Querier) Distributions(ctx context.Context, req *types.QueryDistributionsRequest) (*types.QueryDistributionsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	r, err := parseDayRange(req.FromDay, req.ToDay)
+	page, err := q.page(req.Pagination)
 	if err != nil {
 		return nil, err
 	}
-	ds, page, err := q.pagedDistributions(ctx, req.DistributionType, req.Status, r, req.Pagination)
+	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
+		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
+	}
+	statuses, err := distributionStatuses(req.Status)
 	if err != nil {
 		return nil, err
 	}
-	return &types.QueryDistributionsResponse{Distributions: ds, Pagination: page}, nil
+	r, err := parseDayRange(req.FromDate, req.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	ds, pageResp, err := q.pagedDistributions(ctx, req.DistributionType, statuses, r, page)
+	if err != nil {
+		return nil, err
+	}
+	return &types.QueryDistributionsResponse{Distributions: ds, Pagination: pageResp}, nil
 }
 
-// maxUnfinalizedLimit is the most distributions one page of
-// Query/UnfinalizedDistributions returns.
-const maxUnfinalizedLimit = 1000
+// distributionStatuses checks the statuses a request asks for and returns
+// them as a set, nil for none, which selects every status.
+// DISTRIBUTION_STATUS_UNSPECIFIED, or a number that is not a status, is
+// ErrInvalidRequest.
+func distributionStatuses(in []types.DistributionStatus) (map[types.DistributionStatus]bool, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	set := make(map[types.DistributionStatus]bool, len(in))
+	for _, st := range in {
+		if _, ok := types.DistributionStatus_name[int32(st)]; !ok || st == types.DistributionStatus_DISTRIBUTION_STATUS_UNSPECIFIED {
+			return nil, sdkerrors.ErrInvalidRequest.Wrapf("status %d is not a distribution status", int32(st))
+		}
+		set[st] = true
+	}
+	return set, nil
+}
 
-// UnfinalizedDistributions returns, for each type or the one named, its
-// last_finalized_day, its pause, and every distribution after
-// last_finalized_day with its status, round, snapshot height,
-// next_tally_time, approved root and challenge period end. Dates finalize in
-// order, so these are every distribution that can still change; no date to
-// a type's last_finalized_day is read.
+// UnfinalizedDistributions returns every distribution after its type's last
+// finalized date, of every type or the one named, in one flat list by type
+// then date, each with what an app needs to calculate and vote
+// (unfinalized). Dates finalize in order, so these are every distribution
+// that can still change; no date to a type's last_finalized_day is read. A
+// type with nothing unfinalized has no entries; its last finalized date and
+// pause are in DistributionTypes. An unknown type fails with
+// ErrUnknownDistributionType before anything is read; a known one the
+// module has not started gives an empty list.
 //
-// The page runs over the distributions in (type, day) order. Its key is a
-// distribution's store key, as next_key gives it; limit defaults to 100
-// and may not pass 1,000; count_total counts every distribution the query
-// selects. offset and reverse are refused. A type the page reaches is listed
-// even with no distribution on it.
+// The page (page) runs over the distributions in (type, date) order. Its
+// key is a distribution's store key, as next_key gives it; count_total
+// counts every distribution the query selects, and only then is the read
+// carried on past the page. offset and reverse are refused.
 func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryUnfinalizedDistributionsRequest) (*types.QueryUnfinalizedDistributionsResponse, error) {
 	if req == nil {
 		return nil, errEmptyRequest
 	}
-	page := query.PageRequest{}
-	if req.Pagination != nil {
-		page = *req.Pagination
+	page, err := q.page(req.Pagination)
+	if err != nil {
+		return nil, err
+	}
+	if req.DistributionType != "" && !q.defs.Has(req.DistributionType) {
+		return nil, types.ErrUnknownDistributionType.Wrapf("distribution type %q", req.DistributionType)
 	}
 	if page.Offset != 0 || page.Reverse {
 		return nil, sdkerrors.ErrInvalidRequest.Wrap("offset and reverse are not supported")
 	}
-	if page.Limit == 0 {
-		page.Limit = query.DefaultLimit
-	}
-	if page.Limit > maxUnfinalizedLimit {
-		return nil, sdkerrors.ErrInvalidRequest.Wrapf("limit %d is above %d", page.Limit, maxUnfinalizedLimit)
-	}
 	codec := q.Keeper.Distributions.KeyCodec()
-	var from []byte
-	if len(page.Key) != 0 {
+	var from *collections.Pair[string, uint32]
+	if page.Key != nil {
 		n, k, err := codec.Decode(page.Key)
 		if err != nil || n != len(page.Key) {
 			return nil, sdkerrors.ErrInvalidRequest.Wrap("invalid pagination key")
@@ -363,27 +354,14 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		if req.DistributionType != "" && k.K1() != req.DistributionType {
 			return nil, sdkerrors.ErrInvalidRequest.Wrap("pagination key is of another type")
 		}
-		from = page.Key
+		from = &k
 	}
 
-	var states []types.DistributionTypeState
-	if req.DistributionType != "" {
-		s, err := q.Keeper.DistributionTypeStates.Get(ctx, req.DistributionType)
-		switch {
-		case errors.Is(err, collections.ErrNotFound):
-		case err != nil:
-			return nil, err
-		default:
-			states = append(states, s)
-		}
-	} else {
-		var err error
-		if states, err = values(ctx, q.Keeper.DistributionTypeStates); err != nil {
-			return nil, err
-		}
+	states, err := q.typeRecords(ctx, req.DistributionType)
+	if err != nil {
+		return nil, err
 	}
-
-	resp := &types.QueryUnfinalizedDistributionsResponse{}
+	resp := &types.QueryUnfinalizedDistributionsResponse{Distributions: []types.UnfinalizedDistribution{}}
 	var (
 		count   uint64
 		nextKey []byte
@@ -395,25 +373,14 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		}
 		startDay := s.LastFinalizedDay + 1
 		if from != nil {
-			_, k, _ := codec.Decode(from)
-			if k.K1() > s.DistributionType {
+			if from.K1() > s.Id {
 				continue
 			}
-			if k.K1() == s.DistributionType && k.K2() > startDay {
-				startDay = k.K2()
+			if from.K1() == s.Id && from.K2() > startDay {
+				startDay = from.K2()
 			}
 		}
-		rng := collections.NewPrefixedPairRange[string, uint32](s.DistributionType).StartInclusive(startDay)
-		var entry *types.UnfinalizedType
-		if !full {
-			resp.Types = append(resp.Types, types.UnfinalizedType{
-				DistributionType: s.DistributionType,
-				LastFinalizedDay: s.LastFinalizedDay,
-				Pause:            s.Pause,
-				Distributions:    []types.UnfinalizedDistribution{},
-			})
-			entry = &resp.Types[len(resp.Types)-1]
-		}
+		rng := collections.NewPrefixedPairRange[string, uint32](s.Id).StartInclusive(startDay)
 		err := q.Keeper.Distributions.Walk(ctx, rng, func(k collections.Pair[string, uint32], d types.Distribution) (bool, error) {
 			if full {
 				if nextKey == nil {
@@ -433,7 +400,7 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 			if err != nil {
 				return true, err
 			}
-			entry.Distributions = append(entry.Distributions, u)
+			resp.Distributions = append(resp.Distributions, u)
 			count++
 			if count == page.Limit {
 				full = true
@@ -448,25 +415,50 @@ func (q Querier) UnfinalizedDistributions(ctx context.Context, req *types.QueryU
 		}
 	}
 	resp.Pagination = &query.PageResponse{NextKey: nextKey}
-	if page.CountTotal {
+	if page.CountTotal && from == nil {
+		// As the SDK's key pagination: no total after a key.
 		resp.Pagination.Total = count
-		if from != nil {
-			// As the SDK's key pagination: no total after a key.
-			resp.Pagination.Total = 0
-		}
 	}
 	return resp, nil
 }
 
-// unfinalized is one distribution's entry in Query/UnfinalizedDistributions.
-func (q Querier) unfinalized(ctx context.Context, s types.DistributionTypeState, d types.Distribution) (types.UnfinalizedDistribution, error) {
+// typeRecords returns the type record of the one type named, or every type
+// record in id order when none is named. A known type the module has not
+// started yet has no record, so it gives none.
+func (q Querier) typeRecords(ctx context.Context, distributionType string) ([]types.DistributionType, error) {
+	if distributionType == "" {
+		return values(ctx, q.Keeper.DistributionTypes)
+	}
+	s, err := q.Keeper.DistributionTypes.Get(ctx, distributionType)
+	switch {
+	case errors.Is(err, collections.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return []types.DistributionType{s}, nil
+}
+
+// unfinalized is one distribution's entry in Query/UnfinalizedDistributions:
+// its snapshot height, when its current round opened, from the round's
+// record (not set in round 0), and its stored root while it is APPROVED.
+func (q Querier) unfinalized(ctx context.Context, s types.DistributionType, d types.Distribution) (types.UnfinalizedDistribution, error) {
 	u := types.UnfinalizedDistribution{
-		Day:                    d.Day,
+		DistributionType:       d.DistributionType,
+		Date:                   types.DateFromDay(d.Day),
 		Status:                 d.Status,
 		Round:                  d.Round,
-		NextTallyTime:          d.NextTallyTime,
 		ChallengePeriodEndTime: d.ChallengePeriodEndTime,
 		Paused:                 types.IsPaused(s, d.Day),
+	}
+	// The next tally is given only while VOTING: the record keeps the
+	// time of the tally that approved it, which is not a next tally.
+	if d.Status == types.StatusVoting {
+		u.NextTallyTime = d.NextTallyTime
+	}
+	// The root is the distribution's stored one, never worked out here.
+	if d.Status == types.StatusApproved {
+		u.Root = d.Root
 	}
 	snap, err := q.Keeper.Snapshots.Get(ctx, d.Day)
 	switch {
@@ -476,19 +468,25 @@ func (q Querier) unfinalized(ctx context.Context, s types.DistributionTypeState,
 	default:
 		u.SnapshotHeight = snap.Height
 	}
-	if d.Round > 0 && (d.Status == types.StatusApproved) {
+	if d.Round > 0 {
 		r, err := q.Keeper.DistributionRounds.Get(ctx, collections.Join3(d.DistributionType, d.Day, d.Round))
-		if err != nil && !errors.Is(err, collections.ErrNotFound) {
+		switch {
+		case errors.Is(err, collections.ErrNotFound):
+			// The record check reports a round with no record.
+		case err != nil:
 			return u, err
+		default:
+			u.RoundOpenedHeight = r.OpenedHeight
+			opened := r.OpenedTime
+			u.RoundOpenedTime = &opened
 		}
-		u.ApprovedRoot = r.ApprovedRoot
 	}
 	return u, nil
 }
 
 // isPaused reports whether a distribution's date is paused under its type.
 func (q Querier) isPaused(ctx context.Context, d types.Distribution) (bool, error) {
-	s, err := q.DistributionTypeStates.Get(ctx, d.DistributionType)
+	s, err := q.Keeper.DistributionTypes.Get(ctx, d.DistributionType)
 	if err != nil {
 		return false, err
 	}
@@ -498,6 +496,9 @@ func (q Querier) isPaused(ctx context.Context, d types.Distribution) (bool, erro
 // dayRange is an optional inclusive range of days from a request.
 type dayRange struct{ from, to *uint32 }
 
+// parseDayRange reads a request's from_date and to_date, either of them
+// empty for no bound. A malformed date, or a to_date before from_date, is
+// ErrInvalidDate.
 func parseDayRange(from, to string) (dayRange, error) {
 	var r dayRange
 	for _, b := range []struct {
@@ -513,11 +514,21 @@ func parseDayRange(from, to string) (dayRange, error) {
 		}
 		*b.dst = &d
 	}
+	if r.from != nil && r.to != nil && *r.from > *r.to {
+		return dayRange{}, types.ErrInvalidDate.Wrapf("from_date %s is after to_date %s", from, to)
+	}
 	return r, nil
 }
 
-func (r dayRange) bounded() bool { return r.from != nil || r.to != nil }
-
-func (r dayRange) contains(day uint32) bool {
-	return (r.from == nil || day >= *r.from) && (r.to == nil || day <= *r.to)
+// bounds returns the range's first and last days, 0 and the largest day for
+// an open end.
+func (r dayRange) bounds() (uint32, uint32) {
+	lo, hi := uint32(0), uint32(math.MaxUint32)
+	if r.from != nil {
+		lo = *r.from
+	}
+	if r.to != nil {
+		hi = *r.to
+	}
+	return lo, hi
 }

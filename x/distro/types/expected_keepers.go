@@ -81,9 +81,10 @@ type StakingKeeper interface {
 	GetValidator(ctx context.Context, addr sdk.ValAddress) (stakingtypes.Validator, error)
 }
 
-// BankKeeper holds challenge bonds in the module account, returns them and
-// burns slashed ones, and mints what claims pay (D-65). The SDK's bank keeper
-// has these methods as they are.
+// BankKeeper holds challenge bonds in the bond account, distro_bonds,
+// returns them and burns slashed ones (D-226), and mints what claims pay
+// through the distro account (D-65). The SDK's bank keeper has these
+// methods as they are.
 type BankKeeper interface {
 	MintCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
 	// BurnCoins panics, in the SDK's bank keeper, when the stored module
@@ -92,9 +93,9 @@ type BankKeeper interface {
 	BurnCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
 	SendCoinsFromModuleToAccount(ctx context.Context, senderModule string, recipient sdk.AccAddress, amt sdk.Coins) error
 	SendCoinsFromAccountToModule(ctx context.Context, sender sdk.AccAddress, recipientModule string, amt sdk.Coins) error
-	// GetAllBalances is for the check that the module account holds at
-	// least the bonds of the challenges not yet ruled on: InitGenesis and
-	// the challenge invariant.
+	// GetAllBalances is for the check that the bond account holds at least
+	// the bonds of the challenges not yet ruled on: InitGenesis, the
+	// challenge invariant and the audit.
 	GetAllBalances(ctx context.Context, addr sdk.AccAddress) sdk.Coins
 	// BlockedAddr reports whether the bank module refuses to send coins to
 	// an address, as it does to module accounts. A bond is never taken from
@@ -114,9 +115,9 @@ type CommunityPoolKeeper interface {
 	FundCommunityPool(ctx context.Context, amount sdk.Coins, sender sdk.AccAddress) error
 }
 
-// AccountKeeper gives the module account's address and the permissions the
-// app gives it, reads the account stored at an address, and stores the
-// module account. The SDK's account keeper has these methods as they are.
+// AccountKeeper gives the module accounts' addresses and the permissions the
+// app gives them, reads the account stored at an address, and stores the
+// module accounts. The SDK's account keeper has these methods as they are.
 type AccountKeeper interface {
 	// GetModuleAddressAndPermissions returns the address and permissions in
 	// the app's module account permission map, and a nil address for a
@@ -133,6 +134,10 @@ type AccountKeeper interface {
 	// stored at the address is not a module account, so InitGenesis checks
 	// the stored account (GetAccount) before calling it.
 	GetModuleAccount(ctx context.Context, moduleName string) sdk.ModuleAccountI
+	// SetAccount stores an account. InitGenesis uses it to turn an account
+	// stored at the bond account's address that is not the bond account
+	// into it, with the same account number.
+	SetAccount(ctx context.Context, acc sdk.AccountI)
 }
 
 // BondKeepers are the keepers challenge bonds need: Bank and Account are

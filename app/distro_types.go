@@ -47,9 +47,9 @@ func DistroConfig() distrotypes.Config {
 			Weights:            []distrotypes.LicenseWeight{{LicenseType: DistroLicenseType, Weight: math.LegacyOneDec()}},
 			MaxWeightPerHolder: math.LegacyZeroDec(),
 		},
-		Validator:   &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold},
-		Stakeholder: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-		Trusted:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Validator:       &distrotypes.VoterGroup{Enabled: true, Threshold: DistroThreshold},
+		Stakeholder:     &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		TrustedOperator: &distrotypes.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
 	}
 	return c
 }
@@ -113,12 +113,20 @@ func DistroAlgorithms() []distrotypes.Algorithm {
 	}}
 }
 
-// DistroTreeFormats is this app's SDK Tree Format version for each date
-// (D-173): version 1 for every date, the only version the module supports
-// today. Which version a date uses is in each network's code and changes
-// only with a software upgrade; an upgrade that schedules a new version
-// should start it far enough ahead for operators to update their apps.
-var DistroTreeFormats = distrotypes.OneTreeFormat(1)
+// DistroTreeFormats is this app's list of SDK Tree Format versions (D-173):
+// version 1 from DistroStartDate, the first date the module handles, and the
+// only version the module supports today. Which version a date uses is in
+// each network's code and changes only with a software upgrade, which adds
+// an entry with a later effective date and never removes one; an upgrade
+// that schedules a new version should start it far enough ahead for
+// operators to update their apps.
+func DistroTreeFormats() distrotypes.TreeFormats {
+	start, err := distrotypes.DayFromDate(DistroStartDate)
+	if err != nil {
+		panic(fmt.Sprintf("invalid distro start date %q: %s", DistroStartDate, err))
+	}
+	return distrotypes.TreeFormats{{Number: 1, EffectiveDay: start}}
+}
 
 // distroAlgorithms is what NewApp passes the distro keeper:
 // DistroAlgorithms. Tests that need types or reward types of their own in

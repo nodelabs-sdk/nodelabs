@@ -31,7 +31,7 @@ const (
 
 // metricsExtra are names the module records that metrics.go does not name:
 // the SDK's own, recorded with the module's label.
-var metricsExtra = []string{"begin_blocker"}
+var metricsExtra = []string{"begin_blocker", "end_blocker"}
 
 // readmeMetric is a row of the README's Metrics table: its Prometheus type
 // and its label keys, sorted.

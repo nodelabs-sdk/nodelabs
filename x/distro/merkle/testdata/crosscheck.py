@@ -184,13 +184,13 @@ def totals_hash(totals):
 def summary_leaf(inp):
     # The distribution summary leaf, at offsets 0, 32, ..., 352 (D-172,
     # FB-2; no source data hash, FB-5).
-    if inp["tree_format_version"] != TREE_FORMAT_VERSION:
+    if inp["tree_format"] != TREE_FORMAT_VERSION:
         raise Rejected("unsupported_format_version")
     if "source_data_hash" in inp:
         raise Rejected("source_data_hash is not a field of format 1")
     fields = [
         leaf_type_word(LEAF_SUMMARY),                         # 0
-        uint256(inp["tree_format_version"]),                  # 32
+        uint256(inp["tree_format"]),                  # 32
         id_word(inp["chain_id"]),                             # 64
         type_id_word(inp["distribution_type"]),               # 96
         uint256(inp["day"]),                                  # 128

@@ -328,20 +328,16 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   # Grant the owner every distro action, so a fresh testnet can review and
   # rule on challenges, extend a challenge period, pause, resume and reset a
   # type's dates, and add and remove trusted operators without a
-  # grant-access tx first. The scoped actions are granted for each
-  # distribution type the binary defines (app/distro_types.go: network and
-  # staking); the trusted-members actions are module-wide, so their scope is
-  # empty. Wallet holds are a network's own code, not the module's.
+  # grant-access tx first. The module's actions take no scope: each covers
+  # every distribution type, so every grant's scope is empty. Wallet holds
+  # are a network's own code, not the module's.
   jq --arg owner "$LICENSES_OWNER" '
-    .app_state["distro"]["grants"] = (
-      [ ("network", "staking") as $type
-        | ("distribution.pause", "distribution.resume", "distribution.reset",
-           "distribution.votes.raise_limit", "challenge.review", "challenge.uphold",
-           "challenge.reject", "challenge.close", "challenge.extend") as $action
-        | { grantee: $owner, action: $action, scope: $type } ]
-      + [ ("trusted.operators.add", "trusted.operators.remove") as $action
-        | { grantee: $owner, action: $action, scope: "" } ]
-    )
+    .app_state["distro"]["grants"] = [
+      ("distribution.pause", "distribution.resume", "distribution.reset",
+       "challenge.review", "challenge.uphold", "challenge.reject",
+       "challenge.close", "challenge.extend",
+       "trusted.operators.add", "trusted.operators.remove") as $action
+      | { grantee: $owner, action: $action, scope: "" } ]
   ' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
   if [ -n "$DISTRO_VOTING_PERIOD_HOURS" ]; then
     jq --arg d "$((DISTRO_VOTING_PERIOD_HOURS * 3600))s" '.app_state["distro"]["params"]["approval"]["voting_period"]=$d' "$GENESIS" > "$TMP_GENESIS" && mv "$TMP_GENESIS" "$GENESIS"
@@ -393,7 +389,11 @@ if [[ "$overwrite" == "y" || "$overwrite" == "Y" ]]; then
   sed -i.bak "s/evm-chain-id = .*/evm-chain-id = ${EVM_CHAINID}/" "$APP_TOML"
 
   # Enable APIs and Swagger
-  sed -i.bak 's/prometheus-retention-time  = "0"/prometheus-retention-time  = "1000000000000"/g' "$APP_TOML"
+  # Turns on the Prometheus output of the module metrics at
+  # http://localhost:1317/metrics?format=prometheus. app.toml writes the value
+  # as a bare number, prometheus-retention-time = 0; any value above 0 turns
+  # the output on.
+  sed -i.bak -E 's/^prometheus-retention-time *= *"?0"?$/prometheus-retention-time = 1000000000000/' "$APP_TOML"
   sed -i.bak 's/enabled = false/enabled = true/g' "$APP_TOML"
   sed -i.bak 's/enable = false/enable = true/g' "$APP_TOML"
   sed -i.bak 's/swagger = false/swagger = true/g' "$APP_TOML"

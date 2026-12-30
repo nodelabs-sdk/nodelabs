@@ -3,37 +3,40 @@ package types
 import (
 	"bytes"
 	"fmt"
+	"slices"
 
 	"cosmossdk.io/math"
 
-	accesstypes "github.com/nodelabs-sdk/nodelabs/access/types"
+	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
 )
 
-// validateTallies checks the root tallies, tally records and round records
-// against the distributions, votes and voted roots, as the tally writes them:
+// validateTallies checks the root tallies, tallies and round records against
+// the distributions, votes and candidate roots, as the tally writes them:
 //
-//   - a tally record and its root tallies belong to a round from 1 to its
+//   - a tally and its root tallies belong to a round from 1 to its
 //     distribution's current one (a reset keeps the ended round's, Q-46),
-//     no earlier than the round opened and no later than it was reset; the
-//     root tallies are those of the record (one per root it counted, their
-//     votes adding up to the votes it counted) and each root has a voted
-//     root;
-//   - a record that approved is its round's approval: the same height and
-//     time as the round record's; a round that was approved has one. One
-//     that did not approve belongs to a round not approved, and if that is
-//     the current round of a VOTING distribution, its next tally is after
-//     it;
+//     no earlier than the round opened and no later than it was reset; each
+//     root tally belongs to a round with a tally, has a candidate root, and has
+//     weight in a group the tally had enabled (a root with none is left
+//     out);
+//   - a tally has approved set exactly when its approved_root is set, and
+//     exactly when its round's approved_root is set: then the two roots are
+//     the same, the tally has its round's approval height and time, and it
+//     names no blocked root or reason. blocked_root is set exactly when
+//     blocked_reasons has a reason other than voter_groups_invalid, which is
+//     then the only reason. A tally that approved nothing on the current
+//     round of a VOTING distribution has its next tally after it;
 //   - every round that was approved, an ended one included, has its
-//     approving record and the voted root of its approved root, which
-//     states the date's recorded snapshot height while the approval stands
-//     (the current round of a date APPROVED or later), and repeats in its
-//     approved tally
-//     the approving record, the approved root's tally, which meets every
-//     enabled group (D-22), and the trusted members with those who voted
-//     for the root; a distribution that carries its current round's
-//     approval (APPROVED or later, or STALE from APPROVED) carries the voted
-//     root's values. Which rounds have records is checked by
-//     validateRoundRecords.
+//     approving tally and the candidate root of its approved root, which states
+//     the date's recorded snapshot height while the approval stands (the
+//     current round of a date APPROVED or later), and the root tally of its
+//     approved root, which meets every threshold of the tally against the
+//     tally's total eligible weights (D-22);
+//   - a distribution APPROVED or later matches its approved root
+//     (ApprovedRootMismatch): its root is the round's approved root, its
+//     halves join to it, and its summary is the candidate root's.
+//
+// Which rounds have records is checked by validateRoundRecords.
 func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) error {
 	snapshotHeights := make(map[uint32]int64, len(gs.Snapshots))
 	for _, s := range gs.Snapshots {
@@ -49,64 +52,55 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 	current := func(what, typ string, day, round uint32) (Distribution, error) {
 		return roundOfDistribution(dists, what, typ, day, round)
 	}
-	voted := map[roundKey]map[string]VotedRoot{}
-	for _, r := range gs.VotedRoots {
+	voted := map[roundKey]map[string]CandidateRoot{}
+	for _, r := range gs.CandidateRoots {
 		k := roundKey{r.DistributionType, r.Day, r.Round}
 		if voted[k] == nil {
-			voted[k] = map[string]VotedRoot{}
+			voted[k] = map[string]CandidateRoot{}
 		}
 		voted[k][string(r.Root)] = r
 	}
 
-	records := map[roundKey]TallyRecord{}
-	for _, r := range gs.TallyRecords {
-		k := roundKey{r.DistributionType, r.Day, r.Round}
-		if _, dup := records[k]; dup {
-			return fmt.Errorf("tally record %s %s round %d listed twice", r.DistributionType, DateFromDay(r.Day), r.Round)
+	tallies := map[roundKey]Tally{}
+	for _, t := range gs.Tallies {
+		k := roundKey{t.DistributionType, t.Day, t.Round}
+		if _, dup := tallies[k]; dup {
+			return fmt.Errorf("tally %s %s round %d listed twice", t.DistributionType, DateFromDay(t.Day), t.Round)
 		}
-		records[k] = r
-		d, err := current("tally record", r.DistributionType, r.Day, r.Round)
+		tallies[k] = t
+		d, err := current("tally", t.DistributionType, t.Day, t.Round)
 		if err != nil {
 			return err
 		}
-		if err := validateTallyRecord(r, d, rounds[k]); err != nil {
-			return fmt.Errorf("tally record %s %s round %d: %w", r.DistributionType, DateFromDay(r.Day), r.Round, err)
+		if err := validateTally(t, d, rounds[k]); err != nil {
+			return fmt.Errorf("tally %s %s round %d: %w", t.DistributionType, DateFromDay(t.Day), t.Round, err)
 		}
 	}
 
-	type tallyKey struct {
+	type rootKey struct {
 		roundKey
 		root string
 	}
-	tallies := map[tallyKey]RootTally{}
-	votesByRound := map[roundKey]uint64{}
-	rootsByRound := map[roundKey]uint64{}
+	rootTallies := map[rootKey]RootTally{}
 	for _, t := range gs.RootTallies {
 		rk := roundKey{t.DistributionType, t.Day, t.Round}
-		k := tallyKey{rk, string(t.Root)}
-		if _, dup := tallies[k]; dup {
+		k := rootKey{rk, string(t.Root)}
+		if _, dup := rootTallies[k]; dup {
 			return fmt.Errorf("root tally %s %s round %d root %X listed twice", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
 		}
-		tallies[k] = t
+		rootTallies[k] = t
 		if _, err := current("root tally", t.DistributionType, t.Day, t.Round); err != nil {
 			return err
 		}
-		if _, ok := records[rk]; !ok {
-			return fmt.Errorf("root tally %s %s round %d root %X: no tally record for its round", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
+		tally, ok := tallies[rk]
+		if !ok {
+			return fmt.Errorf("root tally %s %s round %d root %X: no tally for its round", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
 		}
 		if _, ok := voted[rk][string(t.Root)]; !ok {
-			return fmt.Errorf("root tally %s %s round %d root %X: no voted root for its root", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
+			return fmt.Errorf("root tally %s %s round %d root %X: no candidate root for its root", t.DistributionType, DateFromDay(t.Day), t.Round, t.Root)
 		}
-		if err := validateRootTallyAmounts(t); err != nil {
+		if err := validateRootTallyAmounts(t, tally.VoterGroups); err != nil {
 			return fmt.Errorf("root tally %s %s root %X: %w", t.DistributionType, DateFromDay(t.Day), t.Root, err)
-		}
-		votesByRound[rk] += t.Votes
-		rootsByRound[rk]++
-	}
-	for k, r := range records {
-		if r.VotesCounted != votesByRound[k] || r.Roots != rootsByRound[k] {
-			return fmt.Errorf("tally record %s %s round %d counts %d votes for %d roots, its root tallies %d votes for %d roots",
-				k.typ, DateFromDay(k.day), k.round, r.VotesCounted, r.Roots, votesByRound[k], rootsByRound[k])
 		}
 	}
 
@@ -120,20 +114,15 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		d := dists[r.DistributionType][r.Day]
 		where := fmt.Sprintf("approved round %d of %s %s", r.Round, d.DistributionType, DateFromDay(d.Day))
 		// validateDistribution and validateRoundRecords checked the
-		// approval's fields. A record of this round that approved nothing
-		// was refused above.
-		rec, ok := records[k]
-		if !ok {
-			return fmt.Errorf("%s has no tally record that approved it", where)
+		// approval's fields; validateTally that a tally of this round names
+		// the round's approved root.
+		tally, ok := tallies[k]
+		if !ok || !tally.Approved {
+			return fmt.Errorf("%s has no tally that approved it", where)
 		}
 		s, ok := voted[k][string(r.ApprovedRoot)]
 		if !ok {
-			return fmt.Errorf("%s has no voted root for its approved root", where)
-		}
-		if r.Round == d.Round && carriesApproval(d, r) {
-			if !bytes.Equal(s.SummaryRoot, d.SummaryRoot) || !bytes.Equal(s.RewardsRoot, d.RewardsRoot) || !summaryEqual(s.Summary, d.Summary) {
-				return fmt.Errorf("%s does not carry its voted root's values", where)
-			}
+			return fmt.Errorf("%s has no candidate root for its approved root", where)
 		}
 		// A root whose summary states another snapshot height never
 		// qualifies (D-5). Compared only for an approval that still stands,
@@ -147,131 +136,188 @@ func (gs GenesisState) validateTallies(rounds map[roundKey]DistributionRound) er
 		if r.Round == d.Round && d.Status.ApprovedOrLater() && s.Summary.SnapshotHeight != snapshotHeights[d.Day] {
 			return fmt.Errorf("%s states snapshot height %d, not the recorded %d", where, s.Summary.SnapshotHeight, snapshotHeights[d.Day])
 		}
-		t, ok := tallies[tallyKey{k, string(r.ApprovedRoot)}]
+		t, ok := rootTallies[rootKey{k, string(r.ApprovedRoot)}]
 		if !ok {
 			return fmt.Errorf("%s has no root tally for its root", where)
 		}
-		if err := validateApprovedTally(*r.ApprovedTally, rec, t); err != nil {
-			return fmt.Errorf("round record of %s: %w", where, err)
+		if !tally.VoterGroups.RootMeets(t) {
+			return fmt.Errorf("%s: the approved root's tally does not meet every threshold of its tally", where)
+		}
+	}
+	// The distribution's root, halves and summary against the approved root
+	// (Technical reference 3, "Matching the approved root").
+	for _, d := range gs.Distributions {
+		if !d.Status.ApprovedOrLater() {
+			continue
+		}
+		k := roundKey{d.DistributionType, d.Day, d.Round}
+		r := rounds[k]
+		var vr *CandidateRoot
+		if v, ok := voted[k][string(r.ApprovedRoot)]; ok {
+			vr = &v
+		}
+		if fields := ApprovedRootMismatch(d, r, vr); fields != "" {
+			return ErrApprovedRootMismatch.Wrapf("distribution %s %s does not match its approved root (%s)", d.DistributionType, DateFromDay(d.Day), fields)
 		}
 	}
 	return nil
 }
 
-// validateTallyRecord checks a tally record against its distribution and the
-// round record of its round.
-func validateTallyRecord(r TallyRecord, d Distribution, round DistributionRound) error {
-	if r.Height < 1 || r.Time.Before(round.OpenedTime) {
+// CheckTally is the check genesis validation makes of a tally against its
+// distribution and the round record of its round (validateTally), for the
+// audit (Technical reference 13, tally_mismatch).
+func CheckTally(t Tally, d Distribution, round DistributionRound) error {
+	return validateTally(t, d, round)
+}
+
+// validateTally checks a tally against its distribution and the round
+// record of its round.
+func validateTally(t Tally, d Distribution, round DistributionRound) error {
+	if t.Height < 1 || t.Time.Before(round.OpenedTime) {
 		return fmt.Errorf("height must be at least 1 and time no earlier than the round opened")
 	}
-	if round.ResetHeight != 0 && r.Time.After(round.ResetTime) {
+	if TimeBefore(round.ResetTime, &t.Time) {
 		return fmt.Errorf("recorded after its round was reset")
 	}
-	if err := validateEligible(r.Eligible()); err != nil {
+	if err := validateTallyVoterGroups(t.VoterGroups); err != nil {
 		return err
 	}
-	// Every tally records all four groups: the configuration it read has
-	// them all (D-202), and so did every earlier one, whose groups were
-	// always written. A record without one is refused before anything reads
-	// its groups.
-	if err := r.Groups.CheckDefined(); err != nil {
-		return fmt.Errorf("its groups: %w", err)
+	invalid := slices.Contains(t.BlockedReasons, TallyVoterGroupsInvalid)
+	for i, reason := range t.BlockedReasons {
+		if !slices.Contains(tallyBlockedReasons, reason) {
+			return fmt.Errorf("blocked reason %q is not one a tally gives", reason)
+		}
+		if slices.Contains(t.BlockedReasons[:i], reason) {
+			return fmt.Errorf("blocked reason %q is listed twice", reason)
+		}
 	}
-	if got := ValidateVoterGroupSettings(r.Groups) == nil; got != r.GroupsValid {
-		return fmt.Errorf("groups_valid is %t but the recorded groups say %t", r.GroupsValid, got)
+	if invalid && len(t.BlockedReasons) != 1 {
+		return fmt.Errorf("%s is the only reason when it is given", TallyVoterGroupsInvalid)
 	}
-	if r.Approved {
-		if !r.GroupsValid {
-			return fmt.Errorf("approved with invalid groups")
+	if !invalid && !t.VoterGroups.followRule() {
+		return fmt.Errorf("%s is not given, but its voter groups break the voter-group rule: some group enabled, each enabled group's threshold in (0.5, 1]", TallyVoterGroupsInvalid)
+	}
+	if (len(t.ApprovedRoot) != 0 && len(t.ApprovedRoot) != merkle.WordSize) || (len(t.BlockedRoot) != 0 && len(t.BlockedRoot) != merkle.WordSize) {
+		return fmt.Errorf("approved_root and blocked_root are %d bytes when set", merkle.WordSize)
+	}
+	if blocked := len(t.BlockedReasons) > 0 && !invalid; blocked != (len(t.BlockedRoot) != 0) {
+		return fmt.Errorf("blocked_root is set exactly when blocked_reasons has a reason other than %s", TallyVoterGroupsInvalid)
+	}
+	if t.Approved != (len(t.ApprovedRoot) != 0) {
+		return fmt.Errorf("approved is set exactly when approved_root is")
+	}
+	if t.Approved {
+		if len(t.BlockedRoot) != 0 || len(t.BlockedReasons) != 0 {
+			return fmt.Errorf("approved, with a blocked root or reason")
 		}
 		// A distribution that is not APPROVED has a round record with
-		// approved_height 0, and the record's height is at least 1, so the
+		// approved_height 0, and the tally's height is at least 1, so the
 		// height covers its status.
-		if r.Height != round.ApprovedHeight || !r.Time.Equal(round.ApprovedTime) {
+		if t.Height != round.ApprovedHeight || round.ApprovedTime == nil || !t.Time.Equal(*round.ApprovedTime) {
 			return fmt.Errorf("approved, but is not its round's approval")
+		}
+		if !bytes.Equal(t.ApprovedRoot, round.ApprovedRoot) {
+			return fmt.Errorf("approved_root %X is not its round's approved_root %X", t.ApprovedRoot, round.ApprovedRoot)
 		}
 		return nil
 	}
 	if roundApprovalSet(round) {
 		return fmt.Errorf("approved nothing, but its round was approved")
 	}
-	if r.Round != d.Round || d.Status != StatusVoting {
+	if t.Round != d.Round || d.Status != StatusVoting {
 		// An ended round, or one an uphold made stale: its next tally is no
 		// longer due.
 		return nil
 	}
 	// A tally that approves nothing sets the next tally at least a minute
 	// later.
-	if !d.NextTallyTime.After(r.Time) {
+	if d.NextTallyTime == nil || !d.NextTallyTime.After(t.Time) {
 		return fmt.Errorf("approved nothing, but its distribution's next tally is not after it")
 	}
 	return nil
 }
 
-// validateApprovedTally checks a round record's approved tally against the
-// approving tally record and the approved root's tally.
-func validateApprovedTally(a ApprovedTally, rec TallyRecord, t RootTally) error {
-	if !tallyRecordEqual(a.Tally, rec) {
-		return fmt.Errorf("does not repeat the approving tally record")
-	}
-	if !rootTallyEqual(a.RootTally, t) {
-		return fmt.Errorf("does not repeat the approved root's tally")
-	}
-	if !RootMeetsGroups(a.RootTally, a.Tally.Eligible(), a.Tally.Groups) {
-		return fmt.Errorf("the approved root's tally does not meet every enabled group")
-	}
-	if uint64(len(a.TrustedMembers)) != a.Tally.TrustedMemberCount {
-		return fmt.Errorf("trusted_members lists %d members, the eligible total is %d", len(a.TrustedMembers), a.Tally.TrustedMemberCount)
-	}
-	set := make(map[string]bool, len(a.TrustedMembers))
-	for _, m := range a.TrustedMembers {
-		if err := accesstypes.ValidateCanonicalAddress("trusted_members member", m); err != nil {
-			return err
-		}
-		if set[m] {
-			return fmt.Errorf("trusted_members lists %s twice", m)
-		}
-		set[m] = true
-	}
-	seen := map[string]bool{}
-	for _, m := range a.TrustedVoters {
-		if !set[m] || seen[m] {
-			return fmt.Errorf("trusted_voters names %s, which is not a member or is listed twice", m)
-		}
-		seen[m] = true
-	}
-	if uint64(len(a.TrustedVoters)) != a.RootTally.TrustedVotes {
-		return fmt.Errorf("trusted_voters names %d members, the root's tally counts %d", len(a.TrustedVoters), a.RootTally.TrustedVotes)
-	}
-	return nil
+// tallyBlockedReasons are the reasons a tally can list, in the order the
+// Technical reference lists them.
+var tallyBlockedReasons = []string{
+	TallyVoterGroupsInvalid, TallyCandidateRootMismatch, TallySnapshotMismatch, TallyTreeFormatMismatch,
+	TallyAlgorithmMismatch, TallyOverAllocation, TallySummaryCheck, TallyLimitsUnavailable,
 }
 
-func validateEligible(e EligibleTotals) error {
-	if e.LicenseWeight.IsNil() || e.LicenseWeight.IsNegative() {
-		return fmt.Errorf("eligible totals must be set and not negative")
+// validateTallyVoterGroups checks the groups a tally stored: each threshold
+// and total eligible weight set and not negative, and the license group's
+// cap and weights too.
+func validateTallyVoterGroups(g TallyVoterGroups) error {
+	if l := g.License; l != nil {
+		if !decSetNonNegative(l.Threshold) || !decSetNonNegative(l.TotalEligibleWeight) || !decSetNonNegative(l.MaxWeightPerHolder) {
+			return fmt.Errorf("voter_groups.license: threshold, total_eligible_weight and max_weight_per_holder must be set and not negative")
+		}
+		for _, w := range l.Weights {
+			if w.LicenseType == "" || !decSetNonNegative(w.Weight) {
+				return fmt.Errorf("voter_groups.license: each weight names a license type and is not negative")
+			}
+		}
 	}
-	for _, a := range []math.Int{e.ValidatorPower, e.Stake} {
-		if a.IsNil() || a.IsNegative() {
-			return fmt.Errorf("eligible totals must be set and not negative")
+	for _, ng := range []struct {
+		name string
+		g    *TallyVoterGroup
+	}{{"validator", g.Validator}, {"stakeholder", g.Stakeholder}, {"trusted_operator", g.TrustedOperator}} {
+		if ng.g == nil {
+			continue
+		}
+		if !decSetNonNegative(ng.g.Threshold) || ng.g.TotalEligibleWeight.IsNil() || ng.g.TotalEligibleWeight.IsNegative() {
+			return fmt.Errorf("voter_groups.%s: threshold and total_eligible_weight must be set and not negative", ng.name)
 		}
 	}
 	return nil
 }
 
-func validateRootTallyAmounts(t RootTally) error {
-	if t.Votes == 0 {
+// followRule reports whether the groups a tally stored follow the parts of
+// the voter-group rule (D-121, D-156) a tally keeps: some group is enabled,
+// and each enabled group's threshold is in (0.5, 1]. A tally the rule held
+// back gives voter_groups_invalid.
+func (g TallyVoterGroups) followRule() bool {
+	if !g.Any() {
+		return false
+	}
+	if g.License != nil && !ThresholdInRange(g.License.Threshold) {
+		return false
+	}
+	for _, v := range []*TallyVoterGroup{g.Validator, g.Stakeholder, g.TrustedOperator} {
+		if v != nil && !ThresholdInRange(v.Threshold) {
+			return false
+		}
+	}
+	return true
+}
+
+func decSetNonNegative(d math.LegacyDec) bool { return !d.IsNil() && !d.IsNegative() }
+
+// validateRootTallyAmounts checks a root tally's counts and weights: at least
+// one vote, every weight set and not negative, no more trusted operators
+// than votes, no weight in a group the tally had disabled, and some weight
+// in one it had enabled.
+func validateRootTallyAmounts(t RootTally, g TallyVoterGroups) error {
+	if t.VoteCount == 0 {
 		return fmt.Errorf("a root tally has at least one counted vote")
 	}
 	if t.LicenseWeight.IsNil() || t.LicenseWeight.IsNegative() {
-		return fmt.Errorf("totals must be set and not negative")
+		return fmt.Errorf("weights must be set and not negative")
 	}
-	for _, a := range []math.Int{t.ValidatorPower, t.Stake} {
+	for _, a := range []math.Int{t.ValidatorWeight, t.StakeholderWeight, t.TrustedOperatorWeight} {
 		if a.IsNil() || a.IsNegative() {
-			return fmt.Errorf("totals must be set and not negative")
+			return fmt.Errorf("weights must be set and not negative")
 		}
 	}
-	if t.TrustedVotes > t.Votes {
-		return fmt.Errorf("more trusted votes than votes")
+	if t.TrustedOperatorWeight.GT(math.NewInt(int64(t.VoteCount))) {
+		return fmt.Errorf("more trusted operators than votes")
+	}
+	if (g.License == nil && !t.LicenseWeight.IsZero()) || (g.Validator == nil && !t.ValidatorWeight.IsZero()) ||
+		(g.Stakeholder == nil && !t.StakeholderWeight.IsZero()) || (g.TrustedOperator == nil && !t.TrustedOperatorWeight.IsZero()) {
+		return fmt.Errorf("weight in a voter group its tally had disabled")
+	}
+	if !g.HasWeight(t) {
+		return fmt.Errorf("no weight in any voter group its tally had enabled: such a root is left out")
 	}
 	return nil
 }
@@ -283,61 +329,16 @@ func intEqual(a, b math.Int) bool {
 	return a.Equal(b)
 }
 
-func decEqual(a, b math.LegacyDec) bool {
-	if a.IsNil() || b.IsNil() {
-		return (a.IsNil() || a.IsZero()) && (b.IsNil() || b.IsZero())
-	}
-	return a.Equal(b)
-}
-
-func groupEqual(a, b *VoterGroup) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return a.Enabled == b.Enabled && decEqual(a.Threshold, b.Threshold)
-}
-
-func groupsEqual(a, b VoterGroups) bool {
-	if a.License == nil || b.License == nil {
-		return a.License == nil && b.License == nil &&
-			groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
-	}
-	la, lb := a.License.LicenseGroupSettings(), b.License.LicenseGroupSettings()
-	if !groupEqual(&la, &lb) ||
-		!decEqual(a.License.MaxWeightPerHolder, b.License.MaxWeightPerHolder) || len(a.License.Weights) != len(b.License.Weights) {
-		return false
-	}
-	for i := range a.License.Weights {
-		if a.License.Weights[i].LicenseType != b.License.Weights[i].LicenseType || !decEqual(a.License.Weights[i].Weight, b.License.Weights[i].Weight) {
-			return false
-		}
-	}
-	return groupEqual(a.Validator, b.Validator) && groupEqual(a.Trusted, b.Trusted) && groupEqual(a.Stakeholder, b.Stakeholder)
-}
-
-func tallyRecordEqual(a, b TallyRecord) bool {
-	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && a.Height == b.Height &&
-		a.Time.Equal(b.Time) && decEqual(a.EligibleLicenseWeight, b.EligibleLicenseWeight) &&
-		intEqual(a.EligibleValidatorPower, b.EligibleValidatorPower) && intEqual(a.EligibleStake, b.EligibleStake) &&
-		a.TrustedMemberCount == b.TrustedMemberCount && groupsEqual(a.Groups, b.Groups) && a.Approved == b.Approved &&
-		a.GroupsValid == b.GroupsValid && a.Roots == b.Roots && a.VotesCounted == b.VotesCounted && a.VotesSkipped == b.VotesSkipped
-}
-
-func rootTallyEqual(a, b RootTally) bool {
-	return a.DistributionType == b.DistributionType && a.Day == b.Day && a.Round == b.Round && bytes.Equal(a.Root, b.Root) &&
-		a.Votes == b.Votes && a.TrustedVotes == b.TrustedVotes && decEqual(a.LicenseWeight, b.LicenseWeight) &&
-		intEqual(a.ValidatorPower, b.ValidatorPower) && intEqual(a.Stake, b.Stake)
-}
-
-// summaryEqual reports whether two summaries carry the same values, the
-// reward denomination included: an approved distribution carries its voted
-// root's denomination, and an unapproved one none (summaryUnset). Genesis
-// does not compare a record's denomination with the coded reward_denom,
-// because an upgrade that changes the denomination leaves earlier records in
-// the old one, and a claim on them fails (D-146, ErrRewardDenomMismatch).
-func summaryEqual(a, b DistributionSummary) bool {
+// SummaryEqual reports whether two summaries carry the same values, field
+// by field, the reward denomination and the order of the reward-type totals
+// included: a distribution's summary is copied from its approved root's
+// candidate root at approval, so the two are the same. Genesis does not compare
+// a record's denomination with the coded reward_denom, because an upgrade
+// that changes the denomination leaves earlier records in the old one, and
+// a claim on them fails (D-146, ErrRewardDenomMismatch).
+func SummaryEqual(a, b DistributionSummary) bool {
 	if a.RewardCount != b.RewardCount || a.RewardDenom != b.RewardDenom || !intEqual(a.RewardTotal, b.RewardTotal) ||
-		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormatVersion != b.TreeFormatVersion ||
+		a.Algorithm != b.Algorithm || a.SnapshotHeight != b.SnapshotHeight || a.TreeFormat != b.TreeFormat ||
 		a.SummaryLeafCount != b.SummaryLeafCount || len(a.RewardTypeTotals) != len(b.RewardTypeTotals) {
 		return false
 	}
@@ -347,4 +348,16 @@ func summaryEqual(a, b DistributionSummary) bool {
 		}
 	}
 	return true
+}
+
+// FirstTallyBlockedReason is the first of reasons in the order the Technical
+// reference lists a tally's blocked reasons (tallyBlockedReasons), whatever
+// order reasons has; "" when reasons has none of them.
+func FirstTallyBlockedReason(reasons []string) string {
+	for _, r := range tallyBlockedReasons {
+		if slices.Contains(reasons, r) {
+			return r
+		}
+	}
+	return ""
 }

@@ -43,7 +43,7 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 	lc.trees["2026-11-14"], lc.trees["2026-11-15"] = tr14, tr15
 	lc.run(t, at(t, "2026-11-15T00:00:02Z"), at(t, "2026-11-20T10:00:00Z"), time.Hour, nil)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
-	require.Equal(t, at(t, "2026-11-21T00:00:02Z"), lc.dist(t, "2026-11-14").ChallengePeriodEndTime)
+	requireTime(t, at(t, "2026-11-21T00:00:02Z"), lc.dist(t, "2026-11-14").ChallengePeriodEndTime)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-15").Status)
 	ctx := lc.tx(t, "2026-11-20T10:00:00Z")
 	lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-15"))
@@ -63,8 +63,8 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 	_, err = lc.ms.Claim(ctx, tr14.claim(alice, 0))
 	require.NoError(t, err, "1: Alice's Nov 14 claim")
 	require.Equal(t, tr14.specs[0].amount, balance(lc.Fixture, alice))
-	require.ErrorIs(t, lc.reset(ctx, "2026-11-14", "typo"), types.ErrDistributionFinalized, "2: Nov 14 is not stale")
-	require.NoError(t, lc.reset(ctx, "2026-11-15", "fixed"), "3: Nov 15 back to waiting")
+	require.ErrorIs(t, lc.reset(ctx, "2026-11-14"), types.ErrDistributionFinalized, "2: Nov 14 is not stale")
+	require.NoError(t, lc.reset(ctx, "2026-11-15"), "3: Nov 15 back to waiting")
 	require.Equal(t, types.StatusWaiting, lc.dist(t, "2026-11-15").Status)
 	_, err = lc.ms.Claim(ctx, tr15.claim(bob, 0))
 	require.ErrorIs(t, err, types.ErrDistributionNotFinalized, "4: Bob's Nov 15 claim")
@@ -73,8 +73,8 @@ func TestScenarioClaimsAndResetSameBlock(t *testing.T) {
 }
 
 // The reset's third check (Technical reference 7.5): a STALE date with a
-// claim chunk is refused with ErrClaimsPaid, even with leaves_claimed and
-// amount_claimed 0. A finalized date can never be stale, so this is a second
+// claim chunk is refused with ErrClaimsPaid, though it has no claims
+// record. A finalized date can never be stale, so this is a second
 // line of defence; the chunk is written by hand.
 func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	lc, second := staleFromApproved(t)
@@ -83,12 +83,12 @@ func TestResetRefusesDateWithClaimChunk(t *testing.T) {
 	bits[0] = 1
 	require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, key, types.ClaimChunk{DistributionType: "network", Day: day(t, "2026-12-03"), Chunk: 7, Bits: bits}))
 	ctx := lc.tx(t, "2026-12-08T11:00:00Z")
-	err := lc.reset(ctx, "2026-12-03", "fixed")
+	err := lc.reset(ctx, "2026-12-03")
 	require.ErrorIs(t, err, types.ErrClaimsPaid)
 	require.ErrorContains(t, err, "has a claim chunk")
 	require.NoError(t, lc.Keeper.ClaimChunks.Remove(lc.Ctx, key))
 	// Without it the next check, the open challenge, is reached.
-	require.ErrorIs(t, lc.reset(ctx, "2026-12-03", "fixed"), types.ErrChallengesOpen)
+	require.ErrorIs(t, lc.reset(ctx, "2026-12-03"), types.ErrChallengesOpen)
 	_ = second
 }
 
@@ -132,13 +132,13 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 	res, err := lc.claim(t, "2026-11-27T11:31:30Z", tr18.claim(b, 1))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-18/1:PAID"}, outcomes(res))
-	require.Equal(t, tr18.specs[1].amount, res.AmountPaid.Amount)
+	require.Equal(t, tr18.specs[1].amount, res.PaidTotal.Amount)
 	_, err = lc.claim(t, "2026-11-27T11:32:00Z", tr18.claim(b, 0))
 	require.NoError(t, err, "Nov 18 keeps paying")
 	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount), balance(lc.Fixture, b))
 	lc.roundTrip(t)
 
-	require.NoError(t, lc.resume(t, "2026-11-27T13:00:00Z", "", 0))
+	require.NoError(t, lc.resume(t, "2026-11-27T13:00:00Z", "", nil))
 	_, err = lc.claim(t, "2026-11-27T13:00:01Z", tr19.claim(b, 0))
 	require.NoError(t, err, "Nov 19 pays again from the next transaction")
 	require.Equal(t, tr18.specs[0].amount.Add(tr18.specs[1].amount).Add(tr19.specs[0].amount), balance(lc.Fixture, b))
@@ -149,7 +149,7 @@ func TestScenarioPausedAfterFinalization(t *testing.T) {
 func grantPause(t *testing.T, lc *liveChain, signer string) {
 	t.Helper()
 	require.NoError(t, lc.Keeper.Grants.GrantTo(lc.Ctx, signer, []accesstypes.ActionScopes{
-		{Action: types.ActionDistributionPause, Scopes: []string{"network"}}}))
+		{Action: types.ActionDistributionPause}}))
 }
 
 // "A double claim fails": Network Nov 14 has R = 48,213 leaves; B's leaf
@@ -187,7 +187,7 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	res, err := lc.claim(t, "2026-11-22T10:05:00Z", skipPaid(tr.claim(sample.AccAddress(), 4117)))
 	require.NoError(t, err)
 	require.Equal(t, []string{"2026-11-14/4117:ALREADY_PAID claim.already_paid"}, outcomes(res))
-	require.True(t, res.AmountPaid.Amount.IsZero())
+	require.True(t, res.PaidTotal.Amount.IsZero())
 	require.Equal(t, minted, lc.Bank.Minted)
 	require.Equal(t, specs[4117].amount, balance(lc.Fixture, b))
 
@@ -230,8 +230,9 @@ func TestScenarioDoubleClaim(t *testing.T) {
 	flush()
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusClosed, d.Status)
-	require.Equal(t, uint64(48_213), d.LeavesClaimed)
-	require.Equal(t, tr.total(), d.AmountClaimed)
+	require.Equal(t, uint64(48_213), lc.claims(t, "2026-11-14").ClaimedRewardCount)
+	require.Equal(t, tr.total(), lc.claims(t, "2026-11-14").ClaimedRewardTotal)
+
 	require.Equal(t, math.NewInt(48_211), balance(lc.Fixture, filler))
 	require.Equal(t, tr.total(), mintedTotal(t, lc.Fixture))
 	// A CLOSED date's rewards are all paid (D-180): no chunk is read.
@@ -308,7 +309,7 @@ func TestScenarioForgedProof(t *testing.T) {
 		"amount one unit more":        {with(3, func(it *types.ClaimItem) { it.Amount = it.Amount.AddRaw(1) }), types.ErrInvalidProof},
 		"another recipient":           {with(3, func(it *types.ClaimItem) { it.Recipient = sample.AccAddress() }), types.ErrInvalidProof},
 		"another reward type":         {with(3, func(it *types.ClaimItem) { it.RewardType = "network.node.trust" }), types.ErrInvalidProof},
-		"another date":                {with(3, func(it *types.ClaimItem) { it.Day = "2026-11-15" }), types.ErrDistributionNotFinalized},
+		"another date":                {with(3, func(it *types.ClaimItem) { it.Date = "2026-11-15" }), types.ErrDistributionNotFinalized},
 		"one aunt too many":           {with(4, func(it *types.ClaimItem) { it.Proof = append(it.Proof, h(0).Bytes()) }), types.ErrInvalidProof},
 		"one aunt too few":            {with(0, func(it *types.ClaimItem) { it.Proof = it.Proof[:2] }), types.ErrInvalidProof},
 		"over max_proof_depth aunts":  {with(0, func(it *types.ClaimItem) { it.Proof = make([][]byte, 41); fillWords(it.Proof) }), types.ErrInvalidProof},

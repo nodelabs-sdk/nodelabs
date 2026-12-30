@@ -19,15 +19,16 @@ import (
 // by the configured value, which a later software upgrade may lower, so an
 // export always imports.
 const (
-	MaxEvidenceSummaryBytesCeiling = 4096
-	MaxURIBytesCeiling             = 2048
-	MaxEvidenceAdditionsCeiling    = 50
+	MaxChallengeSummaryBytesCeiling = 4096
+	MaxEvidenceSummaryBytesCeiling  = 4096
+	MaxURIBytesCeiling              = 2048
+	MaxEvidenceEntriesCeiling       = 50
 )
 
 // IsChallengeable reports whether a distribution in status s can be
 // challenged: VOTING, APPROVED or STALE, from when voting opens until
-// finalization (D-45, D-47). A challenge period can be extended only on a
-// VOTING or APPROVED date (MsgExtendChallengePeriod).
+// finalization (D-45, D-47). A challenge period can be extended only on an
+// APPROVED date (MsgExtendChallengePeriod).
 func IsChallengeable(s DistributionStatus) bool {
 	return s == StatusVoting || s == StatusApproved || s == StatusStale
 }
@@ -44,9 +45,9 @@ func IsResolved(s ChallengeStatus) bool {
 }
 
 // The text rule, for every free-text field of the challenge messages and
-// records (a summary, a reason; not an evidence link, which has its own
-// rule), applied alike by ValidateBasic (CheckText), the handlers and genesis
-// validation (ValidateText):
+// records (a summary or a resolution_summary; not an evidence link, which
+// has its own rule), applied alike by ValidateBasic (CheckText), the
+// handlers and genesis validation (ValidateText):
 //
 //   - valid UTF-8;
 //   - no control character (Unicode category Cc) except line feed, U+000A;
@@ -112,35 +113,49 @@ func forbiddenInText(r rune) bool {
 	return false
 }
 
-// ValidateReason checks a reason against limits.max_reason_bytes (the max
-// given) and the text rule, required on a ruling (D-126). It fails with
-// ErrInvalidReason, or ErrInvalidText for a character the rule refuses.
-func ValidateReason(reason string, max uint32, required bool) error {
-	return ValidateText("reason", reason, max, required, ErrInvalidReason)
+// ValidateResolution checks a ruling's optional explanation (D-126): the
+// summary against maxSummary bytes (limits.max_resolution_summary_bytes)
+// and the text rule, the URI as an evidence link of at most maxURI bytes
+// (limits.max_uri_bytes). Either, both or neither may be given. It fails
+// with ErrInvalidResolution, or ErrInvalidText for a character the text
+// rule refuses.
+func ValidateResolution(summary, uri string, maxSummary, maxURI uint32) error {
+	if err := ValidateText("resolution_summary", summary, maxSummary, false, ErrInvalidResolution); err != nil {
+		return err
+	}
+	if err := validateURI("resolution_uri", uri, maxURI); err != nil {
+		return ErrInvalidResolution.Wrap(err.Error())
+	}
+	return nil
 }
 
 // ValidateEvidenceURI checks an optional evidence link: empty, or ipfs://
 // followed by a valid CID and optionally a path, of at most max bytes. It
 // returns a plain error the caller wraps.
 func ValidateEvidenceURI(uri string, max uint32) error {
+	return validateURI("uri", uri, max)
+}
+
+// validateURI is ValidateEvidenceURI for the field named.
+func validateURI(name, uri string, max uint32) error {
 	if uri == "" {
 		return nil
 	}
 	if uint32(len(uri)) > max {
-		return fmt.Errorf("evidence_uri is %d bytes, more than %d", len(uri), max)
+		return fmt.Errorf("%s is %d bytes, more than %d", name, len(uri), max)
 	}
 	const scheme = "ipfs://"
 	if !strings.HasPrefix(uri, scheme) {
-		return fmt.Errorf("evidence_uri must start with %s", scheme)
+		return fmt.Errorf("%s must start with %s", name, scheme)
 	}
 	rest := uri[len(scheme):]
 	cid, path, _ := strings.Cut(rest, "/")
 	if err := ValidateCID(cid); err != nil {
-		return fmt.Errorf("evidence_uri: %w", err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	for _, r := range path {
 		if !isPathChar(r) {
-			return fmt.Errorf("evidence_uri: path has the character %q", r)
+			return fmt.Errorf("%s: path has the character %q", name, r)
 		}
 	}
 	return nil
@@ -256,11 +271,13 @@ func SlashAmount(bond math.Int, fraction math.LegacyDec) math.Int {
 	return fraction.MulInt(bond).TruncateInt()
 }
 
-// ValidateSlashFraction checks a ruling's slash fraction: unset (0) or 0
-// to 1.
-func ValidateSlashFraction(f math.LegacyDec) error {
+// RequireSlashFraction checks a rejection's slash fraction: required, so
+// that one left out never returns the whole bond by mistake (a ruling
+// can't be changed, D-56), and from 0 to 1 (D-54); else
+// ErrInvalidSlashFraction.
+func RequireSlashFraction(f math.LegacyDec) error {
 	if f.IsNil() {
-		return nil
+		return ErrInvalidSlashFraction.Wrap("slash_fraction is required: give the share of the bond to slash, from 0 to 1; 0 slashes nothing")
 	}
 	if f.IsNegative() || f.GT(math.LegacyOneDec()) {
 		return ErrInvalidSlashFraction.Wrapf("slash_fraction %s is outside 0 to 1", f)
@@ -268,19 +285,43 @@ func ValidateSlashFraction(f math.LegacyDec) error {
 	return nil
 }
 
-// ValidateMinRemaining checks a ruling's or an extension's least time left
-// against extensions.challenge (Technical reference 7.4): a ruling's from
-// its min to its max, an extension's above 0 and at most its max; else
+// ValidateRulingRemaining checks a rejection's or a close's
+// min_challenge_period_remaining, when given (D-51, D-52): at least
+// extensions.challenge.min, and at most extensions.challenge.max on an
+// APPROVED date, or finalization.challenge_period, as set now, on a VOTING
+// or STALE one, since approval starts a full challenge period; else
+// ErrInvalidDuration, whose text gives the limit that applied. A ruling
+// that gives no time passes in every status.
+func ValidateRulingRemaining(remaining *time.Duration, status DistributionStatus, r ExtensionRange, challengePeriod time.Duration) error {
+	if remaining == nil {
+		return nil
+	}
+	d := *remaining
+	if d < r.Min {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is less than extensions.challenge.min %s", d, r.Min)
+	}
+	if status == StatusApproved {
+		if d > r.Max {
+			return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than extensions.challenge.max %s, the most on an APPROVED distribution", d, r.Max)
+		}
+		return nil
+	}
+	if d > challengePeriod {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than finalization.challenge_period %s, the most on a %s distribution, since approval starts a full challenge period",
+			d, challengePeriod, status.ShortName())
+	}
+	return nil
+}
+
+// ValidateExtension checks an extension's min_challenge_period_remaining
+// against extensions.challenge (D-50): above 0 and at most its max; else
 // ErrInvalidDuration, whose text gives the limit.
-func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error {
+func ValidateExtension(d time.Duration, r ExtensionRange) error {
+	if d <= 0 {
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s must be above 0", d)
+	}
 	if d > r.Max {
-		return ErrInvalidDuration.Wrapf("min_remaining %s is more than extensions.challenge.max %s", d, r.Max)
-	}
-	if ruling && d < r.Min {
-		return ErrInvalidDuration.Wrapf("min_remaining %s is less than extensions.challenge.min %s", d, r.Min)
-	}
-	if !ruling && d <= 0 {
-		return ErrInvalidDuration.Wrapf("min_remaining %s must be above 0", d)
+		return ErrInvalidDuration.Wrapf("min_challenge_period_remaining %s is more than extensions.challenge.max %s", d, r.Max)
 	}
 	return nil
 }
@@ -290,16 +331,17 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 // unique ids from 1 to challenge_seq; each on a distribution in the genesis,
 // in a round it has opened, filed no earlier than that round opened (by
 // time: heights are not compared, since a chain restarted from an export
-// starts again at a lower height); a canonical challenger; at least the
-// filing's evidence entry, at the filing's height and time, each entry
-// within the ceilings and the text rule, and at most
-// MaxEvidenceAdditionsCeiling added; a positive bond; review and ruling
+// starts again at a lower height); a canonical challenger; a summary within
+// MaxChallengeSummaryBytesCeiling and the text rule (D-141); evidence that
+// may be empty, of at most MaxEvidenceEntriesCeiling entries, each within
+// the ceilings and the text rule and added no earlier than the filing and
+// the entry before it; a positive bond; review and ruling
 // fields set exactly as its status says; an OPEN or UNDER_REVIEW one only on
-// a date that can still be challenged, and each date's open_challenges equal
+// a date that can still be challenged, and each date's open_challenge_count equal
 // to its OPEN and UNDER_REVIEW challenges; and the bonds of the OPEN and
 // UNDER_REVIEW challenges summing, denomination by denomination, to at most
 // 2^256 - 1, the most a coin amount holds, since InitGenesis adds them up to
-// check the module account holds them. Each support names a challenge,
+// check the bond account, distro_bonds, holds them. Each support names a challenge,
 // once per supporter, from a canonical address with some weight, recorded no
 // earlier than the challenge was filed and, once it was reviewed, no later.
 //
@@ -308,15 +350,14 @@ func ValidateMinRemaining(d time.Duration, r ExtensionRange, ruling bool) error 
 //   - an OPEN or UNDER_REVIEW challenge whose challenger the bank module
 //     blocks (a module account). Filing refuses such a challenger, since the
 //     bond could not be returned to it; but a ruling can still settle the
-//     challenge: a reject or close with slash_fraction 1 sends the
-//     challenger nothing. Any other ruling, an uphold included, fails on the
+//     challenge: a rejection with slash_fraction 1 sends the challenger
+//     nothing. Any other ruling, an uphold or close included, fails on the
 //     bank module's refusal and leaves the challenge as it was. Its date is
 //     held back meanwhile, as by any open challenge.
 //   - gaps in the challenge ids, and a challenge_seq above the highest id.
 //     Ids are only looked up, never counted or walked as a run; the next
 //     filing takes challenge_seq + 1, which no challenge has.
-//   - a min_challenge_period_end_time or challenge_period_end_time far in
-//     the future. It only holds back its date's finalization, and the dates
+//   - a challenge_period_end_time far in the future. It only holds back its date's finalization, and the dates
 //     after it, as a long extension would; nothing reads it as a duration or
 //     adds to it beyond extensions.challenge.max from the block's time.
 func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]DistributionRound) error {
@@ -332,28 +373,28 @@ func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]Distribution
 	bonds := map[string]*big.Int{}
 	byID := make(map[uint64]Challenge, len(gs.Challenges))
 	for _, c := range gs.Challenges {
-		if c.ChallengeId == 0 || c.ChallengeId > gs.ChallengeSeq {
-			return fmt.Errorf("challenge %d: ids run from 1 to challenge_seq %d", c.ChallengeId, gs.ChallengeSeq)
+		if c.Id == 0 || c.Id > gs.ChallengeSeq {
+			return fmt.Errorf("challenge %d: ids run from 1 to challenge_seq %d", c.Id, gs.ChallengeSeq)
 		}
-		if _, dup := byID[c.ChallengeId]; dup {
-			return fmt.Errorf("challenge %d listed twice", c.ChallengeId)
+		if _, dup := byID[c.Id]; dup {
+			return fmt.Errorf("challenge %d listed twice", c.Id)
 		}
-		byID[c.ChallengeId] = c
+		byID[c.Id] = c
 		d, ok := dists[distKey{c.DistributionType, c.Day}]
 		if !ok {
-			return fmt.Errorf("challenge %d: no distribution %s %s", c.ChallengeId, c.DistributionType, DateFromDay(c.Day))
+			return fmt.Errorf("challenge %d: no distribution %s %s", c.Id, c.DistributionType, DateFromDay(c.Day))
 		}
 		r, ok := rounds[roundKey{c.DistributionType, c.Day, c.Round}]
 		if !ok {
-			return fmt.Errorf("challenge %d: filed in round %d of %s %s, which has no round record", c.ChallengeId, c.Round,
+			return fmt.Errorf("challenge %d: filed in round %d of %s %s, which has no round record", c.Id, c.Round,
 				c.DistributionType, DateFromDay(c.Day))
 		}
 		if c.FiledTime.Before(r.OpenedTime) {
-			return fmt.Errorf("challenge %d: filed at %s, before its round %d opened at %s", c.ChallengeId,
+			return fmt.Errorf("challenge %d: filed at %s, before its round %d opened at %s", c.Id,
 				c.FiledTime.UTC().Format(time.RFC3339Nano), c.Round, r.OpenedTime.UTC().Format(time.RFC3339Nano))
 		}
 		if err := validateChallenge(c, d); err != nil {
-			return fmt.Errorf("challenge %d: %w", c.ChallengeId, err)
+			return fmt.Errorf("challenge %d: %w", c.Id, err)
 		}
 		if IsUnresolved(c.Status) {
 			open[distKey{c.DistributionType, c.Day}]++
@@ -364,34 +405,34 @@ func (gs GenesisState) validateChallengeRecords(rounds map[roundKey]Distribution
 			}
 			if sum.Add(sum, c.Bond.Amount.BigInt()).BitLen() > math.MaxBitLen {
 				return fmt.Errorf("challenge %d: the bonds of the OPEN and UNDER_REVIEW challenges in %s add up to more than 2^%d - 1",
-					c.ChallengeId, c.Bond.Denom, math.MaxBitLen)
+					c.Id, c.Bond.Denom, math.MaxBitLen)
 			}
 		}
 	}
 	// In genesis order, not the map's, so the error names the same date
 	// every time.
 	for _, d := range gs.Distributions {
-		if n := open[distKey{d.DistributionType, d.Day}]; d.OpenChallenges != n {
-			return fmt.Errorf("distribution %s %s has open_challenges %d, but %d of its challenges are OPEN or UNDER_REVIEW",
-				d.DistributionType, DateFromDay(d.Day), d.OpenChallenges, n)
+		if n := open[distKey{d.DistributionType, d.Day}]; d.OpenChallengeCount != n {
+			return fmt.Errorf("distribution %s %s has open_challenge_count %d, but %d of its challenges are OPEN or UNDER_REVIEW",
+				d.DistributionType, DateFromDay(d.Day), d.OpenChallengeCount, n)
 		}
 	}
 	type supportKey struct {
 		id        uint64
 		supporter string
 	}
-	seen := make(map[supportKey]struct{}, len(gs.ChallengeSupports))
-	for _, s := range gs.ChallengeSupports {
+	seen := make(map[supportKey]struct{}, len(gs.ChallengeSupporters))
+	for _, s := range gs.ChallengeSupporters {
 		c, ok := byID[s.ChallengeId]
 		if !ok {
-			return fmt.Errorf("support of challenge %d by %s: no such challenge", s.ChallengeId, s.Supporter)
+			return fmt.Errorf("support of challenge %d by %s: no such challenge", s.ChallengeId, s.Address)
 		}
-		if _, dup := seen[supportKey{s.ChallengeId, s.Supporter}]; dup {
-			return fmt.Errorf("support of challenge %d by %s listed twice", s.ChallengeId, s.Supporter)
+		if _, dup := seen[supportKey{s.ChallengeId, s.Address}]; dup {
+			return fmt.Errorf("support of challenge %d by %s listed twice", s.ChallengeId, s.Address)
 		}
-		seen[supportKey{s.ChallengeId, s.Supporter}] = struct{}{}
+		seen[supportKey{s.ChallengeId, s.Address}] = struct{}{}
 		if err := validateSupport(s, c); err != nil {
-			return fmt.Errorf("support of challenge %d by %s: %w", s.ChallengeId, s.Supporter, err)
+			return fmt.Errorf("support of challenge %d by %s: %w", s.ChallengeId, s.Address, err)
 		}
 	}
 	return nil
@@ -405,21 +446,27 @@ func validateChallenge(c Challenge, d Distribution) error {
 	if c.Round == 0 || c.Round > d.Round {
 		return fmt.Errorf("round %d: the distribution is in round %d", c.Round, d.Round)
 	}
-	if len(c.Evidence) == 0 {
-		return fmt.Errorf("no evidence entry: the summary given at filing is entry 0")
+	if err := ValidateText("summary", c.Summary, MaxChallengeSummaryBytesCeiling, true, ErrInvalidChallenge); err != nil {
+		return err
 	}
-	if len(c.Evidence)-1 > MaxEvidenceAdditionsCeiling {
-		return fmt.Errorf("%d evidence entries added, more than %d", len(c.Evidence)-1, MaxEvidenceAdditionsCeiling)
+	if c.FiledHeight < 1 || c.FiledTime.IsZero() {
+		return fmt.Errorf("filed_height and filed_time must be set")
+	}
+	if len(c.Evidence) > MaxEvidenceEntriesCeiling {
+		return fmt.Errorf("%d evidence entries, more than %d", len(c.Evidence), MaxEvidenceEntriesCeiling)
 	}
 	for i, e := range c.Evidence {
 		if err := ValidateText("summary", e.Summary, MaxEvidenceSummaryBytesCeiling, true, ErrInvalidEvidence); err != nil {
 			return fmt.Errorf("evidence entry %d: %w", i, err)
 		}
-		if err := ValidateEvidenceURI(e.EvidenceUri, MaxURIBytesCeiling); err != nil {
+		if err := ValidateEvidenceURI(e.Uri, MaxURIBytesCeiling); err != nil {
 			return fmt.Errorf("evidence entry %d: %w", i, err)
 		}
 		if e.Height < 1 || e.Time.IsZero() {
 			return fmt.Errorf("evidence entry %d has no height or time", i)
+		}
+		if e.Time.Before(c.FiledTime) {
+			return fmt.Errorf("evidence entry %d was added before the challenge was filed", i)
 		}
 		if i > 0 && e.Time.Before(c.Evidence[i-1].Time) {
 			return fmt.Errorf("evidence entry %d was added before entry %d", i, i-1)
@@ -428,15 +475,14 @@ func validateChallenge(c Challenge, d Distribution) error {
 	if err := c.Bond.Validate(); err != nil || !c.Bond.IsPositive() {
 		return fmt.Errorf("bond %q must be a positive coin", c.Bond)
 	}
-	if c.FiledHeight < 1 || c.FiledTime.IsZero() {
-		return fmt.Errorf("filed_height and filed_time must be set")
+	if err := c.ValidateTimes(); err != nil {
+		return err
 	}
-	if c.Evidence[0].Height != c.FiledHeight || !c.Evidence[0].Time.Equal(c.FiledTime) {
-		return fmt.Errorf("evidence entry 0 is the filing's: its height and time must be filed_height %d and filed_time %s",
-			c.FiledHeight, c.FiledTime.UTC().Format(time.RFC3339Nano))
+	if IsUnresolved(c.Status) && c.SlashedAmount != nil {
+		return fmt.Errorf("an %s challenge has no slashed_amount until it is resolved", c.Status.ShortName())
 	}
-	reviewed := c.ReviewedHeight != 0 || !c.ReviewedTime.IsZero()
-	resolved := c.ResolvedHeight != 0 || !c.ResolvedTime.IsZero() || c.ResolvedBy != "" || c.RulingReason != ""
+	reviewed := c.ReviewedHeight != 0 || c.ReviewedTime != nil
+	resolved := c.ResolvedHeight != 0 || c.ResolvedTime != nil || c.ResolutionSummary != "" || c.ResolutionUri != "" || c.SlashedAmount != nil
 	switch c.Status {
 	case ChallengeOpen:
 		if reviewed || resolved {
@@ -451,29 +497,25 @@ func validateChallenge(c Challenge, d Distribution) error {
 		return fmt.Errorf("status %s is not a challenge status", c.Status.ShortName())
 	}
 	if c.Status != ChallengeOpen {
-		if c.ReviewedHeight < 1 || c.ReviewedTime.Before(c.FiledTime) {
+		if c.ReviewedHeight < 1 || c.ReviewedTime == nil || c.ReviewedTime.Before(c.FiledTime) {
 			return fmt.Errorf("a %s challenge was reviewed, at a height of at least 1, no earlier than it was filed", c.Status.ShortName())
 		}
-		if last := c.Evidence[len(c.Evidence)-1].Time; c.ReviewedTime.Before(last) {
-			return fmt.Errorf("evidence was added after the challenge was reviewed")
+		if n := len(c.Evidence); n > 0 {
+			if last := c.Evidence[n-1].Time; TimeBefore(c.ReviewedTime, &last) {
+				return fmt.Errorf("evidence was added after the challenge was reviewed")
+			}
 		}
 	}
 	if IsResolved(c.Status) {
-		if c.ResolvedHeight < 1 || c.ResolvedTime.Before(c.ReviewedTime) {
+		if c.ResolvedHeight < 1 || c.ResolvedTime == nil || TimeBefore(c.ResolvedTime, c.ReviewedTime) {
 			return fmt.Errorf("a %s challenge was ruled on, at a height of at least 1, no earlier than its review", c.Status.ShortName())
 		}
-		if err := ValidateAddress("resolved_by", c.ResolvedBy); err != nil {
+		if err := ValidateResolution(c.ResolutionSummary, c.ResolutionUri, MaxResolutionSummaryBytesCeiling, MaxURIBytesCeiling); err != nil {
 			return err
 		}
-		if err := ValidateReason(c.RulingReason, MaxReasonBytesCeiling, true); err != nil {
+		if err := validateSlashedAmount(c); err != nil {
 			return err
 		}
-	}
-	if err := ValidateSlashFraction(c.SlashFraction); err != nil {
-		return err
-	}
-	if (c.Status != ChallengeRejected && c.Status != ChallengeClosed) && !c.SlashFraction.IsNil() && !c.SlashFraction.IsZero() {
-		return fmt.Errorf("a %s challenge slashed nothing", c.Status.ShortName())
 	}
 	if IsUnresolved(c.Status) && !IsChallengeable(d.Status) {
 		return fmt.Errorf("an %s challenge on a %s distribution: only a VOTING, APPROVED or STALE one can be challenged, and an open challenge holds back finalization",
@@ -494,21 +536,36 @@ func validateChallenge(c Challenge, d Distribution) error {
 	return nil
 }
 
-// validateSupport checks one support record with its challenge.
-func validateSupport(s ChallengeSupport, c Challenge) error {
-	if err := ValidateAddress("supporter", s.Supporter); err != nil {
+// validateSlashedAmount checks a resolved challenge's slashed_amount: in
+// the bond's coin, from 0 to the bond, and 0 if it was upheld or closed:
+// only a rejection slashes (D-53, D-54).
+func validateSlashedAmount(c Challenge) error {
+	s := c.SlashedAmount
+	if s == nil {
+		return fmt.Errorf("a %s challenge has a slashed_amount, 0 if nothing was slashed", c.Status.ShortName())
+	}
+	if s.Denom != c.Bond.Denom || s.Amount.IsNil() {
+		return fmt.Errorf("slashed_amount %s is not in the bond's coin %s", s, c.Bond.Denom)
+	}
+	if s.Amount.IsNegative() || s.Amount.GT(c.Bond.Amount) {
+		return fmt.Errorf("slashed_amount %s is not from 0 to the bond %s", s, c.Bond)
+	}
+	if c.Status != ChallengeRejected && !s.Amount.IsZero() {
+		return fmt.Errorf("a %s challenge slashed nothing, since only a rejection slashes: its slashed_amount is 0, not %s", c.Status.ShortName(), s)
+	}
+	return nil
+}
+
+// validateSupport checks one support record with its challenge. The
+// challenger need not have one: they can withdraw it (D-225).
+func validateSupport(s ChallengeSupporter, c Challenge) error {
+	if err := ValidateAddress("address", s.Address); err != nil {
 		return err
 	}
-	if s.Stake.IsNil() || s.Stake.IsNegative() || s.ValidatorPower < 0 || (!s.LicenseWeight.IsNil() && s.LicenseWeight.IsNegative()) {
-		return fmt.Errorf("license_weight, stake and validator_power must be at least 0")
-	}
-	if (s.LicenseWeight.IsNil() || s.LicenseWeight.IsZero()) && s.ValidatorPower == 0 && s.Stake.IsZero() && !s.Trusted {
-		return fmt.Errorf("no weight: a supporter has weight in an enabled voter group")
-	}
-	if s.Height < 1 || s.Time.Before(c.FiledTime) {
+	if s.SupportedHeight < 1 || s.SupportedTime.Before(c.FiledTime) {
 		return fmt.Errorf("recorded at a height of at least 1, no earlier than the challenge was filed")
 	}
-	if c.Status != ChallengeOpen && c.ReviewedTime.Before(s.Time) {
+	if c.Status != ChallengeOpen && TimeBefore(c.ReviewedTime, &s.SupportedTime) {
 		return fmt.Errorf("recorded after the challenge was reviewed")
 	}
 	return nil

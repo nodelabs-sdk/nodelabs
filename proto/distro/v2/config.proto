@@ -25,8 +25,12 @@ message Config {
   ExtensionsConfig extensions = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // limits are size and count limits on messages.
   LimitsConfig limits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // performance are limits on work per block.
+  // performance are limits on finalizing per block.
   PerformanceConfig performance = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // pruning is which records are pruned, in which blocks, and how many at a
+  // time. A network that leaves it out prunes nothing. Declared here, after
+  // performance, so the Config query returns it there.
+  PruningConfig pruning = 9 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // supply is the maximum supply, checked at each claim (D-189). The check
   // against the schedule is always on and has no setting (D-164).
   SupplyConfig supply = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
@@ -71,17 +75,25 @@ message ExtensionRange {
 
 // LimitsConfig are size and count limits on messages.
 message LimitsConfig {
+  // max_challenge_summary_bytes is the longest challenge summary, 32 to
+  // 4096 (default 512) (D-141).
+  uint32 max_challenge_summary_bytes = 11;
   // max_evidence_summary_bytes is the longest evidence summary (D-58).
   uint32 max_evidence_summary_bytes = 1;
-  // max_evidence_additions is the most evidence entries added after filing
-  // (D-59, D-141).
-  uint32 max_evidence_additions = 2;
-  // max_reason_bytes is the longest ruling, pause, resume or reset reason.
-  uint32 max_reason_bytes = 3;
+  // 2 held max_evidence_additions, which counted only the entries added
+  // after filing. max_evidence_entries counts every entry.
+  reserved 2;
+  reserved "max_evidence_additions";
+  // max_evidence_entries is the most evidence entries a challenge can have,
+  // counting any given at filing, 1 to 50 (default 10) (D-59, D-141).
+  uint32 max_evidence_entries = 10;
+  // max_resolution_summary_bytes is the longest resolution_summary a ruling
+  // can give (D-126), 32 to 4,096 (default 512).
+  uint32 max_resolution_summary_bytes = 3;
   // max_implementation_id_bytes is the longest implementation id on a vote,
   // 16 to 64 (default 32).
   uint32 max_implementation_id_bytes = 4;
-  // max_uri_bytes is the longest evidence_uri.
+  // max_uri_bytes is the longest evidence uri or resolution_uri.
   uint32 max_uri_bytes = 5;
   // max_proof_depth is the longest Merkle proof a claim may carry.
   uint32 max_proof_depth = 6;
@@ -99,24 +111,42 @@ message LimitsConfig {
   bool allow_long_reward_type_ids = 9;
 }
 
-// PerformanceConfig are limits on work per block.
+// PerformanceConfig are limits on finalizing per block.
 message PerformanceConfig {
   // max_finalizations_per_block is finalizations per type in one block.
   uint32 max_finalizations_per_block = 1;
-  // max_prune_per_block is records pruned in one block; 0 disables pruning.
-  uint32 max_prune_per_block = 2;
-  // prune_claim_chunks is whether a CLOSED distribution's claim chunks are
-  // pruned (Technical reference 8.6, D-188). Off, the default, they are kept
-  // for good; the module still queues each distribution that closes with
-  // every reward and its whole total paid, so turning it on later prunes the
-  // earlier ones too. On, a queued distribution's chunks are pruned only if,
-  // read again first, it is CLOSED with leaves_claimed equal to R and
-  // amount_claimed equal to its summary's reward_total; otherwise they are
-  // kept, the date leaves the queue and is not tried again, and
-  // EventClaimChunksKept says why. A distribution that closes with less than
-  // its total paid is never queued, and the claim that closes it emits
-  // EventClaimChunksKept.
-  bool prune_claim_chunks = 3;
+  // 2 held max_prune_per_block and 3 prune_claim_chunks: they are
+  // pruning.max_records_per_block and pruning.claim_chunks.
+  reserved 2, 3;
+  reserved "max_prune_per_block", "prune_claim_chunks";
+}
+
+// PruningConfig is which of a distribution's records are deleted once the
+// module no longer needs them, in which blocks, and how many at a time
+// (Technical reference 8.6). The names are Proposed. It is separate from a
+// node's own pruning options in app.toml, which control how much of the
+// chain's history that node keeps. Every switch is off by default: the
+// module then prunes nothing and reads nothing for it.
+message PruningConfig {
+  // votes is whether a finalized distribution's votes, of every round, are
+  // pruned (D-169).
+  bool votes = 1;
+  // vote_counters is whether a finalized distribution's vote counters, of
+  // every round, are pruned (D-169).
+  bool vote_counters = 2;
+  // claim_chunks is whether a CLOSED distribution's claim chunks are pruned
+  // (D-188). Off, they are kept for good; a distribution that closes is
+  // still listed for pruning, so turning it on later prunes the earlier
+  // ones too.
+  bool claim_chunks = 3;
+  // interval is in blocks: records are pruned only in blocks whose height is
+  // a multiple of it. 1 is every block. 1 to 1,000, checked only when a
+  // switch is on.
+  uint32 interval = 4;
+  // max_records_per_block is the most records deleted in one of those
+  // blocks, every kind together. 1 to 10,000, checked only when a switch is
+  // on.
+  uint32 max_records_per_block = 5;
 }
 
 // SupplyConfig is the maximum supply, checked at each claim (D-189). Every
@@ -158,8 +188,8 @@ message VotingConfig {
 // left out. At least one is enabled, and at least one enabled group's
 // threshold is above 0.5 (D-121); each enabled group's threshold is in
 // (0.5, 1] and each disabled group's is 0 (D-156). Config.Validate checks
-// it, so a node does not start without it. Each tally records the groups
-// it used (TallyRecord.groups).
+// it, so a node does not start without it. Each tally records the enabled
+// groups it used, with their total eligible weights (Tally.voter_groups).
 message VoterGroups {
   // license is license holders, by license weight (D-22, D-176).
   LicenseVoterGroup license = 1 [(amino.dont_omitempty) = true];
@@ -169,14 +199,14 @@ message VoterGroups {
   // stakeholder is stakeholders, by their own bonded stake, tallied the way
   // governance tallies a proposal (D-122, D-123).
   VoterGroup stakeholder = 3 [(amino.dont_omitempty) = true];
-  // trusted is the trusted members, kept in their own store (D-154). An
-  // enabled group with no members has no eligible weight and blocks
+  // trusted_operator is the trusted operators, kept in their own store
+  // (D-154). An enabled group with none has no eligible weight and blocks
   // approval (D-7).
-  VoterGroup trusted = 4 [(amino.dont_omitempty) = true];
+  VoterGroup trusted_operator = 4 [(amino.dont_omitempty) = true];
 }
 
 // VoterGroup is one voter group: the validator, stakeholder or trusted
-// group.
+// operator group.
 message VoterGroup {
   // enabled is whether a root must meet this group's threshold (D-22).
   bool enabled = 1;
@@ -204,22 +234,22 @@ message LicenseVoterGroup {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  // max_weight_per_holder is the most license weight one holder counts for;
+  // 0 for no cap (D-27). At least 0, and 0 while the group is disabled
+  // (D-202).
+  string max_weight_per_holder = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
   // weights are each license type's weight (D-176), each type listed once.
   // A holder's license weight is the sum over these types of its current
   // active count times the type's weight, then capped (D-26). At least one
   // while the group is enabled, and none while it is disabled (D-202). A
   // license type the License Module does not have counts 0, and is logged
   // at start.
-  repeated LicenseWeight weights = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
-  // max_weight_per_holder is the most license weight one holder counts for;
-  // 0 for no cap (D-27). At least 0, and 0 while the group is disabled
-  // (D-202).
-  string max_weight_per_holder = 4 [
-    (cosmos_proto.scalar) = "cosmos.Dec",
-    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
-    (gogoproto.nullable) = false,
-    (amino.dont_omitempty) = true
-  ];
+  repeated LicenseWeight weights = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // LicenseWeight is one license type's weight in the license group (D-176).

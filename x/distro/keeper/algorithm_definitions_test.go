@@ -11,8 +11,6 @@ import (
 	"cosmossdk.io/collections"
 	"cosmossdk.io/math"
 
-	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
-
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/keeper"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/merkle"
@@ -48,7 +46,7 @@ func nanoV2() types.AlgorithmRewardType {
 // redefines network.node.nano (nanoV2) and keeps the other reward types as
 // they are.
 func twoAlgorithms(t testing.TB, ts []keepertest.Type, from string) (a1, a2 types.Algorithm) {
-	a1 = keepertest.Algorithm(1, ts[0].StartDay, ts...)
+	a1 = keepertest.Algorithm(1, ts[0].FirstDay, ts...)
 	a2 = keepertest.Algorithm(2, day(t, from), ts...)
 	var network []types.AlgorithmRewardType
 	for _, rt := range a2.DistributionTypes[0].RewardTypes {
@@ -315,7 +313,7 @@ func TestTallySkipsARootUnderAnotherAlgorithm(t *testing.T) {
 	lc.run(t, lc.Ctx.BlockTime().Add(time.Hour), lc.Ctx.BlockTime().Add(4*24*time.Hour), time.Hour, nil)
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-15").Status, "the only root, with all the weight, is under algorithm 1")
-	tallies, err := queryServer(lc.Fixture).RootTallies(lc.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Day: "2026-11-15"})
+	tallies, err := queryServer(lc.Fixture).RootTallies(lc.Ctx, &types.QueryRootTalliesRequest{DistributionType: "network", Date: "2026-11-15", Round: 1})
 	require.NoError(t, err)
 	require.NotEmpty(t, tallies.RootTallies, "the root was tallied")
 
@@ -394,7 +392,7 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 		return keeper.RunStartupChecksForTest(lc.Ctx, lc.Keeper, false)
 	}
 	importWith := func(as ...types.Algorithm) error {
-		_, err := lc.ImportFresh(t, exported, lc.Bank.ModuleBalance(), func(f *keepertest.Fixture) {
+		_, err := lc.ImportFresh(t, exported, lc.Bank.BondBalance(), func(f *keepertest.Fixture) {
 			f.Algorithms = append([]types.Algorithm{}, as...)
 		})
 		return err
@@ -453,10 +451,9 @@ func TestStartupRefusesApprovedDatesUnderAnotherAlgorithm(t *testing.T) {
 	require.NoError(t, restart(a1, moved))
 }
 
-// The queries: Algorithm, Algorithms and ActiveAlgorithm return the code's
-// algorithms with whether the limit rules support each; RewardType and
-// RewardTypes take a required algorithm; AlgorithmsInUse lists the
-// algorithms of distributions not closed and whether the code defines each.
+// The queries: Algorithm and Algorithms return the code's algorithms,
+// each with its effective date as text; an unknown number, 0 included, is
+// ErrAlgorithmNotFound.
 func TestAlgorithmQueries(t *testing.T) {
 	lc := algorithmChain(t, "2026-11-16")
 	finalizeOn(t, lc, "2026-11-16")
@@ -464,73 +461,20 @@ func TestAlgorithmQueries(t *testing.T) {
 	ctx := lc.Ctx
 	a1, a2 := twoAlgorithms(t, lc.Types, "2026-11-16")
 
-	_, err := q.RewardType(ctx, &types.QueryRewardTypeRequest{Id: "network.node.lite"})
-	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
-	_, err = q.RewardType(ctx, &types.QueryRewardTypeRequest{Algorithm: 3, Id: "network.node.lite"})
-	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
-	_, err = q.RewardType(ctx, &types.QueryRewardTypeRequest{Algorithm: 2, Id: "network.node.lite"})
-	require.ErrorIs(t, err, types.ErrUnknownRewardType)
-	r, err := q.RewardType(ctx, &types.QueryRewardTypeRequest{Algorithm: 1, Id: "network.node.lite"})
-	require.NoError(t, err)
-	require.Equal(t, "network", r.DistributionType)
-	r, err = q.RewardType(ctx, &types.QueryRewardTypeRequest{Algorithm: 2, Id: "network.node.nano"})
-	require.NoError(t, err)
-	require.Equal(t, nanoV2(), r.RewardType)
-
-	_, err = q.RewardTypes(ctx, &types.QueryRewardTypesRequest{DistributionType: "network"})
-	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
-	_, err = q.RewardTypes(ctx, &types.QueryRewardTypesRequest{Algorithm: 3})
-	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
-	_, err = q.RewardTypes(ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "other"})
-	require.ErrorIs(t, err, types.ErrUnknownDistributionType)
-	ids := func(rts []types.AlgorithmRewardType) []string {
-		var out []string
-		for _, rt := range rts {
-			out = append(out, rt.Id)
-		}
-		return out
+	norm := func(a types.Algorithm) types.AlgorithmView {
+		return types.NewAlgorithmView(types.NormalizeAlgorithms([]types.Algorithm{a})[0])
 	}
-	rs, err := q.RewardTypes(ctx, &types.QueryRewardTypesRequest{Algorithm: 1, DistributionType: "network"})
-	require.NoError(t, err)
-	require.Equal(t, []string{"network.node.lite", "network.node.nano", "network.node.trust"}, ids(rs.RewardTypes))
-	rs, err = q.RewardTypes(ctx, &types.QueryRewardTypesRequest{Algorithm: 2, DistributionType: "network"})
-	require.NoError(t, err)
-	require.Equal(t, []string{"network.node.nano", "network.node.trust"}, ids(rs.RewardTypes))
-	rs, err = q.RewardTypes(ctx, &types.QueryRewardTypesRequest{Algorithm: 2})
-	require.NoError(t, err)
-	require.Len(t, rs.RewardTypes, 4, "both types' reward types")
-
-	// Algorithm, Algorithms, ActiveAlgorithm.
-	norm := func(a types.Algorithm) types.Algorithm { return types.NormalizeAlgorithms([]types.Algorithm{a})[0] }
 	one, err := q.Algorithm(ctx, &types.QueryAlgorithmRequest{Number: 2})
 	require.NoError(t, err)
-	require.Equal(t, types.AlgorithmEntry{Algorithm: norm(a2)}, one.Entry)
+	require.Equal(t, norm(a2), one.Algorithm)
+	require.Equal(t, "2026-11-16", one.Algorithm.EffectiveDate)
 	_, err = q.Algorithm(ctx, &types.QueryAlgorithmRequest{Number: 3})
 	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
 	_, err = q.Algorithm(ctx, &types.QueryAlgorithmRequest{})
-	require.ErrorIs(t, err, sdkerrors.ErrInvalidRequest)
+	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
 	list, err := q.Algorithms(ctx, &types.QueryAlgorithmsRequest{})
 	require.NoError(t, err)
-	require.Len(t, list.Entries, 2)
-	require.Equal(t, norm(a1), list.Entries[0].Algorithm)
-	require.Equal(t, norm(a2), list.Entries[1].Algorithm)
-	for date, want := range map[string]uint32{"2026-11-14": 1, "2026-11-15": 1, "2026-11-16": 2, "2027-01-01": 2} {
-		act, err := q.ActiveAlgorithm(ctx, &types.QueryActiveAlgorithmRequest{Day: date})
-		require.NoError(t, err)
-		require.Equal(t, want, act.Entry.Algorithm.Number, date)
-	}
-	_, err = q.ActiveAlgorithm(ctx, &types.QueryActiveAlgorithmRequest{Day: "2026-11-13"})
-	require.ErrorIs(t, err, types.ErrAlgorithmNotFound)
-
-	inUse := func() []types.AlgorithmInUse {
-		t.Helper()
-		res, err := queryServer(lc.Fixture).AlgorithmsInUse(lc.Ctx, &types.QueryAlgorithmsInUseRequest{})
-		require.NoError(t, err)
-		return res.Algorithms
-	}
-	require.Equal(t, []types.AlgorithmInUse{{Algorithm: 1, Defined: true}, {Algorithm: 2, Defined: true}}, inUse())
-	lc.SetAlgorithms(a1)
-	require.Equal(t, []types.AlgorithmInUse{{Algorithm: 1, Defined: true}, {Algorithm: 2, Defined: false}}, inUse())
+	require.Equal(t, []types.AlgorithmView{norm(a1), norm(a2)}, list.Algorithms)
 }
 
 // Reward type ids of every length end to end: with the default limit, ids

@@ -82,7 +82,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 	if found {
 		first = int64(newest) + 1
 	} else {
-		earliest, ok := k.defs.EarliestStartDay()
+		earliest, ok := k.defs.EarliestFirstDay()
 		if !ok {
 			return nil
 		}
@@ -95,7 +95,7 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 			return err
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotRecorded,
-			sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(snap.Day)),
+			sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(snap.Day)),
 			sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(snap.Height, 10))))
 	}
 	recordSnapshots(ctx, int(yesterday-first+1))
@@ -104,42 +104,47 @@ func (k Keeper) recordDueSnapshots(ctx context.Context) error {
 
 // createDueDistributions is the second half of step 1: for each type in
 // code, the dates from the day after its newest distribution, or from its
-// start day, to yesterday or its last date, whichever is earlier, are
-// created WAITING at round 0. On an ordinary block that is one read per
-// type. A new type whose start day has passed creates its whole backlog in
-// its first block, and the open walk opens it in date order.
-func (k Keeper) createDueDistributions(ctx context.Context) error {
-	yesterday := lastEndedDay(ctx)
-	if yesterday < 0 || yesterday > math.MaxUint32 {
-		return nil
+// first date, to yesterday or its last date, whichever is earlier, are
+// created WAITING at round 0. It makes no read of its own to find them: it
+// uses the reads addTypeRecords made (typeReads), so on an ordinary block
+// that is one read per type, made once. A new type whose first date has
+// passed creates its whole backlog in its first block, and the open walk
+// opens it in date order.
+//
+// Before each date is created, the records must agree that it has not been
+// finalized (Technical reference 6.1): its date is after its type's
+// last_finalized_day, from states. A date that is not is not created, nor is
+// any later date of the type, and EventRecordMismatch names the type's
+// record; other types carry on. Only an upgrade can correct the cause.
+func (k Keeper) createDueDistributions(ctx context.Context, states []types.DistributionType, reads []typeReads) error {
+	lastFinalized := make(map[string]uint32, len(states))
+	for _, s := range states {
+		lastFinalized[s.Id] = s.LastFinalizedDay
 	}
-	for _, t := range k.defs.List() {
-		last := types.LastDayThrough(t, uint32(yesterday))
-		if last < t.StartDay {
+	for _, r := range reads {
+		if !r.due || r.hasLast {
 			continue
 		}
-		has, err := k.Distributions.Has(ctx, collections.Join(t.Id, last))
-		if err != nil {
-			return err
+		t := r.def
+		from := t.FirstDay
+		if r.hasNewest {
+			from = r.newest + 1
 		}
-		if has {
-			continue
-		}
-		from := t.StartDay
-		newest, found, err := k.edgeDistributionDay(ctx, t.Id, true)
-		if err != nil {
-			return err
-		}
-		if found {
-			from = newest + 1
-		}
-		for d := from; d >= from && d <= last; d++ {
+		for d := from; d >= from && d <= r.last; d++ {
 			// The start-up checks guarantee the snapshot; checked all the
 			// same, so a date is never created without one.
 			if has, err := k.Snapshots.Has(ctx, d); err != nil {
 				return err
 			} else if !has {
 				return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has no snapshot for %s, so its distribution cannot be created", t.Id, types.DateFromDay(d))
+			}
+			// Every type in code has its record by now (addTypeRecords).
+			nd := types.Distribution{DistributionType: t.Id, Day: d}
+			if f, err := k.statusFault(ctx, nd, lastFinalized[t.Id]); err != nil {
+				return err
+			} else if f != nil {
+				emitFault(ctx, nd, f)
+				break
 			}
 			if err := k.createDistribution(ctx, t.Id, d); err != nil {
 				return err
@@ -251,6 +256,6 @@ func checkSeed(ctx sdk.Context, snapshots []types.Snapshot, run types.SnapshotRu
 
 func emitSnapshotSeeded(ctx sdk.Context, s types.Snapshot) {
 	ctx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeSnapshotSeeded,
-		sdk.NewAttribute(types.AttributeKeyDay, types.DateFromDay(s.Day)),
+		sdk.NewAttribute(types.AttributeKeyDate, types.DateFromDay(s.Day)),
 		sdk.NewAttribute(types.AttributeKeySnapshotHeight, strconv.FormatInt(s.Height, 10))))
 }

@@ -35,7 +35,7 @@ import (
 // since the keeper reads them once. Network is
 // the node registry the keeper reads for voting; License and Staking are
 // the weights the tally reads. Formats is the tree formats the keeper was
-// given; a test may change them. Config and Types are the coded config and
+// given; SetTreeFormats rebuilds the keeper with others. Config and Types are the coded config and
 // distribution types the keeper was built with, each type with its first
 // and last dates and the reward types the fixture's algorithms give it;
 // SetTypes rebuilds the keeper with others over the same store, as a
@@ -52,7 +52,7 @@ type Fixture struct {
 	Store     storetypes.CommitMultiStore
 	Rules     *Rules
 	Summary   *SummaryCheck
-	Formats   *Formats
+	Formats   types.TreeFormats
 	Network   *Network
 	License   *License
 	Staking   *Staking
@@ -74,6 +74,9 @@ type Fixture struct {
 	// SetNetworkActions); both are none by default.
 	ClaimCheck     types.ClaimCheck
 	NetworkActions []types.NetworkAction
+	// QueryOptions, when set, are the node's query options the keeper is
+	// given (SetQueryOptions); otherwise it has the defaults.
+	QueryOptions *types.QueryOptions
 
 	key          *storetypes.KVStoreKey
 	tkey         *storetypes.TransientStoreKey
@@ -108,9 +111,9 @@ func TestVoterGroups() types.VoterGroups {
 			Weights:            []types.LicenseWeight{{LicenseType: TestLicenseType, Weight: math.LegacyOneDec()}},
 			MaxWeightPerHolder: math.LegacyZeroDec(),
 		},
-		Validator:   &types.VoterGroup{Enabled: true, Threshold: TestThreshold},
-		Stakeholder: &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
-		Trusted:     &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		Validator:       &types.VoterGroup{Enabled: true, Threshold: TestThreshold},
+		Stakeholder:     &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
+		TrustedOperator: &types.VoterGroup{Enabled: false, Threshold: math.LegacyZeroDec()},
 	}
 }
 
@@ -129,13 +132,13 @@ func TestConfig() types.Config {
 // (D-192); this pairing is the tests' shorthand for a network whose every
 // algorithm lists the same reward types for a type.
 type Type struct {
-	types.DistributionType
+	types.TypeDates
 	RewardTypes []types.AlgorithmRewardType
 }
 
 // NewType returns a Type with the given reward types.
-func NewType(t types.DistributionType, rts ...types.AlgorithmRewardType) Type {
-	return Type{DistributionType: t, RewardTypes: rts}
+func NewType(t types.TypeDates, rts ...types.AlgorithmRewardType) Type {
+	return Type{TypeDates: t, RewardTypes: rts}
 }
 
 // Algorithm returns algorithm number n, taking effect on effectiveDay and
@@ -150,21 +153,21 @@ func Algorithm(n, effectiveDay uint32, ts ...Type) types.Algorithm {
 	return a
 }
 
-// DefaultAlgorithms works algorithms out from the types' StartDay and
+// DefaultAlgorithms works algorithms out from the types' FirstDay and
 // EndDay, so that the first and last dates the module works out from them
 // are the types' own: one algorithm on each day a type starts or the day
 // after one ends, numbered from 1 in date order, listing every type whose
 // dates cover that day. Types that all start on one day and never end give
-// one algorithm, number 1, on that day. A type with no StartDay is left out.
+// one algorithm, number 1, on that day. A type with no FirstDay is left out.
 // A type with no reward types is listed with one, "<id>.default", since an
 // algorithm must list at least one for each type it lists.
 func DefaultAlgorithms(ts []Type) []types.Algorithm {
 	set := map[uint32]bool{}
 	for _, t := range ts {
-		if t.StartDay == 0 {
+		if t.FirstDay == 0 {
 			continue
 		}
-		set[t.StartDay] = true
+		set[t.FirstDay] = true
 		if t.EndDay != 0 {
 			set[t.EndDay+1] = true
 		}
@@ -178,7 +181,7 @@ func DefaultAlgorithms(ts []Type) []types.Algorithm {
 	for i, d := range days {
 		var listed []Type
 		for _, t := range ts {
-			if t.StartDay != 0 && types.CreatesDistributionFor(t.DistributionType, d) {
+			if t.FirstDay != 0 && types.CreatesDistributionFor(t.TypeDates, d) {
 				if len(t.RewardTypes) == 0 {
 					t.RewardTypes = []types.AlgorithmRewardType{{Id: t.Id + ".default"}}
 				}
@@ -287,8 +290,9 @@ func (f *Fixture) SetCommunityPool(present bool) {
 // rules, Uncovered and hooks, sharing their maps and functions), f's
 // summary check, and f's types, algorithms, config, claim check and network
 // actions. Each edit
-// then changes the new fixture before its keeper is built. Its module
-// account is given funds, if any, as bank's genesis would, and gs is
+// then changes the new fixture before its keeper is built. Its bond
+// account, distro_bonds, is given funds, if any, as bank's genesis would,
+// and gs is
 // imported with InitGenesis, whose error is returned with the fixture.
 // Everything else (the other keepers, the tree formats, the fee-exemption
 // gate) is NewFixture's.
@@ -309,7 +313,7 @@ func (f *Fixture) ImportFresh(t testing.TB, gs *types.GenesisState, funds sdk.Co
 	g.Keeper = g.build()
 	g.Ctx = g.Ctx.WithChainID(f.Ctx.ChainID())
 	if !funds.IsZero() {
-		g.Bank.Fund(ModuleAddress(types.ModuleName).String(), funds...)
+		g.Bank.Fund(ModuleAddress(types.BondAccountName).String(), funds...)
 	}
 	return g, g.Keeper.InitGenesis(g.Ctx, gs)
 }
@@ -344,44 +348,48 @@ func (f *Fixture) build() keeper.Keeper {
 	if f.FeeExempt != nil {
 		k.SetFeeExemptChecker(f.FeeExempt)
 	}
+	if f.QueryOptions != nil {
+		if err := k.SetQueryOptions(*f.QueryOptions); err != nil {
+			panic(err)
+		}
+	}
 	return k
 }
 
-// Formats is the fixture's tree formats (types.TreeFormats): Default for
-// every date, unless ByDay names the date. Before, when set, runs first on
-// every call: a test makes the method panic with it. Override, when set,
-// answers after Before: a test gives the keeper other formats, such as a
-// types.TreeFormatSchedule. A test changes them
-// without rebuilding the keeper, as an upgrade that changes a date's
-// version would.
-type Formats struct {
-	Default  uint32
-	ByDay    map[uint32]uint32
-	Before   func(day uint32)
-	Override types.TreeFormats
-	// Calls counts the calls.
-	Calls int
+// SetQueryOptions rebuilds the keeper over the same store with the node's
+// query options o, as a node restarted with another app.toml would be.
+func (f *Fixture) SetQueryOptions(o types.QueryOptions) {
+	f.QueryOptions = &o
+	f.Keeper = f.build()
 }
 
-var _ types.TreeFormats = (*Formats)(nil)
-
-// NewFormats returns tree formats that give version 1 for every date.
-func NewFormats() *Formats { return &Formats{Default: 1, ByDay: map[uint32]uint32{}} }
-
-// TreeFormatVersionForDate implements types.TreeFormats.
-func (f *Formats) TreeFormatVersionForDate(day uint32) uint32 {
-	f.Calls++
-	if f.Before != nil {
-		f.Before(day)
-	}
-	if f.Override != nil {
-		return f.Override.TreeFormatVersionForDate(day)
-	}
-	if v, ok := f.ByDay[day]; ok {
-		return v
-	}
-	return f.Default
+// KeeperWith builds a second keeper over the same stores and the same
+// network, license, staking and bank keepers, with the node's query options
+// o, and leaves f's keeper as it is: two nodes with different app.toml
+// files over one state.
+func (f *Fixture) KeeperWith(o types.QueryOptions) keeper.Keeper {
+	saved := f.QueryOptions
+	f.QueryOptions = &o
+	k := f.build()
+	f.QueryOptions = saved
+	return k
 }
+
+// AllQueriesOn are query options with every query on and a largest page of
+// max.
+func AllQueriesOn(max uint64) types.QueryOptions {
+	return types.QueryOptions{MaxPageSize: max, Audit: true, TallyPreview: true, ChallengeSupport: true}
+}
+
+// SetTreeFormats rebuilds the keeper over the same store with other tree
+// formats, as a software upgrade that changes them would.
+func (f *Fixture) SetTreeFormats(formats types.TreeFormats) {
+	f.Formats = formats
+	f.Keeper = f.build()
+}
+
+// DefaultTreeFormats is the fixture's tree formats: version 1 from day 0.
+func DefaultTreeFormats() types.TreeFormats { return types.TreeFormats{{Number: 1, EffectiveDay: 0}} }
 
 // FeeExemptList is a fee-exemption gate for tests: the type URLs it
 // exempts.
@@ -444,7 +452,7 @@ func NewFixtureWithRules(t testing.TB, rules types.LimitRules) *Fixture {
 		Ctx: ctx, Authority: authority, Cdc: cdc, Store: ms, Network: network, License: license, Staking: staking,
 		Bank: bank, Accounts: NewAccounts(bank), Pool: &Pool{bank: bank},
 		Config: TestConfig(), FeeExempt: RequiredFeeExempt(), Logs: new(bytes.Buffer), key: key, tkey: tkey, limitRules: rules,
-		Formats: NewFormats(), Summary: summary, summaryCheck: summary,
+		Formats: DefaultTreeFormats(), Summary: summary, summaryCheck: summary,
 	}
 	if r, ok := rules.(*Rules); ok {
 		f.Rules = r

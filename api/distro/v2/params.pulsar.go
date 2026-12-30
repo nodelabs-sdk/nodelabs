@@ -3876,8 +3876,8 @@ type SlashDestination int32
 const (
 	// SLASH_DESTINATION_UNSPECIFIED is the zero value and never valid.
 	SlashDestination_SLASH_DESTINATION_UNSPECIFIED SlashDestination = 0
-	// SLASH_DESTINATION_BURN burns slashed bonds. It needs the module account's
-	// Burner permission.
+	// SLASH_DESTINATION_BURN burns slashed bonds. It needs the bond account's,
+	// distro_bonds', Burner permission.
 	SlashDestination_SLASH_DESTINATION_BURN SlashDestination = 1
 	// SLASH_DESTINATION_COMMUNITY_POOL sends slashed bonds to the community
 	// pool. It needs a community pool keeper. The default.
@@ -3933,7 +3933,7 @@ func (SlashDestination) EnumDescriptor() ([]byte, []int) {
 // Params are the distro module's parameters, changed by governance through
 // MsgUpdateParams, grouped by area and referred to by their full path, for
 // example approval.voting_period. Every length of time is a duration in
-// whole minutes. The trusted members are not a parameter (they have their
+// whole minutes. The trusted operators are not a parameter (they have their
 // own store and messages), and values that change only in a software upgrade
 // are the coded configuration (Config), not parameters.
 type Params struct {
@@ -4278,9 +4278,10 @@ type VotingAgentParams struct {
 
 	// max_per_operator is the most voting agents per operator (D-16). 1 to 50.
 	MaxPerOperator uint32 `protobuf:"varint,1,opt,name=max_per_operator,json=maxPerOperator,proto3" json:"max_per_operator,omitempty"`
-	// max_changes_per_day is authorize and revoke messages per operator per
-	// UTC day, counted together, whether or not a fee is paid (D-142). 1 to
-	// 1,000.
+	// max_changes_per_day is zero-fee authorize and revoke messages per
+	// operator per UTC day, counted together at fee-exempt admission (D-142).
+	// Messages that pay a fee are not counted and have no daily limit. 1 to
+	// 1,000, default 5.
 	MaxChangesPerDay uint32 `protobuf:"varint,2,opt,name=max_changes_per_day,json=maxChangesPerDay,proto3" json:"max_changes_per_day,omitempty"`
 	// max_votes_per_round is votes per agent, per distribution and round
 	// (D-20). 1 to 1,000.
