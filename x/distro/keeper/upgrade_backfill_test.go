@@ -163,8 +163,8 @@ func TestReplaceEarlierModuleBackfillsPastFirstDate(t *testing.T) {
 }
 
 // ReplaceEarlierModule refuses a genesis whose snapshots would not pay the
-// backlog at the right heights: a date missing from the run (genesis
-// validation), and, with ErrInvalidSeededSnapshot, a run that stops before
+// backlog at the right heights, each with ErrInvalidSnapshot: a date
+// missing from the run (genesis validation), a run that stops before
 // yesterday (the next BeginBlock would record the rest at the previous
 // block's height), a height at or above the upgrade block's, heights going
 // down, and a snapshot for the upgrade day or later. Each is refused before
@@ -203,9 +203,7 @@ func TestReplaceEarlierModuleBackfillRefusals(t *testing.T) {
 			var err error
 			r := storeReads(t, lc.Fixture, func() { err = lc.Keeper.ReplaceEarlierModule(ctx, gs) })
 			require.ErrorContains(t, err, tc.want)
-			if name != "a missing day" {
-				require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
-			}
+			require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 			require.Zero(t, r.Entries, "no walk of the old store")
 			require.Equal(t, before, rawStore(t, lc.Fixture, lc.Ctx), "the store is unchanged")
 			require.Empty(t, ctx.EventManager().Events(), "nothing emitted")
@@ -225,7 +223,7 @@ func TestReplaceEarlierModuleBackfillNeedsFirstDate(t *testing.T) {
 			lc, gs, ctx := backfillChain(t, snapshots)
 			before := rawStore(t, lc.Fixture, lc.Ctx)
 			err := lc.Keeper.ReplaceEarlierModule(ctx, gs)
-			require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+			require.ErrorIs(t, err, types.ErrInvalidConfig)
 			require.ErrorContains(t, err, `distribution type "network" starts on 2026-11-15, which has ended`)
 			require.Equal(t, before, rawStore(t, lc.Fixture, lc.Ctx), "the store is unchanged")
 			require.Empty(t, ctx.EventManager().Events(), "nothing emitted")

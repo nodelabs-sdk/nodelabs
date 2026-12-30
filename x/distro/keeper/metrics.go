@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"math/big"
+	"slices"
 	"strconv"
 	"time"
 
@@ -103,12 +104,85 @@ const (
 	ResultPanic = "panic"
 )
 
-// Values of LabelResult on MetricTallyRun besides the tally's blocked
-// reasons (types.TallyVoterGroupsInvalid and the rest), which it takes as
-// they are.
+// Values of LabelResult on MetricTallyRun: approved, no_root, or the first
+// of the tally's blocked reasons under its metric name, in the order of
+// tallyMetricResults.
 const (
 	TallyApproved = "approved"
 	TallyNoRoot   = "no_root"
+)
+
+// The metric names of a tally's blocked reasons, the values of LabelResult
+// on MetricTallyRun, in the order the first that applies is chosen. The
+// metrics keep the names the reasons had before the reasons were renamed,
+// until the metrics are reviewed: a network's own reasons all count as
+// summary_check, and both unavailable reasons as limits_unavailable.
+const (
+	TallyResultVoterGroupsInvalid    = "voter_groups_invalid"
+	TallyResultCandidateRootMismatch = types.TallyCandidateRootMismatch
+	TallyResultSnapshotMismatch      = "snapshot_mismatch"
+	TallyResultTreeFormatMismatch    = "tree_format_mismatch"
+	TallyResultAlgorithmMismatch     = "algorithm_mismatch"
+	TallyResultOverAllocation        = "over_allocation"
+	TallyResultSummaryCheck          = "summary_check"
+	TallyResultLimitsUnavailable     = "limits_unavailable"
+)
+
+var tallyMetricResults = []string{
+	TallyResultVoterGroupsInvalid, TallyResultCandidateRootMismatch, TallyResultSnapshotMismatch, TallyResultTreeFormatMismatch,
+	TallyResultAlgorithmMismatch, TallyResultOverAllocation, TallyResultSummaryCheck, TallyResultLimitsUnavailable,
+}
+
+// tallyMetricResult is a tally's blocked reason under its metric name.
+func tallyMetricResult(reason string) string {
+	switch reason {
+	case types.TallyInvalidVoterGroups:
+		return TallyResultVoterGroupsInvalid
+	case types.TallyCandidateRootMismatch:
+		return TallyResultCandidateRootMismatch
+	case types.TallyWrongSnapshotHeight:
+		return TallyResultSnapshotMismatch
+	case types.TallyWrongTreeFormat:
+		return TallyResultTreeFormatMismatch
+	case types.TallyWrongAlgorithm:
+		return TallyResultAlgorithmMismatch
+	case types.TallyAllocationExceeded:
+		return TallyResultOverAllocation
+	case types.TallyLimitUnavailable, types.TallySummaryCheckUnavailable:
+		return TallyResultLimitsUnavailable
+	}
+	return TallyResultSummaryCheck
+}
+
+// The values of LabelReason on MetricFinalizationBlocked: one for each check
+// at finalization, under the name its reason had before the reasons were
+// renamed and some merged into record_mismatch, until the metrics are
+// reviewed. A date is counted once under each check that failed.
+const (
+	FinalizationCheckRecordMismatch            = types.BlockedRecordMismatch
+	FinalizationCheckRoundRecord               = "round_record"
+	FinalizationCheckApprovedRootMismatch      = types.BlockedApprovedRootMismatch
+	FinalizationCheckAlgorithmMismatch         = "algorithm_mismatch"
+	FinalizationCheckAllocationExceeded        = types.BlockedAllocationExceeded
+	FinalizationCheckSummaryCheck              = types.BlockedSummaryCheck
+	FinalizationCheckLimitUnavailable          = "limit_unavailable"
+	FinalizationCheckScheduledEmissionExceeded = "scheduled_emission_exceeded"
+	FinalizationCheckScheduleUnavailable       = "schedule_unavailable"
+	FinalizationCheckFinalizedTotalOverflow    = types.BlockedFinalizedTotalOverflow
+	FinalizationCheckOpenChallengeMismatch     = "open_challenge_mismatch"
+	FinalizationCheckClaimsAlreadyRecorded     = "claims_already_recorded"
+)
+
+// The values of LabelReason on MetricClosingBlocked: one for each of the
+// six closing checks, under the name its reason had before four of them
+// were merged into record_mismatch, until the metrics are reviewed.
+const (
+	ClosingCheckNotFinalized         = "not_finalized"
+	ClosingCheckClaimsRecordMissing  = "claims_record_missing"
+	ClosingCheckApprovedRootMismatch = types.ClosingApprovedRootMismatch
+	ClosingCheckClaimedCountMismatch = "claimed_count_mismatch"
+	ClosingCheckClaimChunksMismatch  = "claim_chunks_mismatch"
+	ClosingCheckClaimedTotalMismatch = types.ClosingClaimedTotalMismatch
 )
 
 // Values of LabelStage on MetricSummaryCheckRefused and MetricLimitUnavailable.
@@ -299,18 +373,24 @@ func recordPruned(ctx context.Context, typ, record string, n int) {
 	}
 }
 
-// tallyOutcome is MetricTallyRun's result for a tally, in the tally's own
-// names: approved; or the first of its blocked reasons in the order the
-// Technical reference lists them (types.FirstTallyBlockedReason), so
-// voter_groups_invalid when the groups break the voter-group rule; or no_root
-// when no root has enough support yet.
+// tallyOutcome is MetricTallyRun's result for a tally: approved; or the
+// first of its blocked reasons, under their metric names, in the order of
+// tallyMetricResults, whatever order the tally lists them in, so
+// voter_groups_invalid when the groups break the voter-group rule; or
+// no_root when no root has enough support yet.
 func tallyOutcome(res tallyResult) string {
 	t := res.tally
 	if t.Approved {
 		return TallyApproved
 	}
-	if r := types.FirstTallyBlockedReason(t.BlockedReasons); r != "" {
-		return r
+	first := len(tallyMetricResults)
+	for _, r := range t.BlockedReasons {
+		if i := slices.Index(tallyMetricResults, tallyMetricResult(r)); i < first {
+			first = i
+		}
+	}
+	if first < len(tallyMetricResults) {
+		return tallyMetricResults[first]
 	}
 	return TallyNoRoot
 }
@@ -321,7 +401,11 @@ func recordTally(ctx context.Context, typ string, res tallyResult) {
 	}
 	count(MetricTallyRun, 1, typeLabel(typ), label(LabelResult, tallyOutcome(res)))
 	recordSummaryRefused(ctx, typ, StageTally, res.summaryReasons)
-	recordLimitUnavailable(ctx, typ, StageTally, res.limitFault)
+	fault := res.rulesFault
+	if fault == nil {
+		fault = res.summaryFault
+	}
+	recordLimitUnavailable(ctx, typ, StageTally, fault)
 }
 
 // recordSummaryRefused counts each reason the network's summary check gave;
@@ -337,6 +421,7 @@ func recordSummaryRefused(ctx context.Context, typ, stage string, reasons []stri
 
 // recordLimitUnavailable counts a failure of the network's limit rules or
 // summary check: source limit_rules or summary_check, reason error or panic.
+// A tally counts one failure, the limit rules' when both fail.
 func recordLimitUnavailable(ctx context.Context, typ, stage string, le *types.LimitError) {
 	if le == nil || !metricsOn(ctx) {
 		return
@@ -344,14 +429,14 @@ func recordLimitUnavailable(ctx context.Context, typ, stage string, le *types.Li
 	count(MetricLimitUnavailable, 1, typeLabel(typ), label(LabelStage, stage), label(LabelSource, le.Source), label(LabelReason, le.Reason))
 }
 
-// recordFinalizationBlocked counts a date's first blocking, once per reason
-// (the Blocked* reasons), with the failures behind it.
-func recordFinalizationBlocked(ctx context.Context, typ string, reasons []string, own finalizationCheck, sched scheduleCheck) {
+// recordFinalizationBlocked counts a date's first blocking, once per failed
+// check (the FinalizationCheck* names), with the failures behind it.
+func recordFinalizationBlocked(ctx context.Context, typ string, failed failedChecks, own finalizationCheck, sched scheduleCheck) {
 	if !metricsOn(ctx) {
 		return
 	}
-	for _, r := range reasons {
-		count(MetricFinalizationBlocked, 1, typeLabel(typ), label(LabelReason, r))
+	for _, c := range failed {
+		count(MetricFinalizationBlocked, 1, typeLabel(typ), label(LabelReason, c.metric))
 	}
 	recordSummaryRefused(ctx, typ, StageFinalization, own.summaryReasons)
 	recordLimitUnavailable(ctx, typ, StageFinalization, own.fault)
@@ -359,13 +444,13 @@ func recordFinalizationBlocked(ctx context.Context, typ string, reasons []string
 }
 
 // recordClosingBlocked counts a date the end-of-block step could not close,
-// once per failed check (the Closing* reasons).
-func recordClosingBlocked(ctx context.Context, typ string, reasons []string) {
+// once per failed check (the ClosingCheck* names).
+func recordClosingBlocked(ctx context.Context, typ string, failed failedChecks) {
 	if !metricsOn(ctx) {
 		return
 	}
-	for _, r := range reasons {
-		count(MetricClosingBlocked, 1, typeLabel(typ), label(LabelReason, r))
+	for _, c := range failed {
+		count(MetricClosingBlocked, 1, typeLabel(typ), label(LabelReason, c.metric))
 	}
 }
 

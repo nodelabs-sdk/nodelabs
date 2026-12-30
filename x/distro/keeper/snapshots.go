@@ -136,7 +136,7 @@ func (k Keeper) createDueDistributions(ctx context.Context, states []types.Distr
 			if has, err := k.Snapshots.Has(ctx, d); err != nil {
 				return err
 			} else if !has {
-				return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has no snapshot for %s, so its distribution cannot be created", t.Id, types.DateFromDay(d))
+				return types.ErrInvalidConfig.Wrapf("distribution type %q has no snapshot for %s, so its distribution cannot be created", t.Id, types.DateFromDay(d))
 			}
 			// Every type in code has its record by now (addTypeRecords).
 			nd := types.Distribution{DistributionType: t.Id, Day: d}
@@ -169,11 +169,11 @@ func (k Keeper) createDueDistributions(ctx context.Context, states []types.Distr
 // could not correct them afterwards. yesterday's height may be this block's
 // height less one. A seed that ends the day before the oldest only fills
 // earlier dates and may end anywhere the rules above allow. Otherwise
-// nothing is written and it returns ErrInvalidSeededSnapshot. Each date
+// nothing is written and it returns ErrInvalidSnapshot. Each date
 // seeded emits EventSnapshotSeeded.
 func (k Keeper) SeedSnapshots(ctx context.Context, snapshots []types.Snapshot) error {
 	if len(snapshots) == 0 {
-		return types.ErrInvalidSeededSnapshot.Wrap("no snapshots given")
+		return types.ErrInvalidSnapshot.Wrap("no snapshots given")
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	run, err := k.snapshotRun(ctx)
@@ -187,7 +187,7 @@ func (k Keeper) SeedSnapshots(ctx context.Context, snapshots []types.Snapshot) e
 	if run.Any {
 		for _, s := range snapshots {
 			if run.Contains(s.Day) {
-				return types.ErrInvalidSeededSnapshot.Wrapf("%s already has a snapshot", types.DateFromDay(s.Day))
+				return types.ErrInvalidSnapshot.Wrapf("%s already has a snapshot", types.DateFromDay(s.Day))
 			}
 		}
 		var neighbour types.Snapshot
@@ -197,17 +197,17 @@ func (k Keeper) SeedSnapshots(ctx context.Context, snapshots []types.Snapshot) e
 				return err
 			}
 			if last.Height > neighbour.Height {
-				return types.ErrInvalidSeededSnapshot.Wrapf("%s has height %d, above the next date's recorded %d", types.DateFromDay(last.Day), last.Height, neighbour.Height)
+				return types.ErrInvalidSnapshot.Wrapf("%s has height %d, above the next date's recorded %d", types.DateFromDay(last.Day), last.Height, neighbour.Height)
 			}
 		case run.Newest+1 == first.Day:
 			if neighbour, err = k.Snapshots.Get(ctx, run.Newest); err != nil {
 				return err
 			}
 			if first.Height < neighbour.Height {
-				return types.ErrInvalidSeededSnapshot.Wrapf("%s has height %d, below the previous date's recorded %d", types.DateFromDay(first.Day), first.Height, neighbour.Height)
+				return types.ErrInvalidSnapshot.Wrapf("%s has height %d, below the previous date's recorded %d", types.DateFromDay(first.Day), first.Height, neighbour.Height)
 			}
 		default:
-			return types.ErrInvalidSeededSnapshot.Wrapf("%s to %s would leave a gap beside the recorded snapshots, %s to %s",
+			return types.ErrInvalidSnapshot.Wrapf("%s to %s would leave a gap beside the recorded snapshots, %s to %s",
 				types.DateFromDay(first.Day), types.DateFromDay(last.Day), types.DateFromDay(run.Oldest), types.DateFromDay(run.Newest))
 		}
 	}
@@ -231,24 +231,24 @@ func checkSeed(ctx sdk.Context, snapshots []types.Snapshot, run types.SnapshotRu
 	for i, s := range snapshots {
 		date := types.DateFromDay(s.Day)
 		if int64(s.Day) > yesterday {
-			return types.ErrInvalidSeededSnapshot.Wrapf("%s has not ended", date)
+			return types.ErrInvalidSnapshot.Wrapf("%s has not ended", date)
 		}
 		if s.Height < 0 || s.Height >= ctx.BlockHeight() {
-			return types.ErrInvalidSeededSnapshot.Wrapf("%s has height %d, not from 0 to below this block's height %d", date, s.Height, ctx.BlockHeight())
+			return types.ErrInvalidSnapshot.Wrapf("%s has height %d, not from 0 to below this block's height %d", date, s.Height, ctx.BlockHeight())
 		}
 		if i > 0 {
 			prev := snapshots[i-1]
 			if s.Day != prev.Day+1 {
-				return types.ErrInvalidSeededSnapshot.Wrapf("%s follows %s: seeded dates must be in order with no gap", date, types.DateFromDay(prev.Day))
+				return types.ErrInvalidSnapshot.Wrapf("%s follows %s: seeded dates must be in order with no gap", date, types.DateFromDay(prev.Day))
 			}
 			if s.Height < prev.Height {
-				return types.ErrInvalidSeededSnapshot.Wrapf("%s has height %d, below %s's %d", date, s.Height, types.DateFromDay(prev.Day), prev.Height)
+				return types.ErrInvalidSnapshot.Wrapf("%s has height %d, below %s's %d", date, s.Height, types.DateFromDay(prev.Day), prev.Height)
 			}
 		}
 	}
 	first, last := snapshots[0], snapshots[len(snapshots)-1]
 	if (!run.Any || run.Newest+1 == first.Day) && int64(last.Day) != yesterday {
-		return types.ErrInvalidSeededSnapshot.Wrapf("%s to %s stops before %s, the last date that has ended: a seed after the recorded snapshots, or with none recorded, must reach it",
+		return types.ErrInvalidSnapshot.Wrapf("%s to %s stops before %s, the last date that has ended: a seed after the recorded snapshots, or with none recorded, must reach it",
 			types.DateFromDay(first.Day), types.DateFromDay(last.Day), types.DateFromDay(uint32(yesterday)))
 	}
 	return nil

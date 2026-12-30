@@ -46,7 +46,7 @@ func (k Keeper) requireNetwork() error {
 // checkAuthorize makes the checks of an authorization that admission and
 // the handler share: the agent is active in x/network under the operator
 // (ErrNodeNotActive, ErrNodeNotOwned), is not already a voting agent of any
-// operator (ErrAgentAlreadyAuthorized), and the operator has fewer than
+// operator (ErrVotingAgentAlreadyAuthorized), and the operator has fewer than
 // voting.agents.max_per_operator agents (ErrTooManyVotingAgents). The
 // message must have passed ValidateBasic.
 func (k Keeper) checkAuthorize(ctx context.Context, msg *types.MsgAuthorizeVotingAgent, params types.Params) error {
@@ -69,7 +69,7 @@ func (k Keeper) checkAuthorize(ctx context.Context, msg *types.MsgAuthorizeVotin
 	if has, err := k.VotingAgents.Has(ctx, msg.Agent); err != nil {
 		return err
 	} else if has {
-		return types.ErrAgentAlreadyAuthorized.Wrapf("agent %s", msg.Agent)
+		return types.ErrVotingAgentAlreadyAuthorized.Wrapf("agent %s", msg.Agent)
 	}
 	limit := params.Voting.Agents.MaxPerOperator
 	n, err := k.countAgents(ctx, msg.Operator, limit)
@@ -101,7 +101,7 @@ func (k Keeper) checkRevoke(ctx context.Context, msg *types.MsgRevokeVotingAgent
 
 // useAgentChange counts one zero-fee authorization or revocation against
 // the operator's daily limit, voting.agents.max_changes_per_day: refused
-// with ErrVotingAgentChangeLimit once the operator has made that many free
+// with ErrVotingAgentChangeLimitReached once the operator has made that many free
 // changes on the UTC day of the block. The count starts again on the next
 // UTC day. Only admission (AdmitFeeExempt) calls it, so a paid message is
 // never counted.
@@ -119,7 +119,7 @@ func (k Keeper) useAgentChange(ctx context.Context, operator string, params type
 	used := counter.Current(uint64(c.Count), c.LastTime, now)
 	limit := params.Voting.Agents.MaxChangesPerDay
 	if used >= uint64(limit) {
-		return types.ErrVotingAgentChangeLimit.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
+		return types.ErrVotingAgentChangeLimitReached.Wrapf("operator %s has made %d voting agent changes today, the most allowed", operator, limit)
 	}
 	return k.AgentChangeCounters.Set(ctx, operator, types.DailyCounter{Count: uint32(used) + 1, LastTime: now})
 }

@@ -32,21 +32,21 @@ type DayRange struct {
 func CheckTypesAgainstState(defs TypeDefinitions, stateTypes []string, distributions map[string]DayRange) error {
 	for _, id := range stateTypes {
 		if !defs.Has(id) {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q has a type record but is not defined in code", id)
+			return ErrInvalidConfig.Wrapf("distribution type %q has a type record but is not defined in code", id)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(distributions)) {
 		r := distributions[id]
 		t, ok := defs.Get(id)
 		if !ok {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q has distributions but is not defined in code", id)
+			return ErrInvalidConfig.Wrapf("distribution type %q has distributions but is not defined in code", id)
 		}
 		if r.First != t.FirstDay {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q starts on %s in code, but its first distribution is for %s",
+			return ErrInvalidConfig.Wrapf("distribution type %q starts on %s in code, but its first distribution is for %s",
 				id, DateFromDay(t.FirstDay), DateFromDay(r.First))
 		}
 		if t.EndDay != 0 && t.EndDay < r.Last {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q has last date %s in code, before its newest distribution %s",
+			return ErrInvalidConfig.Wrapf("distribution type %q has last date %s in code, before its newest distribution %s",
 				id, DateFromDay(t.EndDay), DateFromDay(r.Last))
 		}
 	}
@@ -117,7 +117,7 @@ func CheckStartDaysCovered(check []TypeDates, seen []uint32, snaps SnapshotRun, 
 			covered = anySeen && t.FirstDay >= earliestSeen
 		}
 		if !covered {
-			return ErrInvalidTypeConfig.Wrapf("distribution type %q starts on %s, which has ended, and not every date from it to %s has a snapshot; seed the missing snapshots or start it later",
+			return ErrInvalidConfig.Wrapf("distribution type %q starts on %s, which has ended, and not every date from it to %s has a snapshot; seed the missing snapshots or start it later",
 				t.Id, DateFromDay(t.FirstDay), DateFromDay(uint32(yesterday)))
 		}
 	}
@@ -180,7 +180,7 @@ func ApprovedAlgorithmsError(defs TypeDefinitions, found []ApprovedAlgorithmMism
 		}
 		parts[i] = m.DistributionType + " " + DateFromDay(m.Day) + " (" + m.Status.ShortName() + "): summary names algorithm " + strconv.FormatUint(uint64(m.Algorithm), 10) + ", " + why
 	}
-	return ErrInvalidTypeConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
+	return ErrInvalidConfig.Wrapf("%d dates still to be paid have an approved summary under an algorithm the code does not give for them: %s",
 		len(found), strings.Join(parts, "; "))
 }
 

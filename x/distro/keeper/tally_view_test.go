@@ -39,7 +39,7 @@ func (v tallyView) Eligible() types.EligibleTotals {
 func viewTally(t testing.TB, k keeper.Keeper, ctx context.Context, tally types.Tally) tallyView {
 	t.Helper()
 	v := tallyView{Tally: tally, EligibleLicenseWeight: math.LegacyZeroDec(), EligibleValidatorPower: math.ZeroInt(),
-		EligibleStake: math.ZeroInt(), GroupsValid: !slices.Contains(tally.BlockedReasons, types.TallyVoterGroupsInvalid)}
+		EligibleStake: math.ZeroInt(), GroupsValid: !slices.Contains(tally.BlockedReasons, types.TallyInvalidVoterGroups)}
 	g := tally.VoterGroups
 	if g.License != nil {
 		v.EligibleLicenseWeight = g.License.TotalEligibleWeight

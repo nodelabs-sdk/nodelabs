@@ -8,6 +8,8 @@ import (
 
 	"cosmossdk.io/collections"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
+
 	"github.com/nodelabs-sdk/nodelabs/access/testutil/sample"
 	"github.com/nodelabs-sdk/nodelabs/x/distro/types"
 )
@@ -82,8 +84,12 @@ func TestVotingPeriodChangeAppliesToVotingDate(t *testing.T) {
 	})
 }
 
-// The approval spacing is checked again before each tally too: raising
-// approval.min_interval after a date is approved holds back the next date.
+// The approval spacing is checked again before each tally (D-13), and an
+// approval moves no other date: the next date keeps its next_tally_time,
+// and when that tally comes due before the spacing has passed nothing is
+// tallied and the time moves to when it will have. Raising
+// approval.min_interval after a date is approved holds the next date back
+// further.
 func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
 	tf := newTallyFixture(t)
 	a := tf.voterWith(t, 1000, 1000)
@@ -92,19 +98,67 @@ func TestMinIntervalChangeAppliesToNextDate(t *testing.T) {
 	// the spacing term holds it.
 	tf.govern(t, func(p *types.Params) { p.Approval.VotingPeriod = time.Hour })
 	tf.blockAt(t, "2026-11-16T00:00:02Z") // creates and opens 2026-11-15
-	requireTime(t, at(t, "2026-11-16T01:00:00Z"), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+	opened := at(t, "2026-11-16T01:00:00Z")
+	requireTime(t, opened, distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
 	tf.blockAt(t, firstTally)
 	require.Equal(t, types.StatusApproved, distributionOf(t, tf.Fixture, "network", voteDate).Status)
 	approved := at(t, firstTally)
-	next := distributionOf(t, tf.Fixture, "network", "2026-11-15")
-	requireTime(t, approved.Add(12*time.Hour), next.NextTallyTime, "now + min_interval")
+	requireTime(t, opened, distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime, "the approval leaves it")
+
+	// Due, but the spacing has not passed: no tally, and the time moves to
+	// now + min_interval.
+	ctx := tf.blockAt(t, "2026-11-18T01:00:02Z")
+	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
+		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
+	}
+	tallied, err := tf.Keeper.Tallies.Has(tf.Ctx, collections.Join3("network", day(t, "2026-11-15"), uint32(1)))
+	require.NoError(t, err)
+	require.False(t, tallied, "nothing tallied")
+	requireTime(t, approved.Add(12*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime, "approval + min_interval")
 
 	tf.govern(t, func(p *types.Params) { p.Approval.MinInterval = 30 * time.Hour })
-	ctx := tf.blockAtTime(t, approved.Add(12*time.Hour))
+	ctx = tf.blockAtTime(t, approved.Add(12*time.Hour))
 	for _, e := range eventsOf(ctx, types.EventTypeTallyRun) {
 		require.NotEqual(t, "network", attr(t, e, types.AttributeKeyDistributionType))
 	}
 	requireTime(t, approved.Add(30*time.Hour), distributionOf(t, tf.Fixture, "network", "2026-11-15").NextTallyTime)
+}
+
+// With several dates of a type voting and due at once, no two approvals of
+// the type are closer together than approval.min_interval: each later
+// date is held back by the check before its tally, since an approval
+// moves no other date.
+func TestApprovalsSpacedWithSeveralVoting(t *testing.T) {
+	lc := newLiveChain(t, "2026-11-14", 3)
+	// Nobody votes until four dates are VOTING and past their voting period.
+	lc.noVotes = true
+	lc.run(t, at(t, "2026-11-14T00:00:02Z"), at(t, "2026-11-20T00:00:02Z"), time.Hour, nil)
+	voting := 0
+	require.NoError(t, lc.Keeper.Distributions.Walk(lc.Ctx, collections.NewPrefixedPairRange[string, uint32]("network"),
+		func(_ collections.Pair[string, uint32], d types.Distribution) (bool, error) {
+			if d.Status == types.StatusVoting {
+				voting++
+			}
+			return false, nil
+		}))
+	require.GreaterOrEqual(t, voting, 4)
+	p, err := lc.Keeper.Params.Get(lc.Ctx)
+	require.NoError(t, err)
+	require.Positive(t, p.Approval.MinInterval)
+
+	lc.noVotes = false
+	var approvals []time.Time
+	lc.run(t, at(t, "2026-11-20T00:00:02Z"), at(t, "2026-11-23T00:00:02Z"), time.Hour, func(ctx sdk.Context) {
+		for _, e := range eventsOf(ctx, types.EventTypeDistributionApproved) {
+			if attr(t, e, types.AttributeKeyDistributionType) == "network" {
+				approvals = append(approvals, ctx.BlockTime())
+			}
+		}
+	})
+	require.GreaterOrEqual(t, len(approvals), 4, "every waiting date is approved in turn")
+	for i := 1; i < len(approvals); i++ {
+		require.GreaterOrEqual(t, approvals[i].Sub(approvals[i-1]), p.Approval.MinInterval, "approvals %d and %d", i-1, i)
+	}
 }
 
 // A vote stored under a key its own fields do not give is not counted, and

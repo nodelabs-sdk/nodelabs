@@ -178,8 +178,8 @@ var (
 	// ErrRootMismatch is returned when SHA-256(0x02 ‖ summaryRoot ‖
 	// rewardsRoot) is not the expected root.
 	ErrRootMismatch = errors.New("root mismatch")
-	// ErrUnsupportedFormatVersion is returned when a summary leaf states an
+	// ErrUnsupportedTreeFormat is returned when a summary leaf states an
 	// SDK Tree Format version this code does not support
 	// (SupportedFormatVersions).
-	ErrUnsupportedFormatVersion = errors.New("unsupported tree format version")
+	ErrUnsupportedTreeFormat = errors.New("unsupported tree format version")
 )

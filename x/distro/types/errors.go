@@ -10,10 +10,13 @@ import (
 // with fixed codes and grouped by the area that owns each error, so later
 // stages never renumber. The names follow the Technical reference. A
 // renamed error keeps its code where its meaning is unchanged. A code that
-// was released and then retired is never reused: 1102, 1111, 1112, 1113,
-// 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1159, 1167, 1169, 1172, 1174,
-// 1177, 1178, 1179, 1180, 1185, 1203 and 1204 are left empty. 1176 was retired and is
-// back with its old name and meaning (ErrFeeExemptClaimForOthers).
+// was released and then retired is never reused: 1102, 1109, 1111, 1112,
+// 1113, 1114, 1116, 1117, 1119, 1120, 1140, 1157, 1159, 1165, 1167, 1169,
+// 1172, 1174, 1177, 1178, 1179, 1180, 1182, 1185, 1190, 1203 and 1204 are
+// left empty. 1176 was retired and is back with its old name and meaning
+// (ErrFeeExemptClaimForOthers). Errors are named for the problem: "wrong" is
+// a value that differs from one the module knows is right, and "mismatch"
+// values that disagree when either could be at fault (Error reference 2).
 // Every registered code and its exact text are listed in ERRORS.md, which
 // TestErrorsFile writes and checks.
 //
@@ -36,18 +39,22 @@ var (
 	// one the bank module refuses to send to, such as a module account.
 	ErrInvalidAddress = errors.Register(ModuleName, 1104, "invalid address")
 
-	// Coded configuration and trusted operators.
+	// Coded configuration and trusted operators. ErrInvalidConfig: the
+	// network's configuration in code is not valid, so the node does not
+	// start, the module's state is not set up, or its genesis is refused:
+	// its config values, algorithms, distribution and reward types, actions,
+	// claim and summary check reasons, limit rules, fee-exempt messages, and
+	// whether approved and finalized dates still match their algorithms
+	// (Technical reference 5.3, 12.2). The text says what is wrong.
 	ErrInvalidConfig  = errors.Register(ModuleName, 1105, "invalid config")
 	ErrAlreadyTrusted = errors.Register(ModuleName, 1106, "already a trusted operator")
 	ErrNotTrusted     = errors.Register(ModuleName, 1107, "not a trusted operator")
 
 	// Algorithms, distribution types and reward types, defined in code
-	// (D-137, D-191, D-192). ErrInvalidTypeConfig is the algorithms in code,
-	// or the network's actions, breaking a start-up rule, or an approved or
-	// finalized date's summary naming another algorithm (D-194): the module
-	// refuses to start.
+	// (D-137, D-191, D-192).
 	ErrUnknownDistributionType = errors.RegisterWithGRPCCode(ModuleName, 1108, grpccodes.NotFound, "unknown distribution type")
-	ErrInvalidTypeConfig       = errors.Register(ModuleName, 1109, "invalid type config")
+	// 1109 was ErrInvalidTypeConfig, the same as ErrInvalidConfig, which now
+	// covers what it did. Never reuse the code.
 	// ErrUnknownRewardType: the reward type is not in the summary's
 	// algorithm's list for the distribution type, in the running code
 	// (D-192).
@@ -65,21 +72,22 @@ var (
 	// network's code gives for the date (D-194). A vote and a claim fail with
 	// it. Renamed from ErrWrongAlgorithmVersion, with the same code (D-190).
 	ErrWrongAlgorithm = errors.Register(ModuleName, 1115, "algorithm is not the one the network's code gives for the date")
-	// ErrUnsupportedFormatVersion: the running code does not support the SDK
+	// ErrUnsupportedTreeFormat: the running code does not support the SDK
 	// Tree Format version needed: the date's version under the running code
 	// for votes, or the version stored with the approved summary for
 	// claims. Votes and claims for that date fail until an upgrade adds it;
 	// it never stops a node from starting (D-151). A date before the first
 	// entry of the network's tree formats, which has no version, is treated
-	// the same way.
-	ErrUnsupportedFormatVersion = errors.Register(ModuleName, 1118, "unsupported tree format version")
+	// the same way. Renamed from ErrUnsupportedFormatVersion, with the same
+	// code.
+	ErrUnsupportedTreeFormat = errors.Register(ModuleName, 1118, "unsupported tree format version")
 
 	// Emission limits (D-61 to D-64, D-148, D-150, D-197).
 	// ErrAllocationExceeded is a summary's reward_total over its distribution
 	// type's allocation read now.
 	// 1119 was ErrInvalidLimitRule. The module has no limit rules of its own
 	// to validate (D-199), and limit rules that fail when the module's state
-	// is first set up are refused with ErrInvalidTypeConfig. Never reuse the
+	// is first set up are refused with ErrInvalidConfig. Never reuse the
 	// code.
 	// 1120 was ErrInvalidEmissionSettings. The chain stores no emission
 	// settings: no precision and no decimals (D-170, D-189). Never reuse the
@@ -92,18 +100,21 @@ var (
 	ErrDistributionApproved  = errors.Register(ModuleName, 1124, "distribution already approved")
 
 	// Voting agents (D-16, D-17).
-	ErrNotVotingAgent         = errors.Register(ModuleName, 1125, "not an active voting agent")
-	ErrNodeNotActive          = errors.Register(ModuleName, 1126, "node is not active")
-	ErrNodeNotOwned           = errors.Register(ModuleName, 1127, "node is not activated under the operator")
-	ErrAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorized")
-	ErrTooManyVotingAgents    = errors.Register(ModuleName, 1129, "too many voting agents")
-	ErrVotingAgentNotFound    = errors.RegisterWithGRPCCode(ModuleName, 1130, grpccodes.NotFound, "voting agent not found")
-	ErrNotVotingAgentOperator = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
-	// ErrVotingAgentChangeLimit: a zero-fee authorization or revocation at
+	ErrNotVotingAgent = errors.Register(ModuleName, 1125, "not an active voting agent")
+	ErrNodeNotActive  = errors.Register(ModuleName, 1126, "node is not active")
+	ErrNodeNotOwned   = errors.Register(ModuleName, 1127, "node is not activated under the operator")
+	// ErrVotingAgentAlreadyAuthorized: the node is already a voting agent.
+	// Renamed from ErrAgentAlreadyAuthorized, with the same code.
+	ErrVotingAgentAlreadyAuthorized = errors.Register(ModuleName, 1128, "agent already authorized")
+	ErrTooManyVotingAgents          = errors.Register(ModuleName, 1129, "too many voting agents")
+	ErrVotingAgentNotFound          = errors.RegisterWithGRPCCode(ModuleName, 1130, grpccodes.NotFound, "voting agent not found")
+	ErrNotVotingAgentOperator       = errors.Register(ModuleName, 1131, "voting agent belongs to another operator")
+	// ErrVotingAgentChangeLimitReached: a zero-fee authorization or revocation at
 	// fee-exempt admission, when the operator has already made
 	// voting.agents.max_changes_per_day zero-fee changes today. The same
 	// change with a fee works: paid changes have no daily limit (D-142).
-	ErrVotingAgentChangeLimit = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
+	// Renamed from ErrVotingAgentChangeLimit, with the same code.
+	ErrVotingAgentChangeLimitReached = errors.Register(ModuleName, 1132, "daily voting agent change limit reached")
 
 	// Votes (D-14 to D-21).
 	ErrWrongRound            = errors.Register(ModuleName, 1133, "wrong round")
@@ -116,9 +127,10 @@ var (
 	// 1140 was ErrInvalidVoteLimit, which nothing returned. Never reuse the
 	// code.
 	ErrMemoNotAllowed = errors.Register(ModuleName, 1141, "memo not allowed")
-	// ErrRewardDenomMismatch: the summary's reward denomination is not the
-	// chain's reward denomination (D-146).
-	ErrRewardDenomMismatch = errors.Register(ModuleName, 1142, "reward denomination does not match the chain's")
+	// ErrWrongRewardDenom: the summary's reward denomination, or a claimed
+	// distribution's, is not the chain's reward denomination (D-146).
+	// Renamed from ErrRewardDenomMismatch, with the same code.
+	ErrWrongRewardDenom = errors.Register(ModuleName, 1142, "reward denomination does not match the chain's")
 
 	// Challenges (D-42 to D-60, D-138, D-139, D-141, D-144, D-145). There is
 	// no limit on challenges, so no error for one.
@@ -167,13 +179,13 @@ var (
 	// resume_all, gives both, or gives a through_date before the first
 	// paused date, so would release nothing. ErrNotStale: a reset of a date
 	// that is not STALE; ErrDistributionFinalized one that is finalized.
-	// ErrClaimsPaid: a reset of a date with a claim paid. ErrChallengesOpen
-	// is below.
+	// ErrChallengesOpen is below. A reset of a date with a claims record or
+	// a claim chunk fails with ErrRecordMismatch: 1165 was ErrClaimsPaid,
+	// for the chunk. Never reuse the code.
 	ErrNotPaused             = errors.Register(ModuleName, 1160, "not paused")
 	ErrInvalidResumeDate     = errors.Register(ModuleName, 1161, "invalid resume date")
 	ErrNotStale              = errors.Register(ModuleName, 1163, "distribution not stale")
 	ErrDistributionFinalized = errors.Register(ModuleName, 1164, "distribution finalized")
-	ErrClaimsPaid            = errors.Register(ModuleName, 1165, "claims already paid")
 	// ErrDistributionPaused: a claim names a paused date, whether or not the
 	// reward is already paid; the text names every paused date in the
 	// message (D-180). No skip applies to it. It has its old code back:
@@ -214,10 +226,9 @@ var (
 	// types, a negative snapshot height or a reward denom of the wrong length.
 	ErrInvalidVote = errors.Register(ModuleName, 1181, "invalid vote")
 
-	// ErrInvalidSeededSnapshot: a seeded snapshot overlaps one already
-	// recorded, leaves a gap, is for a date that has not ended, or has a
-	// height out of order (D-135).
-	ErrInvalidSeededSnapshot = errors.Register(ModuleName, 1182, "invalid seeded snapshot")
+	// 1182 was ErrInvalidSeededSnapshot, and 1190
+	// ErrInvalidSnapshotCorrection: both are ErrInvalidSnapshot. Never reuse
+	// the codes.
 	// ErrRecordMismatch: a stored record's key fields do not match the key it
 	// is stored under, or a record does not join to its root, or records
 	// disagree with each other. A state fault, which the CheckRecordKeys
@@ -249,15 +260,11 @@ var (
 	// the permission and NewKeeper checks the declaration, and a claim reads
 	// the stored account, as a burn reads it for Burner (stage 5 part 2).
 	ErrMinterUnavailable = errors.Register(ModuleName, 1189, "module account cannot mint")
-	// ErrInvalidSnapshotCorrection is added to the design's catalogue: an
-	// upgrade's correction of a recorded snapshot height breaks one of
-	// Keeper.CorrectSnapshot's rules (plan P-10).
-	ErrInvalidSnapshotCorrection = errors.Register(ModuleName, 1190, "invalid snapshot correction")
 	// ErrUnsupportedAlgorithm: the running code does not define the
 	// algorithm a summary names (D-192, D-194). A vote, and a claim on a
 	// distribution whose approved summary names it, fail with it. An
 	// approved, or finalized and not closed, distribution under it stops the
-	// node from starting (ErrInvalidTypeConfig, D-194). Renamed from
+	// node from starting (ErrInvalidConfig, D-194). Renamed from
 	// ErrUnsupportedAlgorithmVersion, with the same code (D-190).
 	ErrUnsupportedAlgorithm = errors.Register(ModuleName, 1191, "algorithm not defined by the running code")
 	// ErrLimitUnavailable: the network's limit rules failed, panicked, or
@@ -278,9 +285,10 @@ var (
 	ErrMintExceedsSchedule   = errors.Register(ModuleName, 1194, "minted total would exceed the schedule's emission")
 	ErrSupplyExceedsSchedule = errors.Register(ModuleName, 1195, "supply would exceed the schedule's total")
 
-	// ErrWrongFormatVersion: a vote's summary states an SDK Tree Format
+	// ErrWrongTreeFormat: a vote's summary states an SDK Tree Format
 	// version other than the date's version under the running code (D-173).
-	ErrWrongFormatVersion = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
+	// Renamed from ErrWrongFormatVersion, with the same code.
+	ErrWrongTreeFormat = errors.Register(ModuleName, 1196, "tree format version is not the date's version")
 
 	// Claims (D-180, D-181). ErrClaimIneligible: a claim includes a reward
 	// that cannot be paid now (a held recipient or a refusal by the
@@ -356,10 +364,11 @@ var (
 	// and the answer is never cut short instead.
 	ErrPageTooLarge = errors.Register(ModuleName, 1213, "page too large")
 
-	// ErrChallengeBondMismatch: a filing's bond is not exactly the network's
+	// ErrWrongChallengeBond: a filing's bond is not exactly the network's
 	// current challenges.bond, in denomination and amount, or is missing. The
-	// text gives the current bond. Nothing is taken.
-	ErrChallengeBondMismatch = errors.Register(ModuleName, 1214, "bond is not the network's challenge bond")
+	// text gives the current bond. Nothing is taken. Renamed from
+	// ErrChallengeBondMismatch, with the same code.
+	ErrWrongChallengeBond = errors.Register(ModuleName, 1214, "bond is not the network's challenge bond")
 	// ErrChallengeDistributionMismatch: a message about a challenge names a
 	// distribution type or date other than the challenged distribution's, or
 	// no type. The text gives the challenge's own type and date.
@@ -370,4 +379,19 @@ var (
 	// fails. A tally and a finalization handle it as they handle the limit
 	// rules' failure, and their events name which of the two failed.
 	ErrSummaryCheckUnavailable = errors.Register(ModuleName, 1216, "summary check unavailable")
+
+	// ErrInvalidSnapshot: an upgrade or a genesis adds or corrects a
+	// snapshot that is not valid (Technical reference 12.3). A seeded
+	// snapshot (Keeper.SeedSnapshots, D-135) overlaps one already recorded,
+	// leaves a gap, is for a date that has not ended, or has a height out of
+	// order; a correction (Keeper.CorrectSnapshot) breaks one of its rules;
+	// or the module's state is set up with a type whose dates lack
+	// snapshots. The text says which date and why.
+	ErrInvalidSnapshot = errors.Register(ModuleName, 1217, "invalid snapshot")
+	// ErrClaimCheckUnavailable: the network's claim check returned an error,
+	// or gave a reason its Reasons does not list, so a reward could not be
+	// checked (D-179). The whole claim fails, whatever skip names, and
+	// nothing is paid. The text names the item and gives the check's error
+	// or the reason.
+	ErrClaimCheckUnavailable = errors.Register(ModuleName, 1218, "claim check unavailable")
 )

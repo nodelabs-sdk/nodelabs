@@ -94,7 +94,7 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 	}
 
 	if len(gs.DistributionTypes) > MaxDistributionTypes {
-		return ErrInvalidTypeConfig.Wrapf("%d type records, more than %d", len(gs.DistributionTypes), MaxDistributionTypes)
+		return ErrInvalidConfig.Wrapf("%d type records, more than %d", len(gs.DistributionTypes), MaxDistributionTypes)
 	}
 	statesByID := map[string]DistributionType{}
 	for _, s := range gs.DistributionTypes {
@@ -131,7 +131,7 @@ func (gs GenesisState) validate(defs *TypeDefinitions) error {
 		for _, s := range gs.DistributionTypes {
 			t, ok := typesByID[s.Id]
 			if !ok {
-				return ErrInvalidTypeConfig.Wrapf("distribution type record for %q: the type is not defined in code", s.Id)
+				return ErrInvalidConfig.Wrapf("distribution type record for %q: the type is not defined in code", s.Id)
 			}
 			// The block step moves the record of a type whose first date
 			// moved before it had a date; an imported record must already
@@ -281,8 +281,8 @@ func validateTypeRecord(s DistributionType) error {
 }
 
 // validateSnapshots checks the snapshot records: one unbroken run of dates,
-// each with a height of at least 0. It returns the records by day and the
-// run. The first block after an import at height 1 records the dates that
+// each with a height of at least 0, or ErrInvalidSnapshot. It returns the
+// records by day and the run. The first block after an import at height 1 records the dates that
 // ended before it at height 0: the genesis state.
 //
 // Heights are not compared with each other: a chain restarted from an
@@ -294,10 +294,10 @@ func (gs GenesisState) validateSnapshots() (map[uint32]Snapshot, SnapshotRun, er
 	var run SnapshotRun
 	for i, s := range gs.Snapshots {
 		if i > 0 && s.Day != gs.Snapshots[i-1].Day+1 {
-			return nil, run, fmt.Errorf("snapshot dates must run without a gap: %s follows %s", DateFromDay(s.Day), DateFromDay(gs.Snapshots[i-1].Day))
+			return nil, run, ErrInvalidSnapshot.Wrapf("snapshot dates must run without a gap: %s follows %s", DateFromDay(s.Day), DateFromDay(gs.Snapshots[i-1].Day))
 		}
 		if s.Height < 0 {
-			return nil, run, fmt.Errorf("snapshot for %s has height %d, less than 0", DateFromDay(s.Day), s.Height)
+			return nil, run, ErrInvalidSnapshot.Wrapf("snapshot for %s has height %d, less than 0", DateFromDay(s.Day), s.Height)
 		}
 		byDay[s.Day] = s
 	}
@@ -349,7 +349,7 @@ func (gs GenesisState) validateDistributions(typesByID map[string]TypeDates, sta
 		if _, ok := states[d.DistributionType]; !ok {
 			if withDefs {
 				if _, defined := typesByID[d.DistributionType]; !defined {
-					return nil, ErrInvalidTypeConfig.Wrapf("distribution for type %q: the type is not defined in code", d.DistributionType)
+					return nil, ErrInvalidConfig.Wrapf("distribution for type %q: the type is not defined in code", d.DistributionType)
 				}
 			}
 			return nil, ErrUnknownDistributionType.Wrapf("distribution for type %q, which has no type record", d.DistributionType)

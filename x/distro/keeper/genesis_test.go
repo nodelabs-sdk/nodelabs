@@ -281,6 +281,9 @@ func TestGenesisLifecycleValidation(t *testing.T) {
 		gs := exportedAfterTwoDays(t)
 		c.mutate(gs)
 		require.ErrorContains(t, gs.ValidateWithTypes(defs), c.want, name)
+		if name == "snapshot dates with a gap" || name == "snapshot height negative" {
+			require.ErrorIs(t, gs.ValidateWithTypes(defs), types.ErrInvalidSnapshot, name)
+		}
 	}
 
 	// Cases that change the definitions too.
@@ -388,7 +391,7 @@ func TestGenesisTypeMaximum(t *testing.T) {
 	for i := 0; i <= types.MaxDistributionTypes; i++ {
 		gs.DistributionTypes = append(gs.DistributionTypes, types.DistributionType{Id: fmt.Sprintf("t%d", i), LastFinalizedDay: 20499})
 	}
-	require.ErrorIs(t, gs.Validate(), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, gs.Validate(), types.ErrInvalidConfig)
 	gs.DistributionTypes = gs.DistributionTypes[:types.MaxDistributionTypes]
 	require.NoError(t, gs.Validate())
 }
@@ -409,7 +412,7 @@ func TestInitGenesisStartDayAgainstBlockTime(t *testing.T) {
 	tscRules(f)
 	f.Ctx = f.Ctx.WithBlockTime(genesisTime)
 	err := f.Keeper.InitGenesis(f.Ctx, mk(f, "2026-11-13"))
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `distribution type "network" starts on 2026-11-13, which has ended, and not every date from it to 2026-11-13 has a snapshot`)
 
 	g := keepertest.NewFixture(t)
@@ -440,7 +443,7 @@ func TestGenesisNewTypeStartDayCovered(t *testing.T) {
 			addExtra(t, g, start)
 			err := gs.ValidateWithTypes(g.Keeper.TypeDefinitions())
 			if want != "" {
-				require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+				require.ErrorIs(t, err, types.ErrInvalidConfig)
 				require.ErrorContains(t, err, want)
 				require.ErrorContains(t, g.Keeper.InitGenesis(g.Ctx, gs), want)
 				return
@@ -486,7 +489,7 @@ func TestGenesisNoSnapshotsPastFirstDate(t *testing.T) {
 	g := typedFixture(t, "2026-11-14")
 	g.Ctx = g.Ctx.WithBlockHeight(11).WithBlockTime(genesisTime)
 	err = g.Keeper.InitGenesis(g.Ctx, &withoutStates)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `distribution type "network" starts on 2026-11-14, which has ended, and not every date from it to 2026-11-15 has a snapshot`)
 
 	h := typedFixture(t, "2026-11-14")

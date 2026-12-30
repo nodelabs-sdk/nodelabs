@@ -231,7 +231,7 @@ func TestApprovedRootCheckSummaryLeafCounts(t *testing.T) {
 // open_challenge_count is checked against the challenges themselves at
 // finalization: a date whose count reads 0 while it has an open challenge
 // is not finalized, with one finalization_blocked naming
-// open_challenge_mismatch; once the count is put back and the challenge
+// record_mismatch; once the count is put back and the challenge
 // rejected, it is finalized.
 func TestOpenChallengeCountCheckedAtFinalization(t *testing.T) {
 	for _, review := range []bool{false, true} {
@@ -257,7 +257,7 @@ func TestOpenChallengeCountCheckedAtFinalization(t *testing.T) {
 				blocked = append(blocked, eventsFor(t, ctx, types.EventTypeFinalizationBlocked, "2026-12-02")...)
 			})
 			require.Len(t, blocked, 1, "once")
-			require.Equal(t, types.BlockedOpenChallengeMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, blocked[0], types.AttributeKeyReason))
 			require.Equal(t, types.StatusApproved, lc.dist(t, "2026-12-02").Status)
 
 			d = lc.dist(t, "2026-12-02")

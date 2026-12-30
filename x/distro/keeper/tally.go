@@ -368,13 +368,15 @@ type tallyResult struct {
 	// has no usable candidate root, so no limits were read; otherwise the
 	// outcome of the limit check for that root: within, over,
 	// summary_check (the network's summary check gave reasons), or
-	// unavailable (the limit rules or the summary check failed, with
-	// limitFault).
+	// unavailable (the limit rules or the summary check failed).
 	limitCheck string
 	allocation sdkmath.Int
-	limitFault *types.LimitError
-	// summaryReasons are the reasons the network's summary check gave, kept
-	// for the module's metrics only.
+	// rulesFault and summaryFault are the failures of the network's limit
+	// rules and of its summary check at this tally, if either failed: each
+	// is written to the node's log, and the first counted by the metric.
+	rulesFault, summaryFault *types.LimitError
+	// summaryReasons are the reasons the network's summary check gave, also
+	// in the tally's blocked_reasons, kept for the module's metrics.
 	summaryReasons []string
 }
 
@@ -500,7 +502,7 @@ func (k Keeper) computeTally(ctx context.Context, b *blockWeights, d types.Distr
 	// approved only if every check passes, and otherwise it is the tally's
 	// blocked root, with every reason that applies (decideRoot).
 	if !b.groupsValid {
-		res.tally.BlockedReasons = []string{types.TallyVoterGroupsInvalid}
+		res.tally.BlockedReasons = []string{types.TallyInvalidVoterGroups}
 		return res, nil
 	}
 	for _, rt := range res.tallies {
@@ -538,35 +540,41 @@ func (k Keeper) previewTally(ctx context.Context, d types.Distribution) (tallyRe
 // decideRoot makes every check on the root that met every enabled group,
 // and records the result on res: approved, with the root's tally and voted
 // root, or the blocked root with every reason that applies (Technical
-// reference 8.4). Checking its candidate root comes first, before anything about
-// it is used: the record's type, date, round and root must match its key
-// and this round, and its two halves must give its root. If they do not,
-// candidate_root_mismatch is the only reason, since its summary cannot be
-// trusted. Otherwise each check below is made, and each that fails adds its
-// reason:
+// reference 8.4; Error reference 4). Checking its candidate root comes
+// first, before anything about it is used: the record's type, date, round
+// and root must match its key and this round, and its two halves must give
+// its root. If they do not, candidate_root_mismatch is the only reason,
+// since its summary cannot be trusted. Otherwise each check below is made,
+// and each that fails adds its reason, in this order:
 //
 //   - its summary states the recorded snapshot height (D-5;
-//     snapshot_mismatch);
+//     wrong_snapshot_height);
 //   - it states the date's SDK Tree Format version under the running code,
 //     which must be one the running code supports (D-173;
-//     tree_format_mismatch). After an upgrade that changes it, roots voted
+//     wrong_tree_format). After an upgrade that changes it, roots voted
 //     in the old version never qualify, and apps vote again in the new one.
 //     A date with no version (before the first entry of the network's tree
 //     formats, treeFormatVersion), or one the running code does not support, has no
 //     root that qualifies: the second is this module's choice, since claims
 //     could not be checked in it;
 //   - it names the algorithm the running code gives the date (D-194;
-//     algorithm_mismatch): votes under another algorithm stop counting, and
+//     wrong_algorithm): votes under another algorithm stop counting, and
 //     apps vote again under the code's algorithm;
 //   - its total is within the distribution type's allocation read now
-//     (D-148, D-197; over_allocation);
+//     (D-148, D-197; allocation_exceeded), or limit_unavailable if the
+//     network's limit rules fail (D-150);
 //   - the network's summary check, asked only when the summary names the
 //     code's algorithm for the date, since the check is written for it,
-//     gives no reason (D-198; summary_check).
+//     gives no reason (D-198). The reasons it gives are listed themselves,
+//     in the order it gave them; summary_check_unavailable if it fails
+//     (D-150).
 //
-// Limit rules or a summary check that fail give limits_unavailable (D-150).
-// The limits are read only here, so at most once per tally. err is a failed
-// store read only.
+// When the limit rules or the summary check fail, both are listed if both
+// fail; tallyDistribution writes each failure's message to the node's log
+// (logLimitFault), and TallyPreview writes none. The limits are read only here, so
+// at most once per tally. The reasons are bounded: the network's are at most
+// those its check lists, each listed once (types.RunSummaryCheck). err is a
+// failed store read only.
 func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHeight int64, rt types.RootTally, res *tallyResult) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	res.tally.BlockedRoot = rt.Root
@@ -587,38 +595,36 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 	}
 	var reasons []string
 	if vr.Summary.SnapshotHeight != snapshotHeight {
-		reasons = append(reasons, types.TallySnapshotMismatch)
+		reasons = append(reasons, types.TallyWrongSnapshotHeight)
 	}
 	if formatVersion := k.treeFormatVersion(d.Day); !merkle.IsSupportedFormat(formatVersion) || vr.Summary.TreeFormat != formatVersion {
-		reasons = append(reasons, types.TallyTreeFormatMismatch)
+		reasons = append(reasons, types.TallyWrongTreeFormat)
 	}
 	algorithm, found := k.defs.AlgorithmFor(d.Day)
 	algorithmOK := found && vr.Summary.Algorithm == algorithm
 	if !algorithmOK {
-		reasons = append(reasons, types.TallyAlgorithmMismatch)
+		reasons = append(reasons, types.TallyWrongAlgorithm)
 	}
-	unavailable := false
 	allocation, err := k.readAllocation(ctx, d.DistributionType, d.Day)
 	switch le, ok := types.AsLimitError(err); {
 	case ok:
-		res.limitCheck, res.limitFault, unavailable = types.LimitCheckUnavailable, le, true
+		res.limitCheck, res.rulesFault = types.LimitCheckUnavailable, le
+		reasons = append(reasons, types.TallyLimitUnavailable)
 	case err != nil:
 		return err
 	default:
 		res.allocation = allocation
 		if types.CheckAllocation(vr.Summary.RewardTotal, allocation) != nil {
 			res.limitCheck = types.LimitCheckOver
-			reasons = append(reasons, types.TallyOverAllocation)
+			reasons = append(reasons, types.TallyAllocationExceeded)
 		}
 	}
 	if algorithmOK {
 		summaryReasons, err := k.checkSummary(ctx, d.DistributionType, d.Day, vr.Summary)
 		switch le, ok := types.AsLimitError(err); {
 		case ok:
-			if res.limitFault == nil {
-				res.limitFault = le
-			}
-			res.limitCheck, unavailable = types.LimitCheckUnavailable, true
+			res.limitCheck, res.summaryFault = types.LimitCheckUnavailable, le
+			reasons = append(reasons, types.TallySummaryCheckUnavailable)
 		case err != nil:
 			return err
 		case len(summaryReasons) > 0:
@@ -626,11 +632,8 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 				res.limitCheck = types.LimitCheckSummaryCheck
 			}
 			res.summaryReasons = summaryReasons
-			reasons = append(reasons, types.TallySummaryCheck)
+			reasons = append(reasons, summaryReasons...)
 		}
-	}
-	if unavailable {
-		reasons = append(reasons, types.TallyLimitsUnavailable)
 	}
 	if res.limitCheck == "" {
 		res.limitCheck = types.LimitCheckWithin
@@ -643,6 +646,25 @@ func (k Keeper) decideRoot(ctx context.Context, d types.Distribution, snapshotHe
 	res.tally.Approved, res.tally.ApprovedRoot = true, rt.Root
 	res.approved, res.approvedVoted = rt, vr
 	return nil
+}
+
+// logLimitFault writes a failure of the network's limit rules or summary
+// check at a tally to the node's log, as an error: which of the two failed,
+// the distribution, and the error's message, or that it panicked. The tally
+// gives limit_unavailable or summary_check_unavailable in blocked_reasons,
+// and nothing about the failure is written to the chain. It is written from
+// what the tally already holds, so it changes nothing in the block.
+func (k Keeper) logLimitFault(d types.Distribution, le *types.LimitError) {
+	msg := "the network's limit rules failed at a tally: nothing is approved, and the distribution is tallied again after approval.tally_interval"
+	if le.Source == types.LimitSourceSummaryCheck {
+		msg = "the network's summary check failed at a tally: nothing is approved, and the distribution is tallied again after approval.tally_interval"
+	}
+	detail := le.Detail
+	if le.Reason == types.LimitReasonPanic {
+		detail = "it panicked"
+	}
+	k.logger.Error(msg, "distribution_type", d.DistributionType, "date", types.DateFromDay(d.Day), "round", d.Round,
+		"source", le.Source, "reason", le.Reason, "error", detail)
 }
 
 // voteKeyMismatch names the fields of a vote that differ from the key it is
@@ -691,10 +713,10 @@ func emitRecordMismatch(ctx sdk.Context, d types.Distribution, record, key, fiel
 //
 // A root that met every group but was not approved is the tally's
 // blocked_root, with every reason in blocked_reasons, on the stored tally
-// and on EventTallyRun. Limit rules or a summary check that failed are also
-// reported with EventLimitUnavailable, saying which (D-150). Either way the
-// date is tallied again after approval.tally_interval, like any tally that
-// approves nothing.
+// and on EventTallyRun: limit_unavailable or summary_check_unavailable for
+// limit rules or a summary check that failed, whose message goes to the
+// node's log at every tally where it happens (D-150). Either way the date is tallied again after
+// approval.tally_interval, like any tally that approves nothing.
 func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockWeights, d *types.Distribution) (bool, error) {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	now := sdkCtx.BlockTime().UTC()
@@ -749,11 +771,10 @@ func (k Keeper) tallyDistribution(ctx context.Context, p types.Params, b *blockW
 		sdk.NewAttribute(types.AttributeKeyOtherRoots, others),
 		sdk.NewAttribute(types.AttributeKeyLimitCheck, res.limitCheck)),
 		groupAttrs(res)...)...))
-	if res.limitFault != nil {
-		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeLimitUnavailable, append(distributionAttrs(*d),
-			sdk.NewAttribute(types.AttributeKeySource, res.limitFault.Source),
-			sdk.NewAttribute(types.AttributeKeyReason, res.limitFault.Reason),
-			sdk.NewAttribute(types.AttributeKeyDetail, res.limitFault.Detail))...))
+	for _, le := range []*types.LimitError{res.rulesFault, res.summaryFault} {
+		if le != nil {
+			k.logLimitFault(*d, le)
+		}
 	}
 	recordTally(ctx, d.DistributionType, res)
 	if !res.tally.Approved {

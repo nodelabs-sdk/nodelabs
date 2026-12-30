@@ -221,10 +221,11 @@ func TestClosingNoRewards(t *testing.T) {
 
 // closingBreak damages one thing a closing check reads, after the last
 // claim and before the end of its block. name says what, reason is the one
-// closing reason it gives.
+// closing reason it gives, and check the one failed check the metric counts
+// it under.
 type closingBreak struct {
-	name, reason string
-	apply        func(t *testing.T, lc *liveChain, date string)
+	name, reason, check string
+	apply               func(t *testing.T, lc *liveChain, date string)
 }
 
 func closingBreaks() []closingBreak {
@@ -245,42 +246,42 @@ func closingBreaks() []closingBreak {
 		require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, collections.Join3("network", day(t, date), uint64(0)), c))
 	}
 	return []closingBreak{
-		{"CLOSED already", types.ClosingNotFinalized, func(t *testing.T, lc *liveChain, date string) {
+		{"CLOSED already", types.ClosingRecordMismatch, keeper.ClosingCheckNotFinalized, func(t *testing.T, lc *liveChain, date string) {
 			d := lc.dist(t, date)
 			d.Status = types.StatusClosed
 			d.ClosedHeight, d.ClosedTime = 7, types.TimeRef(at(t, "2026-11-22T00:00:00Z"))
 			setDistribution(t, lc.Fixture, d)
 		}},
-		{"claims record removed", types.ClosingClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
+		{"claims record removed", types.ClosingRecordMismatch, keeper.ClosingCheckClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
 			require.NoError(t, lc.Keeper.DistributionClaims.Remove(lc.Ctx, key(t, date)))
 		}},
-		{"rewards root changed", types.ClosingApprovedRootMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"rewards root changed", types.ClosingApprovedRootMismatch, keeper.ClosingCheckApprovedRootMismatch, func(t *testing.T, lc *liveChain, date string) {
 			d := lc.dist(t, date)
 			d.RewardsRoot = append([]byte(nil), d.RewardsRoot...)
 			d.RewardsRoot[0] ^= 1
 			setDistribution(t, lc.Fixture, d)
 		}},
-		{"claimed_reward_count above R", types.ClosingClaimedCountMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"claimed_reward_count above R", types.ClosingRecordMismatch, keeper.ClosingCheckClaimedCountMismatch, func(t *testing.T, lc *liveChain, date string) {
 			editClaims(t, lc, date, func(c *types.DistributionClaims) { c.ClaimedRewardCount++ })
 		}},
-		{"a chunk removed", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a chunk removed", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			require.NoError(t, lc.Keeper.ClaimChunks.Remove(lc.Ctx, collections.Join3("network", day(t, date), uint64(0))))
 		}},
-		{"claimed_reward_total below the summary's", types.ClosingClaimedTotalMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"claimed_reward_total below the summary's", types.ClosingClaimedTotalMismatch, keeper.ClosingCheckClaimedTotalMismatch, func(t *testing.T, lc *liveChain, date string) {
 			editClaims(t, lc, date, func(c *types.DistributionClaims) { c.ClaimedRewardTotal = c.ClaimedRewardTotal.SubRaw(1) })
 		}},
 		// A claims record stored under the date's key whose own date or type
 		// is another's is no claims record of this date: its count and total,
 		// though right, are not read.
-		{"claims record of another date", types.ClosingClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
+		{"claims record of another date", types.ClosingRecordMismatch, keeper.ClosingCheckClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
 			editClaims(t, lc, date, func(c *types.DistributionClaims) { c.Day++ })
 		}},
-		{"claims record of another type", types.ClosingClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
+		{"claims record of another type", types.ClosingRecordMismatch, keeper.ClosingCheckClaimsRecordMissing, func(t *testing.T, lc *liveChain, date string) {
 			editClaims(t, lc, date, func(c *types.DistributionClaims) { c.DistributionType = "staking" })
 		}},
 		// Each chunk fault below leaves exactly R bits set below R, so the
 		// fault is the only thing wrong.
-		{"a bit set at R", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a bit set at R", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			r := lc.dist(t, date).Summary.RewardCount
 			require.Less(t, r, uint64(types.ChunkLeaves))
 			editChunk(t, lc, date, func(c *types.ClaimChunk) {
@@ -288,19 +289,19 @@ func closingBreaks() []closingBreak {
 				c.Bits[i] |= mask
 			})
 		}},
-		{"a chunk past the last reward's", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a chunk past the last reward's", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			d := day(t, date)
 			// No bit set: only its place is wrong.
 			require.NoError(t, lc.Keeper.ClaimChunks.Set(lc.Ctx, collections.Join3("network", d, uint64(1)),
 				types.ClaimChunk{DistributionType: "network", Day: d, Chunk: 1, Bits: make([]byte, types.ChunkBytes)}))
 		}},
-		{"a chunk of another date", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a chunk of another date", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			editChunk(t, lc, date, func(c *types.ClaimChunk) { c.Day++ })
 		}},
-		{"a chunk of another type", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a chunk of another type", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			editChunk(t, lc, date, func(c *types.ClaimChunk) { c.DistributionType = "staking" })
 		}},
-		{"a chunk of another number", types.ClosingClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
+		{"a chunk of another number", types.ClosingRecordMismatch, keeper.ClosingCheckClaimChunksMismatch, func(t *testing.T, lc *liveChain, date string) {
 			editChunk(t, lc, date, func(c *types.ClaimChunk) { c.Chunk = 1 })
 		}},
 	}
@@ -354,14 +355,23 @@ func TestClosingChecksBlock(t *testing.T) {
 		require.Equal(t, math.NewInt(15), balance(lc.Fixture, r))
 		require.Equal(t, uint64(3), lc.claims(t, "2026-11-14").ClaimedRewardCount)
 		lc.Ctx = ctx
-		var want []string
+		var want, checks []string
 		for _, b := range chosen {
 			b.apply(t, lc, "2026-11-14")
-			want = append(want, b.reason)
+			if !slices.Contains(want, b.reason) {
+				want = append(want, b.reason)
+			}
+			checks = append(checks, b.check)
 		}
+		// Each reason is listed once, though several checks give
+		// record_mismatch; the metric counts each failed check by its name.
+		gotReasons, gotChecks, err := keeper.ClosingReasonsForTest(ctx, lc.Keeper, "network", day(t, "2026-11-14"))
+		require.NoError(t, err)
+		require.Equal(t, want, gotReasons)
+		require.Equal(t, checks, gotChecks)
 		ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", want)
 		require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDate))
-		if !slices.Contains(want, types.ClosingNotFinalized) {
+		if !slices.Contains(checks, keeper.ClosingCheckNotFinalized) {
 			require.Equal(t, types.StatusFinalized, lc.dist(t, "2026-11-14").Status)
 		}
 		require.Equal(t, math.NewInt(15), balance(lc.Fixture, r), "the claims stand")
@@ -396,7 +406,7 @@ func TestClosingChecksBlock(t *testing.T) {
 // checks read of it holds: here Nov 15's record, FINALIZED, with the same
 // number and total of rewards as Nov 14 and its own round and approved
 // root, is written under Nov 14's key after Nov 14's last claim. The closing
-// is blocked with not_finalized alone, and nothing is written.
+// is blocked with record_mismatch alone, and nothing is written.
 func TestClosingRecordOfAnotherDate(t *testing.T) {
 	r := sample.AccAddress()
 	lc := newLiveChain(t, "2026-11-14", 1)
@@ -415,7 +425,7 @@ func TestClosingRecordOfAnotherDate(t *testing.T) {
 	require.Equal(t, types.StatusFinalized, d15.Status)
 	require.NoError(t, lc.Keeper.Distributions.Set(ctx, collections.Join("network", day(t, "2026-11-14")), d15))
 
-	ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", []string{types.ClosingNotFinalized})
+	ev := requireClosingBlocked(t, lc, ctx, "2026-11-14", []string{types.ClosingRecordMismatch})
 	require.Equal(t, "network", attr(t, ev, types.AttributeKeyDistributionType))
 	require.Equal(t, "2026-11-14", attr(t, ev, types.AttributeKeyDate), "the key being closed, not the stored record's date")
 	got, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-11-14")))
@@ -476,7 +486,7 @@ func TestCloseDistributionFromUpgrade(t *testing.T) {
 	require.Equal(t, d, lc.dist(t, "2026-11-14"))
 	ev := eventsOf(again, types.EventTypeClosingBlocked)
 	require.Len(t, ev, 1)
-	require.Equal(t, types.ClosingNotFinalized, attr(t, ev[0], types.AttributeKeyReason))
+	require.Equal(t, types.ClosingRecordMismatch, attr(t, ev[0], types.AttributeKeyReason))
 
 	_, err = lc.Keeper.CloseDistribution(again, "network", day(t, "2030-01-01"))
 	require.ErrorIs(t, err, types.ErrDistributionNotFound)

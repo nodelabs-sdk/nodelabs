@@ -120,7 +120,7 @@ func (k Keeper) clearStore(ctx context.Context) error {
 // upheld, so they are STALE; the upgrade fixes the code and calls this; the
 // dates are then reset, and reopen at the corrected height.
 //
-// The rules, each refused with ErrInvalidSnapshotCorrection and nothing
+// The rules, each refused with ErrInvalidSnapshot and nothing
 // written:
 //
 //   - the date has a snapshot: a correction never adds a date, so the
@@ -152,22 +152,22 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 	date := types.DateFromDay(s.Day)
 	old, err := k.Snapshots.Get(ctx, s.Day)
 	if errors.Is(err, collections.ErrNotFound) {
-		return types.ErrInvalidSnapshotCorrection.Wrapf("%s has no snapshot to correct", date)
+		return types.ErrInvalidSnapshot.Wrapf("%s has no snapshot to correct", date)
 	}
 	if err != nil {
 		return err
 	}
 	if s.Height < 0 || s.Height >= sdkCtx.BlockHeight() {
-		return types.ErrInvalidSnapshotCorrection.Wrapf("%s: height %d is not from 0 to below this block's height %d", date, s.Height, sdkCtx.BlockHeight())
+		return types.ErrInvalidSnapshot.Wrapf("%s: height %d is not from 0 to below this block's height %d", date, s.Height, sdkCtx.BlockHeight())
 	}
 	if s.Height == old.Height {
-		return types.ErrInvalidSnapshotCorrection.Wrapf("%s already has height %d", date, s.Height)
+		return types.ErrInvalidSnapshot.Wrapf("%s already has height %d", date, s.Height)
 	}
 	if s.Day > 0 {
 		prev, err := k.Snapshots.Get(ctx, s.Day-1)
 		switch {
 		case err == nil && s.Height < prev.Height:
-			return types.ErrInvalidSnapshotCorrection.Wrapf("%s: height %d is below %s's recorded %d", date, s.Height, types.DateFromDay(prev.Day), prev.Height)
+			return types.ErrInvalidSnapshot.Wrapf("%s: height %d is below %s's recorded %d", date, s.Height, types.DateFromDay(prev.Day), prev.Height)
 		case err != nil && !errors.Is(err, collections.ErrNotFound):
 			return err
 		}
@@ -175,7 +175,7 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 	next, err := k.Snapshots.Get(ctx, s.Day+1)
 	switch {
 	case err == nil && s.Height > next.Height:
-		return types.ErrInvalidSnapshotCorrection.Wrapf("%s: height %d is above %s's recorded %d", date, s.Height, types.DateFromDay(next.Day), next.Height)
+		return types.ErrInvalidSnapshot.Wrapf("%s: height %d is above %s's recorded %d", date, s.Height, types.DateFromDay(next.Day), next.Height)
 	case err != nil && !errors.Is(err, collections.ErrNotFound):
 		return err
 	}
@@ -188,7 +188,7 @@ func (k Keeper) CorrectSnapshot(ctx context.Context, s types.Snapshot) error {
 			return err
 		}
 		if d.Status != types.StatusWaiting && d.Status != types.StatusStale {
-			return types.ErrInvalidSnapshotCorrection.Wrapf("%s %s is %s: only a date whose every distribution is WAITING or STALE can have its snapshot corrected",
+			return types.ErrInvalidSnapshot.Wrapf("%s %s is %s: only a date whose every distribution is WAITING or STALE can have its snapshot corrected",
 				t.Id, date, d.Status.ShortName())
 		}
 	}

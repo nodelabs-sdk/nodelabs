@@ -135,6 +135,30 @@ func TestEncodeAttribute(t *testing.T) {
 
 func ptr(w merkle.Word) *merkle.Word { return &w }
 
+// No value of any kind contains a comma or an equals sign: reward_claimed
+// lists a claim's attributes as name=value, separated by commas. Every
+// accepted value is in its canonical form, which has neither, and a value
+// with either is refused.
+func TestAttributeValuesHaveNoSeparators(t *testing.T) {
+	addr := sample.AccAddress()
+	hex64 := strings.Repeat("0a", 32)
+	for kind, good := range map[types.AttributeKind]string{
+		types.AttributeKind_ATTRIBUTE_KIND_DATE:    "2026-10-21",
+		types.AttributeKind_ATTRIBUTE_KIND_UINT:    "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+		types.AttributeKind_ATTRIBUTE_KIND_ADDRESS: addr,
+		types.AttributeKind_ATTRIBUTE_KIND_BYTES32: hex64,
+	} {
+		_, err := types.EncodeAttribute(kind, good)
+		require.NoError(t, err, kind)
+		require.NotContains(t, good, ",", kind)
+		require.NotContains(t, good, "=", kind)
+		for _, bad := range []string{good + ",", good + "=", "," + good, good[:len(good)-1] + "=", good[:len(good)-1] + ","} {
+			_, err := types.EncodeAttribute(kind, bad)
+			require.Error(t, err, "%s %q", kind, bad)
+		}
+	}
+}
+
 func mustDay(t *testing.T, d string) uint32 {
 	day, err := types.DayFromDate(d)
 	require.NoError(t, err)
@@ -183,6 +207,27 @@ func TestMsgClaimValidateBasic(t *testing.T) {
 	m.Items = []types.ClaimItem{item}
 	m.Items[0].Proof = aunts(types.MaxProofDepthBound)
 	require.NoError(t, m.ValidateBasic(), "64 aunts")
+}
+
+// A wrong second item fails the message with an error whose text starts
+// with "item 1: ", in each of the four ways the item's ids, date and
+// recipient can be wrong.
+func TestMsgClaimNamesTheItem(t *testing.T) {
+	item := types.ClaimItem{DistributionType: "network", Date: "2026-11-14", Index: 3, Recipient: sample.AccAddress(),
+		RewardType: "network.node.lite", Amount: math.NewInt(5), Proof: [][]byte{make([]byte, 32)}}
+	for name, edit := range map[string]func(it *types.ClaimItem){
+		"bad date":               func(it *types.ClaimItem) { it.Date = "2026-11-31" },
+		"bad recipient":          func(it *types.ClaimItem) { it.Recipient = "x" },
+		"reward type not an id":  func(it *types.ClaimItem) { it.RewardType = "Network Node" },
+		"distribution type text": func(it *types.ClaimItem) { it.DistributionType = "Net,work" },
+	} {
+		second := item
+		edit(&second)
+		m := types.MsgClaim{Claimer: sample.AccAddress(), Items: []types.ClaimItem{item, second}}
+		err := m.ValidateBasic()
+		require.Error(t, err, name)
+		require.True(t, strings.HasPrefix(err.Error(), "item 1: "), "%s: %v", name, err)
+	}
 }
 
 // aunts is n aunts of 32 bytes.

@@ -33,7 +33,7 @@ import (
 // it (ErrInvalidAddress); the date VOTING, APPROVED or STALE
 // (ErrNotChallengeable); challenges.bond set (ErrChallengeBondNotSet), so
 // filing never takes nothing; the message's bond exactly challenges.bond
-// (ErrChallengeBondMismatch, whose text gives the current bond), so a
+// (ErrWrongChallengeBond, whose text gives the current bond), so a
 // challenger never pays an amount they did not sign for; and the challenger
 // able to pay it (ErrInsufficientBond). No coin moves before every check
 // has passed. There is no limit on challenges per date or per account, and
@@ -77,7 +77,7 @@ func (ms msgServer) FileChallenge(ctx context.Context, msg *types.MsgFileChallen
 	}
 	bond := p.Challenges.Bond
 	if !sameCoin(msg.Bond, bond) {
-		return nil, types.ErrChallengeBondMismatch.Wrapf("the message's bond is %s, but the network's challenge bond, challenges.bond, is %s: "+
+		return nil, types.ErrWrongChallengeBond.Wrapf("the message's bond is %s, but the network's challenge bond, challenges.bond, is %s: "+
 			"send it again with that bond if you agree to post it", coinText(msg.Bond), bond)
 	}
 	if err := k.bonds.Bank.SendCoinsFromAccountToModule(ctx, challenger, types.BondAccountName, sdk.NewCoins(bond)); err != nil {

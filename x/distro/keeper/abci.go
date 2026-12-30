@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -205,7 +206,7 @@ func (k Keeper) walkType(ctx context.Context, s *types.DistributionType, in *blo
 	// and every type with a type record is in code.
 	startDay, ok := k.defs.FirstDay(s.Id)
 	if !ok {
-		return types.ErrInvalidTypeConfig.Wrapf("distribution type %q has a type record but is not defined in code", s.Id)
+		return types.ErrInvalidConfig.Wrapf("distribution type %q has a type record but is not defined in code", s.Id)
 	}
 	dates := &typeDates{k: k, typ: s.Id, first: s.LastFinalizedDay + 1}
 	finalized, err := k.finalizePass(ctx, s, in, dates, startDay)
@@ -392,8 +393,8 @@ func (f recordFault) attrs() []sdk.Attribute {
 // record that does not agree as a recordFault, or nil when they agree.
 // lastFinalizedDay is its type's. It costs one read, of the claims record,
 // for a distribution that passes the first two rules. Finalizing makes the
-// first two rules itself (recordsFault), and the claims record check last,
-// as claims_already_recorded (finalizeIfDue).
+// first two rules itself (recordsFault), and the claims record check last
+// (finalizeIfDue).
 func (k Keeper) statusFault(ctx context.Context, d types.Distribution, lastFinalizedDay uint32) (*recordFault, error) {
 	if f := recordsFault(d, lastFinalizedDay); f != nil || types.IsFinalized(d) {
 		return f, nil
@@ -419,6 +420,32 @@ func recordsFault(d types.Distribution, lastFinalizedDay uint32) *recordFault {
 	default:
 		return &recordFault{record, distributionKeyString(collections.Join(d.DistributionType, d.Day)), field}
 	}
+}
+
+// failedCheck is a check a date failed at finalization or closing: the
+// reason its event gives, and the name the module's metric counts it under
+// (FinalizationCheck* and ClosingCheck* in metrics.go).
+type failedCheck struct {
+	reason, metric string
+}
+
+// failedChecks are the checks a date failed, in the order they were made.
+type failedChecks []failedCheck
+
+func (f *failedChecks) add(reason, metric string) {
+	*f = append(*f, failedCheck{reason: reason, metric: metric})
+}
+
+// reasons are the failed checks' reasons for the event, in the order of the
+// checks, each listed once even when two checks give it.
+func (f failedChecks) reasons() []string {
+	out := make([]string, 0, len(f))
+	for _, c := range f {
+		if !slices.Contains(out, c.reason) {
+			out = append(out, c.reason)
+		}
+	}
+	return out
 }
 
 // emitFault emits EventRecordMismatch for a recordFault found on d.
@@ -453,34 +480,39 @@ func emitFault(ctx context.Context, d types.Distribution, f *recordFault) {
 //     CLOSED, under its own key, with a finalized_time. Otherwise
 //     record_mismatch, naming the record;
 //  6. the checks at finalization (finalizationChecks): its round record is
-//     usable (round_record), its root, halves and summary are set and
-//     match the approved root (types.ApprovedRootMismatch; else
+//     usable (else record_mismatch), its root, halves and summary are set
+//     and match the approved root (types.ApprovedRootMismatch; else
 //     approved_root_mismatch), its summary names the algorithm the
 //     network's code defines and gives for the date (D-194; else
-//     algorithm_mismatch, a defensive check, since a node does not start
-//     with such a date), its total is within its distribution type's
-//     allocation read from the network's code now (readAllocation, D-148,
-//     D-197; else allocation_exceeded), and then the network's summary check
-//     gives no reason (checkSummary, D-198; else summary_check, with the
-//     reasons). Limit rules or a summary check that fail give
-//     limit_unavailable (D-150);
+//     wrong_algorithm, a defensive check, since a node does not start with
+//     such a date), its total is within its distribution type's allocation
+//     read from the network's code now (readAllocation, D-148, D-197; else
+//     allocation_exceeded), and then the network's summary check gives no
+//     reason (checkSummary, D-198; else summary_check, with the reasons).
+//     Limit rules that fail give limit_unavailable, and a summary check
+//     that fails summary_check_unavailable (D-150);
 //  7. the date's checks across every type (scheduleFaults, D-165): the
 //     allocations of every type with a distribution on the day, and the
 //     reward_total of every APPROVED, FINALIZED or CLOSED distribution on
 //     the day, this one included, are each within the day's allocation
-//     (AllocationForDay). A failure, or a day's allocation or another
-//     type's allocation that cannot be read, blocks it as check 6 does;
+//     (AllocationForDay; else daily_allocation_exceeded). A day's
+//     allocation or another type's allocation that cannot be read gives
+//     limit_unavailable;
 //  8. the module's finalized total with its reward_total added fits in 256
 //     bits (finalizedTotalAfter); one that would not blocks it, with
 //     finalized_total_overflow;
 //  9. when every other check passes, its challenges themselves, read
 //     through ChallengesByDistribution (openChallengeFound): none is OPEN or
 //     UNDER_REVIEW. One that is means the count is wrong, and blocks it with
-//     open_challenge_mismatch, so a wrong count never finalizes a date with
-//     an open challenge;
+//     record_mismatch, so a wrong count never finalizes a date with an open
+//     challenge;
 //  10. when every other check passes, the date has no claims record and no
-//     claim chunk (claimsRecorded, D-222); else claims_already_recorded, so
+//     claim chunk (claimsRecorded, D-222); else record_mismatch, so
 //     finalizing never overwrites what claims have already paid.
+//
+// The event lists each reason once, in the order of the checks, though
+// several checks give record_mismatch and limit_unavailable; the metric
+// counts each check that failed under its own name (failedChecks).
 //
 // A date that fails one of checks 5 to 10 is not finalized and holds back the
 // dates after it; it stays APPROVED and is checked again in every later
@@ -544,9 +576,9 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 	if fault == nil {
 		fault = recordsFault(*d, s.LastFinalizedDay)
 	}
-	var reasons []string
+	var failed failedChecks
 	if fault != nil {
-		reasons = append(reasons, types.BlockedRecordMismatch)
+		failed.add(types.BlockedRecordMismatch, FinalizationCheckRecordMismatch)
 	}
 	round, roundFault, err := k.roundRecord(ctx, *d)
 	if err != nil {
@@ -556,8 +588,8 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 	if err != nil {
 		return false, err
 	}
-	reasons = append(reasons, own.reasons...)
-	if d.FinalizationBlocked && len(reasons) > 0 {
+	failed = append(failed, own.failed...)
+	if d.FinalizationBlocked && len(failed) > 0 {
 		// Already flagged and still failing: nothing is written or emitted
 		// for it, so the later checks would change nothing.
 		return false, nil
@@ -566,24 +598,24 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 	if err != nil {
 		return false, err
 	}
-	reasons = append(reasons, sched.reasons...)
+	failed = append(failed, sched.failed...)
 	finalized, err := k.finalizedTotalAfter(ctx, *d)
 	if err != nil {
 		return false, err
 	}
 	if finalized == nil {
-		reasons = append(reasons, types.BlockedFinalizedTotalOverflow)
+		failed.add(types.BlockedFinalizedTotalOverflow, FinalizationCheckFinalizedTotalOverflow)
 	}
-	if len(reasons) == 0 {
+	if len(failed) == 0 {
 		open, err := k.openChallengeFound(ctx, *d)
 		if err != nil {
 			return false, err
 		}
 		if open {
-			reasons = append(reasons, types.BlockedOpenChallengeMismatch)
+			failed.add(types.BlockedRecordMismatch, FinalizationCheckOpenChallengeMismatch)
 		}
 	}
-	if len(reasons) == 0 {
+	if len(failed) == 0 {
 		// Claims are never started twice (D-222): finalizing never
 		// overwrites what claims have already paid.
 		recorded, err := k.claimsRecorded(ctx, collections.Join(d.DistributionType, d.Day))
@@ -591,10 +623,10 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 			return false, err
 		}
 		if recorded {
-			reasons = append(reasons, types.BlockedClaimsAlreadyRecorded)
+			failed.add(types.BlockedRecordMismatch, FinalizationCheckClaimsAlreadyRecorded)
 		}
 	}
-	if len(reasons) > 0 {
+	if len(failed) > 0 {
 		if d.FinalizationBlocked {
 			return false, nil
 		}
@@ -603,7 +635,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 			return false, err
 		}
 		attrs := append(distributionAttrs(*d),
-			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(reasons, ",")),
+			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(failed.reasons(), ",")),
 			sdk.NewAttribute(types.AttributeKeyRewardTotal, rewardTotalString(*d)),
 			sdk.NewAttribute(types.AttributeKeyRoot, hex.EncodeToString(round.ApprovedRoot)),
 			sdk.NewAttribute(types.AttributeKeySummaryRoot, hex.EncodeToString(d.SummaryRoot)),
@@ -617,7 +649,7 @@ func (k Keeper) finalizeIfDue(ctx context.Context, s types.DistributionType, in 
 			attrs = append(attrs, sdk.NewAttribute(types.AttributeKeyFinalizedTotal, k.finalizedTotalString(ctx)))
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeFinalizationBlocked, attrs...))
-		recordFinalizationBlocked(ctx, d.DistributionType, reasons, own, sched)
+		recordFinalizationBlocked(ctx, d.DistributionType, failed, own, sched)
 		return false, nil
 	}
 	return true, k.finalize(ctx, d, own.allocation, sdkmath.NewIntFromBigInt(finalized))
@@ -685,10 +717,10 @@ func (k Keeper) finalizedTotalAfter(ctx context.Context, d types.Distribution) (
 }
 
 // finalizationCheck is what finalizationChecks found for a date: the
-// reasons it blocks finalization, in the order the event lists them, and
-// the values the event reports.
+// checks that block finalization, in the order they were made, and the
+// values the event reports.
 type finalizationCheck struct {
-	reasons []string
+	failed failedChecks
 	// allocation is the distribution type's allocation for the date, set
 	// when it was read (allocationFault nil).
 	allocation      sdkmath.Int
@@ -730,8 +762,9 @@ func (c finalizationCheck) attrs() []sdk.Attribute {
 // the date (D-194); its total is within its distribution type's allocation
 // read now (readAllocation, D-197); and the network's summary check, asked
 // only when the total is within the allocation, gives no reason
-// (checkSummary, D-198). Limit rules or a summary check that fail give
-// limit_unavailable (D-150). A date with no summary is blocked by the
+// (checkSummary, D-198). Limit rules that fail give limit_unavailable, and
+// a summary check that fails summary_check_unavailable (D-150). A date with
+// no summary is blocked by the
 // approved root check, and its algorithm, allocation and summary check are
 // not asked. Approval and voting never write the first two faults; the
 // checks are there so a faulty record is never paid. The limit rules and
@@ -758,24 +791,24 @@ func (c finalizationCheck) attrs() []sdk.Attribute {
 func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, round types.DistributionRound, roundFault string) (finalizationCheck, error) {
 	var c finalizationCheck
 	if roundFault != "" {
-		c.reasons = append(c.reasons, types.BlockedRoundRecord)
+		c.failed.add(types.BlockedRecordMismatch, FinalizationCheckRoundRecord)
 	} else {
 		fields, err := k.approvedRootFault(ctx, d, round)
 		if err != nil {
 			return c, err
 		}
 		if fields != "" {
-			c.reasons = append(c.reasons, types.BlockedApprovedRootMismatch)
+			c.failed.add(types.BlockedApprovedRootMismatch, FinalizationCheckApprovedRootMismatch)
 		}
 	}
 	if d.Summary == nil {
 		if roundFault != "" {
-			c.reasons = append(c.reasons, types.BlockedApprovedRootMismatch)
+			c.failed.add(types.BlockedApprovedRootMismatch, FinalizationCheckApprovedRootMismatch)
 		}
 		return c, nil
 	}
 	if k.defs.CheckAlgorithmFor(d.Summary.Algorithm, d.Day) != nil {
-		c.reasons = append(c.reasons, types.BlockedAlgorithmMismatch)
+		c.failed.add(types.BlockedWrongAlgorithm, FinalizationCheckAlgorithmMismatch)
 	}
 	allocation, err := k.readAllocation(ctx, d.DistributionType, d.Day)
 	if err != nil {
@@ -784,12 +817,12 @@ func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, ro
 			return c, err
 		}
 		c.allocationFault, c.fault = le, le
-		c.reasons = append(c.reasons, types.BlockedLimitUnavailable)
+		c.failed.add(types.BlockedLimitUnavailable, FinalizationCheckLimitUnavailable)
 		return c, nil
 	}
 	c.allocation = allocation
 	if types.CheckAllocation(d.Summary.RewardTotal, allocation) != nil {
-		c.reasons = append(c.reasons, types.BlockedAllocationExceeded)
+		c.failed.add(types.BlockedAllocationExceeded, FinalizationCheckAllocationExceeded)
 		return c, nil
 	}
 	reasons, err := k.checkSummary(ctx, d.DistributionType, d.Day, *d.Summary)
@@ -799,12 +832,12 @@ func (k Keeper) finalizationChecks(ctx context.Context, d types.Distribution, ro
 			return c, err
 		}
 		c.fault = le
-		c.reasons = append(c.reasons, types.BlockedLimitUnavailable)
+		c.failed.add(types.BlockedSummaryCheckUnavailable, FinalizationCheckLimitUnavailable)
 		return c, nil
 	}
 	if len(reasons) > 0 {
 		c.summaryReasons = reasons
-		c.reasons = append(c.reasons, types.BlockedSummaryCheck)
+		c.failed.add(types.BlockedSummaryCheck, FinalizationCheckSummaryCheck)
 	}
 	return c, nil
 }
@@ -830,10 +863,10 @@ func (k Keeper) approvedRootFault(ctx context.Context, d types.Distribution, rou
 	return types.ApprovedRootMismatch(d, round, voted), nil
 }
 
-// scheduleCheck is what scheduleFaults found for a date: the reasons it
-// blocks finalization, and the values the event reports.
+// scheduleCheck is what scheduleFaults found for a date: the checks that
+// block finalization, and the values the event reports.
 type scheduleCheck struct {
-	reasons     []string
+	failed      failedChecks
 	forDay      *big.Int // the day's allocation, every type together, when read
 	allocations *big.Int // the allocations' sum, when every one was read
 	approved    *big.Int // the approved, finalized and closed reward_totals' sum
@@ -867,8 +900,8 @@ func (c scheduleCheck) attrs() []sdk.Attribute {
 // defined type with a distribution on the day, and the sum of the
 // reward_total of every APPROVED, FINALIZED or CLOSED distribution on the
 // day, this one included, must each be at most S
-// (BlockedScheduledEmissionExceeded). S, or another type's allocation, that
-// cannot be read is BlockedScheduleUnavailable. This date's own allocation
+// (BlockedDailyAllocationExceeded). S, or another type's allocation, that
+// cannot be read is BlockedLimitUnavailable. This date's own allocation
 // is allocation, already read; when it could not be read (allocationFault)
 // the date is blocked by check 5 and the allocations' sum is not worked out.
 //
@@ -929,15 +962,15 @@ func (k Keeper) scheduleFaults(ctx context.Context, d types.Distribution, alloca
 			return c, err
 		}
 		c.fault = lf
-		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
+		c.failed.add(types.BlockedLimitUnavailable, FinalizationCheckScheduleUnavailable)
 		return c, nil
 	}
 	c.forDay = s.BigInt()
 	if c.fault != nil {
-		c.reasons = append(c.reasons, types.BlockedScheduleUnavailable)
+		c.failed.add(types.BlockedLimitUnavailable, FinalizationCheckScheduleUnavailable)
 	}
 	if (c.allocations != nil && c.allocations.Cmp(c.forDay) > 0) || c.approved.Cmp(c.forDay) > 0 {
-		c.reasons = append(c.reasons, types.BlockedScheduledEmissionExceeded)
+		c.failed.add(types.BlockedDailyAllocationExceeded, FinalizationCheckScheduledEmissionExceeded)
 	}
 	return c, nil
 }
@@ -1021,12 +1054,12 @@ func (k Keeper) claimsRecorded(ctx context.Context, key collections.Pair[string,
 // finalized in this block) it skips APPROVED dates and tallies the first
 // date that is not, if it is VOTING, its next tally is due and it is not
 // paused, after checking again that its minimum voting period and the
-// approval spacing have passed (tallyMinimumsPassed). An approval spaces
-// the next date's tally by approval.min_interval (D-13). It tallies at most
+// approval spacing have passed (tallyMinimumsPassed). It tallies at most
 // one date, so a type has at most one approval per block: with
 // approval.min_interval 0 the next date is tallied in the next block. It
-// reads no date after the first that is not APPROVED, except the next date
-// after an approval.
+// reads no date after the first that is not APPROVED, and an approval
+// changes no other date: the next date's tally is held back by the spacing
+// (D-13) when it comes due.
 func (k Keeper) approvePass(ctx context.Context, s types.DistributionType, in *blockInputs, dates *typeDates, from int) error {
 	now := sdk.UnwrapSDKContext(ctx).BlockTime().UTC()
 	for i := from; ; i++ {
@@ -1066,28 +1099,10 @@ func (k Keeper) approvePass(ctx context.Context, s types.DistributionType, in *b
 		if err != nil || !passed {
 			return err
 		}
-		approved, err := k.tallyDistribution(ctx, p, in.Weights(), d)
-		if err != nil || !approved {
-			return err
-		}
-		// The next date may not be approved before now +
-		// approval.min_interval (D-13). One that opens later gets the same
-		// term from its opening.
-		next, err := dates.at(ctx, i+1)
-		if err != nil {
-			return err
-		}
-		if next != nil && next.Day == d.Day+1 && next.Status == types.StatusVoting {
-			// A VOTING date always has a next tally; one without is
-			// reported when its own tally is due.
-			if spacing := now.Add(p.Approval.MinInterval); next.NextTallyTime != nil && spacing.After(*next.NextTallyTime) {
-				next.NextTallyTime = types.TimeRef(spacing)
-				if err := k.Distributions.Set(ctx, collections.Join(next.DistributionType, next.Day), *next); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		// An approval changes no other date: a later date's tally checks
+		// the spacing again when it comes due (tallyMinimumsPassed).
+		_, err = k.tallyDistribution(ctx, p, in.Weights(), d)
+		return err
 	}
 }
 

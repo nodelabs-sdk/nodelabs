@@ -256,27 +256,27 @@ func (k Keeper) QueryOptions() types.QueryOptions { return k.wiring.queries }
 //     with its number, its effective date, the distribution types it lists
 //     and their reward types, from which each type's first and last dates
 //     are worked out once, here (types.NewTypeDefinitions). NewKeeper
-//     panics, with ErrInvalidTypeConfig, on none or on an invalid one.
+//     panics, with ErrInvalidConfig, on none or on an invalid one.
 //     Nothing about the algorithms is stored; the checks against state run
 //     after genesis and at the first block after each start (D-194).
 //   - limitRules is its emission schedule and limit rules (D-61, D-199);
 //     required: NewKeeper panics without them.
 //   - summaryCheck is its summary check (D-198); required: a network with no
 //     rules of its own passes types.NoSummaryCheck{}. NewKeeper panics,
-//     with ErrInvalidTypeConfig, without one, or on a reason its Reasons
+//     with ErrInvalidConfig, without one, or on a reason its Reasons
 //     method lists that breaks the reason rules
 //     (types.ValidateSummaryCheckReasons).
 //   - claimCheck is its own claim check (D-179), or nil for none: it runs
 //     once for each valid reward of a claim that is not already paid, on a
 //     copy of state that is thrown away, and can only refuse; NewKeeper
-//     panics with ErrInvalidTypeConfig, naming the reason, if a reason its
+//     panics with ErrInvalidConfig, naming the reason, if a reason its
 //     Reasons method lists is badly named, starts with the claim category or
 //     is listed twice (types.ValidateClaimReasons).
 //   - networkActions are its own actions (D-182), or none: they join the
 //     module's vocabulary, module-wide like the module's own, and are
 //     granted, revoked, queried and checked like the module's own
 //     (RequireAction, HasAction); NewKeeper panics with
-//     ErrInvalidTypeConfig, naming the action, on one that is badly named,
+//     ErrInvalidConfig, naming the action, on one that is badly named,
 //     repeats another action or starts with a category the module uses
 //     (types.ValidateNetworkActions).
 //   - treeFormats is its list of SDK Tree Format versions, each with its
@@ -323,7 +323,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		panic(err)
 	}
 	if len(algorithms) == 0 {
-		panic(types.ErrInvalidTypeConfig.Wrap("no algorithm is given: a network defines at least one"))
+		panic(types.ErrInvalidConfig.Wrap("no algorithm is given: a network defines at least one"))
 	}
 	defs, err := types.NewTypeDefinitions(algorithms, config.Limits.AllowLongRewardTypeIds)
 	if err != nil {
@@ -351,7 +351,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, tr
 		}
 	}
 	if limitRules == nil {
-		panic(types.ErrInvalidTypeConfig.Wrap("no limit rules are given: every network supplies its emission schedule and limit rules"))
+		panic(types.ErrInvalidConfig.Wrap("no limit rules are given: every network supplies its emission schedule and limit rules"))
 	}
 	// The summary check lists every reason it can give, read once; a badly
 	// named or repeated one stops the node, as a claim check's does.

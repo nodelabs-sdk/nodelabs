@@ -403,9 +403,9 @@ func testWrongDenominationRejected(t *testing.T, f *appFixture) {
 		return votetest.Seal(m, testChainID, 3)
 	}
 	res := f.zeroFee(t, v.agent, wrong())
-	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrWrongRewardDenom, res.Code, res.Codespace, res.Log)
 	res = f.paid(t, v.agent, wrong())
-	requireCode(t, distrotypes.ErrRewardDenomMismatch, res.Code, res.Codespace, res.Log)
+	requireCode(t, distrotypes.ErrWrongRewardDenom, res.Code, res.Codespace, res.Log)
 	has, err := f.app.DistroKeeper.Votes.Has(f.queryCtx(), collections.Join4("network", dayOf(t, voteDate), f.distribution(t, "network", voteDate).Round, v.operator.addr.String()))
 	require.NoError(t, err)
 	require.False(t, has)

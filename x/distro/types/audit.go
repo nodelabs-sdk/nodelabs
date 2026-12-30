@@ -11,32 +11,34 @@ import (
 // error lists them.
 func (p AuditProblem) String() string { return p.Code + ": " + p.Detail }
 
-// The audit's codes (Technical reference 13). Those a tally, finalization or
-// closing also gives share their constant's value.
+// The audit's codes (Technical reference 13). Where a tally, finalization or
+// closing gives a reason for the same fault, the code is that reason. The
+// audit names each fault it finds, so some faults that finalization and
+// closing give as record_mismatch keep their own codes here.
 const (
 	AuditRecordMismatch              = BlockedRecordMismatch
 	AuditApprovalOrderInvalid        = "approval_order_invalid"
 	AuditStaleOrderInvalid           = "stale_order_invalid"
 	AuditRoundRecordMissing          = "round_record_missing"
 	AuditRoundMismatch               = "round_mismatch"
-	AuditClaimChunksMismatch         = ClosingClaimChunksMismatch
-	AuditClaimedCountMismatch        = ClosingClaimedCountMismatch
+	AuditClaimChunksMismatch         = "claim_chunks_mismatch"
+	AuditClaimedCountMismatch        = "claimed_count_mismatch"
 	AuditClaimedTotalMismatch        = ClosingClaimedTotalMismatch
 	AuditClosingMissed               = "closing_missed"
-	AuditClaimsRecordMissing         = ClosingClaimsRecordMissing
-	AuditClaimsAlreadyRecorded       = BlockedClaimsAlreadyRecorded
+	AuditClaimsRecordMissing         = "claims_record_missing"
+	AuditClaimsAlreadyRecorded       = "claims_already_recorded"
 	AuditPruningMismatch             = "pruning_mismatch"
 	AuditMintedTotalMismatch         = "minted_total_mismatch"
 	AuditFinalizedTotalMismatch      = "finalized_total_mismatch"
 	AuditApprovedRootMismatch        = BlockedApprovedRootMismatch
 	AuditNextTallyTimeMismatch       = "next_tally_time_mismatch"
 	AuditTallyMismatch               = "tally_mismatch"
-	AuditVoterGroupsInvalid          = TallyVoterGroupsInvalid
+	AuditInvalidVoterGroups          = TallyInvalidVoterGroups
 	AuditBondsNotCovered             = "bonds_not_covered"
 	AuditAgentIndexMismatch          = "agent_index_mismatch"
 	AuditChallengeStillOpen          = "challenge_still_open"
 	AuditFinalizationBlockedMismatch = "finalization_blocked_mismatch"
-	AuditOpenChallengeMismatch       = BlockedOpenChallengeMismatch
+	AuditOpenChallengeMismatch       = "open_challenge_mismatch"
 	AuditSupporterWithoutChallenge   = "supporter_without_challenge"
 )
 

@@ -116,41 +116,40 @@ const (
 	EventTypeClaimChunksKept = "claim_chunks_kept"
 	// EventTypeFinalizationBlocked is EventFinalizationBlocked, a
 	// block-level event: an APPROVED date otherwise due to finalize fails a
-	// check made at finalization (Technical reference 8.5). reason lists the
-	// checks that failed, separated by commas: round_record (its round's
-	// record is missing or under the wrong key), approved_root_mismatch (its
-	// subtree roots do not join to its round's approved root),
-	// algorithm_mismatch (its summary names an algorithm other than the one
-	// the network's code gives for the date, or one the code does not
-	// define, D-194), allocation_exceeded (its total is over its
-	// distribution type's allocation the network's code gives for the date
-	// now, D-197), summary_check (the network's summary check gives reasons,
-	// D-198; summary_check_reasons lists them, separated by commas),
-	// limit_unavailable (the limit rules or the summary check failed, D-150;
-	// limit_source, limit_reason and limit_detail say which and why, as on
-	// EventLimitUnavailable), scheduled_emission_exceeded (D-165: for the
-	// date, the allocations of every type with a distribution that date
-	// together, or the reward totals of every APPROVED, FINALIZED or CLOSED
-	// distribution that date together, this one included, are over the
-	// date's allocation, AllocationForDay; allocations_total and
-	// approved_total are the two sums) and schedule_unavailable (the date's
-	// allocation, or another type's allocation that date, cannot be read;
-	// schedule_reason and schedule_detail say why), and
-	// finalized_total_overflow (the module's finalized total with this date's
-	// reward_total added would not fit in 256 bits; finalized_total is the
-	// total before it). It carries the reward total and, when they were
-	// read, distribution_type_allocation and allocation_for_date. It is
-	// emitted once: the date's finalization_blocked flag records that it was
-	// (P-13). The date stays APPROVED and is checked again in later blocks
-	// (D-150).
+	// check made at finalization (Technical reference 8.5; Error reference
+	// 4). reason lists the checks that failed, separated by commas, each
+	// reason once, in the order of the checks: record_mismatch (a record the
+	// checks need is missing, wrong or contradicts the date's status: its
+	// round's record, the date before it, an open challenge its
+	// open_challenge_count does not count, or a claims record or claim chunk
+	// it already has; record, key and fields name the record when it is the
+	// date's own or the date before it), approved_root_mismatch (its subtree
+	// roots do not join to its round's approved root), wrong_algorithm (its
+	// summary names an algorithm other than the one the network's code gives
+	// for the date, or one the code does not define, D-194),
+	// limit_unavailable (the limit rules failed, D-150, for its own
+	// allocation, another type's on the date or the date's allocation;
+	// limit_source, limit_reason and limit_detail say why for its own
+	// allocation, schedule_reason and schedule_detail for the others),
+	// allocation_exceeded (its total is over its distribution type's
+	// allocation the network's code gives for the date now, D-197),
+	// summary_check (the network's summary check gives reasons, D-198;
+	// summary_check_reasons lists them, separated by commas),
+	// summary_check_unavailable (the network's summary check failed, D-150;
+	// limit_source, limit_reason and limit_detail say why),
+	// daily_allocation_exceeded (D-165: for the date, the allocations of
+	// every type with a distribution that date together, or the reward
+	// totals of every APPROVED, FINALIZED or CLOSED distribution that date
+	// together, this one included, are over the date's allocation,
+	// AllocationForDay; allocations_total and approved_total are the two
+	// sums), and finalized_total_overflow (the module's finalized total with
+	// this date's reward_total added would not fit in 256 bits;
+	// finalized_total is the total before it). It carries the reward total
+	// and, when they were read, distribution_type_allocation and
+	// allocation_for_date. It is emitted once: the date's
+	// finalization_blocked flag records that it was (P-13). The date stays
+	// APPROVED and is checked again in later blocks (D-150).
 	EventTypeFinalizationBlocked = "finalization_blocked"
-	// EventTypeLimitUnavailable is EventLimitUnavailable, a block-level
-	// event: a tally found a root that meets every group but the network's
-	// limit rules or summary check failed for it, so it approved nothing and
-	// tallies again after approval.tally_interval (D-150). source is
-	// limit_rules or summary_check, reason is error or panic, and detail the
-	// error's message, or empty for a panic.
-	EventTypeLimitUnavailable = "limit_unavailable"
 	// EventTypeChallengePeriodExtended is EventChallengePeriodExtended: an
 	// APPROVED date's challenge period end moved later (D-50 to D-52), to
 	// challenge_period_end_time. cause is extension, rejection, close or
@@ -271,13 +270,11 @@ const (
 	// AttributeKeyDistributionTypeAllocation is a distribution type's
 	// allocation for the date, read from the network's code (D-148, D-197).
 	AttributeKeyDistributionTypeAllocation = "distribution_type_allocation"
-	// AttributeKeyDetail and AttributeKeySource are a limit failure's detail
-	// and which of the network's limit rules and summary check failed, on
-	// limit_unavailable; AttributeKeyLimitSource, AttributeKeyLimitReason
-	// and AttributeKeyLimitDetail are the same on finalization_blocked,
-	// whose reason attribute lists its checks.
-	AttributeKeyDetail      = "detail"
-	AttributeKeySource      = "source"
+	// AttributeKeyLimitSource, AttributeKeyLimitReason and
+	// AttributeKeyLimitDetail are, on finalization_blocked, which of the
+	// network's limit rules and summary check failed (LimitSourceRules or
+	// LimitSourceSummaryCheck), how (LimitReasonError or LimitReasonPanic)
+	// and the error's message.
 	AttributeKeyLimitSource = "limit_source"
 	AttributeKeyLimitReason = "limit_reason"
 	AttributeKeyLimitDetail = "limit_detail"
@@ -306,7 +303,8 @@ const (
 	// AttributeKeyBlockedRoot and AttributeKeyBlockedReasons are on
 	// tally_run: the root that met every enabled group's threshold but was
 	// not approved, in hex (empty for none), and every reason, separated by
-	// commas (the Tally* reasons), or voter_groups_invalid.
+	// commas: the module's own (the Tally* reasons) and those the network's
+	// summary check gave, or invalid_voter_groups.
 	AttributeKeyBlockedRoot    = "blocked_root"
 	AttributeKeyBlockedReasons = "blocked_reasons"
 	// AttributeKeyRecord, AttributeKeyKey and AttributeKeyFields describe a
@@ -356,8 +354,7 @@ const (
 	AttributeKeyChallengePeriodEnd     = "challenge_period_end_time"
 
 	// AttributeKeyReason is why finalization is blocked, on
-	// finalization_blocked, why closing is, on closing_blocked, and how the
-	// network's code failed, on limit_unavailable.
+	// finalization_blocked, and why closing is, on closing_blocked.
 	AttributeKeyReason = "reason"
 	// Claim attributes (7.8). AttributeKeyAmount is a coin: the amount in
 	// base units, then the reward denomination.
@@ -417,66 +414,63 @@ const (
 	OutcomeClosed   = "closed"
 )
 
-// The reasons on EventTypeFinalizationBlocked.
+// The reasons on EventTypeFinalizationBlocked (Error reference 4), each
+// listed once, in the order of the checks, even when two checks give it. A
+// reason and an error for the same problem have the same name.
 const (
-	BlockedRoundRecord          = "round_record"
+	// BlockedRecordMismatch: the chain's stored records disagree. The date's
+	// records contradict its status (a finalized_height above 0, or a date
+	// on or before its type's last_finalized_day; Technical reference 6.1);
+	// a record the finalize walk needs is missing or wrong (the date's
+	// challenge_period_end_time, the date before it, which must be FINALIZED
+	// or CLOSED, under its own key, with a finalized_time, or its round's
+	// record); one of its challenges is OPEN or UNDER_REVIEW although its
+	// open_challenge_count is 0 (D-49); or it already has a claims record or
+	// a claim chunk, so finalizing would overwrite what claims paid (D-222).
+	BlockedRecordMismatch       = "record_mismatch"
 	BlockedApprovedRootMismatch = "approved_root_mismatch"
-	// BlockedAlgorithmMismatch: the approved summary names an algorithm
-	// other than the one the network's code gives for the date, or one it
-	// does not define (D-194). A defensive check: a node does not start with
-	// such a date.
-	BlockedAlgorithmMismatch  = "algorithm_mismatch"
+	// BlockedWrongAlgorithm: the approved summary names an algorithm other
+	// than the one the network's code gives for the date, or one it does
+	// not define (D-194), as ErrWrongAlgorithm. A defensive check: a node
+	// does not start with such a date.
+	BlockedWrongAlgorithm     = "wrong_algorithm"
 	BlockedAllocationExceeded = "allocation_exceeded"
 	// BlockedSummaryCheck: the network's summary check gives reasons for the
-	// approved summary (D-198).
-	BlockedSummaryCheck     = "summary_check"
+	// approved summary (D-198); summary_check_reasons lists them.
+	BlockedSummaryCheck = "summary_check"
+	// BlockedLimitUnavailable: the network's limit rules failed (D-150), for
+	// the date's own allocation, another type's allocation on the date, or
+	// the date's allocation, every type together (AllocationForDay, D-165).
 	BlockedLimitUnavailable = "limit_unavailable"
-	// BlockedScheduledEmissionExceeded and BlockedScheduleUnavailable are
-	// the check across every type of the date against its allocation,
-	// AllocationForDay (D-165).
-	BlockedScheduledEmissionExceeded = "scheduled_emission_exceeded"
-	BlockedScheduleUnavailable       = "schedule_unavailable"
+	// BlockedSummaryCheckUnavailable: the network's summary check failed
+	// (D-150).
+	BlockedSummaryCheckUnavailable = "summary_check_unavailable"
+	// BlockedDailyAllocationExceeded: the check across every type of the
+	// date against its allocation, AllocationForDay (D-165), fails.
+	BlockedDailyAllocationExceeded = "daily_allocation_exceeded"
 	// BlockedFinalizedTotalOverflow: the module's finalized total with the
 	// date's reward_total added would not fit in 256 bits (D-166). It is
 	// never wrapped or capped; finalized_total on the event is the total
 	// before the date.
 	BlockedFinalizedTotalOverflow = "finalized_total_overflow"
-	// BlockedRecordMismatch: the date's records contradict its status (a
-	// finalized_height above 0, or a date on or before its type's
-	// last_finalized_day; Technical reference 6.1), or a record the
-	// finalize walk needs is missing or wrong: the date's
-	// challenge_period_end_time, or the date before it, which must be
-	// FINALIZED or CLOSED, under its own key, with a finalized_time. The
-	// event names the record.
-	BlockedRecordMismatch = "record_mismatch"
-	// BlockedOpenChallengeMismatch: open_challenge_count is 0, but one of
-	// the date's challenges is OPEN or UNDER_REVIEW (D-49).
-	BlockedOpenChallengeMismatch = "open_challenge_mismatch"
-	// BlockedClaimsAlreadyRecorded: the date already has a claims record or
-	// claim chunks (Technical reference 8.5), checked when every other check
-	// passes. Finalization creates the claims record, so it never
-	// overwrites what claims have already paid.
-	BlockedClaimsAlreadyRecorded = "claims_already_recorded"
 )
 
-// The reasons on EventTypeClosingBlocked, the six closing checks in the
-// order of the Technical reference (8.7). The audit gives the same codes for
-// the same faults.
+// The reasons on EventTypeClosingBlocked (Technical reference 8.7; Error
+// reference 4), each listed once, in the order of the six closing checks:
+// the status is FINALIZED, it has a claims record, it matches its approved
+// root, claimed_reward_count is R, its claim chunks have exactly R bits
+// set, and claimed_reward_total is the summary's reward_total. The audit
+// keeps its own codes for the faults that share record_mismatch here.
 const (
-	// ClosingNotFinalized: the distribution is not FINALIZED.
-	ClosingNotFinalized = "not_finalized"
-	// ClosingClaimsRecordMissing: it has no claims record for its type and
-	// date.
-	ClosingClaimsRecordMissing = "claims_record_missing"
+	// ClosingRecordMismatch: the chain's records disagree. The distribution
+	// is not FINALIZED, or is stored under another key; it has no claims
+	// record; its claimed_reward_count is not R; or its claim chunks do not
+	// have exactly R bits set, one for each reward.
+	ClosingRecordMismatch = BlockedRecordMismatch
 	// ClosingApprovedRootMismatch: it does not match its approved root, all
 	// three checks (ApprovedRootMismatch), or its round record cannot be
 	// used.
 	ClosingApprovedRootMismatch = "approved_root_mismatch"
-	// ClosingClaimedCountMismatch: claimed_reward_count is not R.
-	ClosingClaimedCountMismatch = "claimed_count_mismatch"
-	// ClosingClaimChunksMismatch: its claim chunks do not have exactly R
-	// bits set, one for each reward.
-	ClosingClaimChunksMismatch = "claim_chunks_mismatch"
 	// ClosingClaimedTotalMismatch: claimed_reward_total is not the summary's
 	// reward_total. The only one that can happen without a fault in the
 	// state: the rewards in the approved tree add up to less than its

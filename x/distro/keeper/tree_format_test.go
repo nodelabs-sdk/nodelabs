@@ -63,9 +63,9 @@ func (lc *liveChain) untilApproved(t *testing.T, from, to, date string) types.Di
 	return types.Distribution{}
 }
 
-// A vote must state the date's version, else ErrWrongFormatVersion; a vote
+// A vote must state the date's version, else ErrWrongTreeFormat; a vote
 // that states it when the running code does not support it fails with
-// ErrUnsupportedFormatVersion.
+// ErrUnsupportedTreeFormat.
 func TestVoteTreeFormatVersion(t *testing.T) {
 	supportFormats(t, 1, 2)
 	lc := limitChain(t, 10)
@@ -82,19 +82,19 @@ func TestVoteTreeFormatVersion(t *testing.T) {
 		_, err := lc.ms.Vote(lc.Ctx, votetest.Seal(m, voteChain, 3))
 		return err
 	}
-	require.ErrorIs(t, vote(2, "a"), types.ErrWrongFormatVersion, "version 2 is supported but not the date's")
+	require.ErrorIs(t, vote(2, "a"), types.ErrWrongTreeFormat, "version 2 is supported but not the date's")
 	require.NoError(t, vote(1, "b"))
 
 	lc.SetTreeFormats(types.TreeFormats{{Number: 1, EffectiveDay: 0}, {Number: 2, EffectiveDay: day(t, "2026-11-14")}})
 	lc.ms = newMsgServer(lc.Fixture)
-	require.ErrorIs(t, vote(1, "c"), types.ErrWrongFormatVersion, "the date's version changed")
+	require.ErrorIs(t, vote(1, "c"), types.ErrWrongTreeFormat, "the date's version changed")
 	require.NoError(t, vote(2, "d"))
 
 	lc.SetTreeFormats(types.TreeFormats{{Number: 1, EffectiveDay: 0}, {Number: 3, EffectiveDay: day(t, "2026-11-14")}})
 	lc.ms = newMsgServer(lc.Fixture)
 	v = lc.voters[1]
-	require.ErrorIs(t, vote(3, "e"), types.ErrUnsupportedFormatVersion, "the date's version, not supported")
-	require.ErrorIs(t, vote(1, "f"), types.ErrWrongFormatVersion, "the version stated is compared first")
+	require.ErrorIs(t, vote(3, "e"), types.ErrUnsupportedTreeFormat, "the date's version, not supported")
+	require.ErrorIs(t, vote(1, "f"), types.ErrWrongTreeFormat, "the version stated is compared first")
 }
 
 // A tally where the network's version for the date changed after the votes
@@ -116,7 +116,7 @@ func TestTallyAfterTreeFormatChange(t *testing.T) {
 	require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-14").Status)
 	require.Equal(t, len(lc.voters), lc.votesOn(t, "2026-11-14"), "the old votes stand but do not count")
 	_, err := lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "again", totalsOf(7, 3)...)
-	require.ErrorIs(t, err, types.ErrWrongFormatVersion)
+	require.ErrorIs(t, err, types.ErrWrongTreeFormat)
 
 	// The voters vote again in version 2.
 	lc.format, lc.voted, lc.noVotes = 2, map[string]bool{}, false
@@ -128,7 +128,7 @@ func TestTallyAfterTreeFormatChange(t *testing.T) {
 }
 
 // A date before the network's first version has none: nothing halts,
-// votes fail with ErrUnsupportedFormatVersion and the tally approves
+// votes fail with ErrUnsupportedTreeFormat and the tally approves
 // nothing. Once an upgrade lists a version for it, the standing votes
 // approve.
 func TestTreeFormatDateBeforeFirst(t *testing.T) {
@@ -140,7 +140,7 @@ func TestTreeFormatDateBeforeFirst(t *testing.T) {
 	lc.noVotes = true
 
 	_, err := lc.voteFor(t, lc.Ctx, lc.voters[0], "2026-11-14", "other", totalsOf(7, 3)...)
-	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
+	require.ErrorIs(t, err, types.ErrUnsupportedTreeFormat)
 
 	var approved bool
 	require.NotPanics(t, func() {
@@ -160,7 +160,7 @@ func TestTreeFormatDateBeforeFirst(t *testing.T) {
 
 // A claim uses the version stored with the approved summary and never asks
 // the network's code: a stored version the running code no longer supports
-// fails with ErrUnsupportedFormatVersion, and one it supports succeeds
+// fails with ErrUnsupportedTreeFormat, and one it supports succeeds
 // whatever the network's code now gives the date.
 func TestClaimUsesStoredTreeFormat(t *testing.T) {
 	r := sample.AccAddress()
@@ -172,7 +172,7 @@ func TestClaimUsesStoredTreeFormat(t *testing.T) {
 	merkle.SupportedFormatVersions = []uint32{2}
 	_, err := lc.claim(t, next(), tr.claim(r, 0))
 	merkle.SupportedFormatVersions = old
-	require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion)
+	require.ErrorIs(t, err, types.ErrUnsupportedTreeFormat)
 	require.Equal(t, []bool{false, false, false}, claimedAt(t, lc, "2026-11-14", 0, 1, 2))
 
 	// The network's list now gives the date version 9, or none at all; the

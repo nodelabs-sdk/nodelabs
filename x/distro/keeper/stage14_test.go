@@ -122,7 +122,7 @@ func (c listedCheck) CheckClaim(context.Context, types.ClaimReward) ([]string, e
 // When the keeper is built, each reason the network's claim check lists
 // has at least two dot-separated parts of action-name characters, is not
 // repeated and does not start with "claim."; a bad one stops the node with
-// ErrInvalidTypeConfig.
+// ErrInvalidConfig.
 func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 	bad := map[string][]string{
 		"one part":         {"held"},
@@ -139,7 +139,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 		"129 bytes":        {"example." + strings.Repeat("a", 121)},
 	}
 	for name, reasons := range bad {
-		require.ErrorIs(t, types.ValidateClaimReasons(reasons), types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, types.ValidateClaimReasons(reasons), types.ErrInvalidConfig, name)
 		f := keepertest.NewFixture(t)
 		func() {
 			defer func() {
@@ -147,7 +147,7 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 				require.NotNil(t, r, name)
 				err, ok := r.(error)
 				require.True(t, ok, "%s: panic %v", name, r)
-				require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+				require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 			}()
 			f.SetClaimCheck(listedCheck{reasons: reasons})
 		}()
@@ -160,21 +160,28 @@ func TestKeeperRefusesBadClaimReasons(t *testing.T) {
 	}
 }
 
-// A claim fails with ErrInvalidTypeConfig, writing nothing, if the network's
-// check gives a reason its Reasons does not list: a sender could not name
-// it in skip.
+// A claim fails with ErrClaimCheckUnavailable, writing nothing and paying
+// nothing, if the network's check gives a reason its Reasons does not list:
+// a sender could not name it in skip. So it fails with skip naming the
+// listed reasons and without skip.
 func TestClaimCheckUnlistedReason(t *testing.T) {
 	rc := newRulesChain(t)
 	rc.hold.Extra = []string{"example.claim.unlisted"}
-	ctx := rc.tx(t, "2026-11-25T01:00:00Z")
-	var err error
-	writes := storeOps(t, rc.Fixture, func() {
-		_, err = rc.ms.Claim(ctx, skip(claimOf(sample.AccAddress(), rc.tr15.item(0)), reasonHeld))
-	})
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
-	require.ErrorContains(t, err, "example.claim.unlisted")
-	require.Empty(t, writes)
-	require.Empty(t, ctx.EventManager().Events())
+	for _, m := range []*types.MsgClaim{
+		skip(claimOf(sample.AccAddress(), rc.tr15.item(0)), reasonHeld),
+		claimOf(sample.AccAddress(), rc.tr15.item(0)),
+	} {
+		minted, sends := rc.Bank.Minted, rc.Bank.Sends
+		ctx := rc.tx(t, "2026-11-25T01:00:00Z")
+		var err error
+		writes := storeOps(t, rc.Fixture, func() { _, err = rc.ms.Claim(ctx, m) })
+		require.ErrorIs(t, err, types.ErrClaimCheckUnavailable)
+		require.ErrorContains(t, err, `item 0: the network's claim check gave the reason "example.claim.unlisted"`)
+		require.Empty(t, writes)
+		require.Empty(t, ctx.EventManager().Events())
+		require.Equal(t, minted, rc.Bank.Minted)
+		require.Equal(t, sends, rc.Bank.Sends)
+	}
 }
 
 // A FINALIZED distribution whose claimed_reward_count would pass R with this
@@ -203,7 +210,7 @@ func TestClaimAboveRewardCount(t *testing.T) {
 	require.Equal(t, d.Summary.RewardCount, rc.claims(t, "2026-11-16").ClaimedRewardCount)
 	blocked := eventsOf(ctx, types.EventTypeClosingBlocked)
 	require.Len(t, blocked, 1)
-	require.Equal(t, types.ClosingClaimChunksMismatch+","+types.ClosingClaimedTotalMismatch, attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, types.ClosingRecordMismatch+","+types.ClosingClaimedTotalMismatch, attr(t, blocked[0], types.AttributeKeyReason))
 }
 
 // Nothing clears claimed_reward_count, claimed_reward_total or
@@ -238,7 +245,7 @@ func TestClaimCountersNeverCleared(t *testing.T) {
 	snap, err := rc.Keeper.Snapshots.Get(rc.Ctx, want.Day)
 	require.NoError(t, err)
 	err = rc.Keeper.CorrectSnapshot(rc.tx(t, "2026-11-25T06:00:00Z"), types.Snapshot{Day: want.Day, Height: snap.Height - 1})
-	require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+	require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 	check("snapshot correction")
 	gs := rc.roundTrip(t)
 	for _, d := range gs.Distributions {

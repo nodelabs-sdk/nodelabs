@@ -146,8 +146,8 @@ func TestLimitLoweredAfterVote(t *testing.T) {
 	require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
 	require.Equal(t, types.LimitCheckOver, attr(t, runs[0], types.AttributeKeyLimitCheck))
 	require.Equal(t, oldRoot, attr(t, runs[0], types.AttributeKeyBlockedRoot))
-	require.Equal(t, types.TallyOverAllocation, attr(t, runs[0], types.AttributeKeyBlockedReasons))
-	require.Empty(t, eventsOf(ctx, types.EventTypeLimitUnavailable))
+	require.Equal(t, types.TallyAllocationExceeded, attr(t, runs[0], types.AttributeKeyBlockedReasons))
+	require.Empty(t, eventsOf(ctx, removedLimitUnavailableEvent))
 	d := lc.dist(t, "2026-11-14")
 	require.Equal(t, types.StatusVoting, d.Status)
 	requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
@@ -401,18 +401,23 @@ func TestLimitRulesFailing(t *testing.T) {
 			require.Equal(t, c.detail, le.Detail)
 			require.NotContains(t, err.Error(), "secret")
 
-			// The tally.
+			// The tally: limit_unavailable in blocked_reasons, no event of
+			// its own, and the error's message in the node's log.
 			lc.run(t, at(t, "2026-11-15T01:00:02Z"), at(t, "2026-11-18T00:00:02Z"), time.Hour, nil)
+			lc.Logs.Reset()
 			ctx := lc.blockAtString(t, "2026-11-18T00:00:02Z")
 			runs := eventsFor(t, ctx, types.EventTypeTallyRun, "2026-11-14")
 			require.Len(t, runs, 1)
 			require.Equal(t, "false", attr(t, runs[0], types.AttributeKeyApproved))
 			require.Equal(t, types.LimitCheckUnavailable, attr(t, runs[0], types.AttributeKeyLimitCheck))
-			unavailable := eventsFor(t, ctx, types.EventTypeLimitUnavailable, "2026-11-14")
-			require.Len(t, unavailable, 1)
-			require.Equal(t, types.LimitSourceRules, attr(t, unavailable[0], types.AttributeKeySource))
-			require.Equal(t, c.reason, attr(t, unavailable[0], types.AttributeKeyReason))
-			require.Equal(t, c.detail, attr(t, unavailable[0], types.AttributeKeyDetail))
+			require.Equal(t, "limit_unavailable", attr(t, runs[0], types.AttributeKeyBlockedReasons))
+			require.Empty(t, eventsOf(ctx, removedLimitUnavailableEvent))
+			logged := tallyFaultLogs(t, lc.Fixture)
+			require.Len(t, logged, 1)
+			require.Equal(t, tallyFaultLog{Level: "error", DistributionType: "network", Date: "2026-11-14", Round: 1,
+				Source: types.LimitSourceRules, Reason: c.reason, Error: tallyFaultText(c.reason, c.detail)}, logged[0].withoutMessage())
+			require.Contains(t, logged[0].Message, "limit rules failed at a tally")
+			require.NotContains(t, lc.Logs.String(), "secret")
 			d := lc.dist(t, "2026-11-14")
 			require.Equal(t, types.StatusVoting, d.Status)
 			requireTime(t, at(t, "2026-11-18T01:00:02Z"), d.NextTallyTime, "tallied again after the interval")
@@ -430,7 +435,8 @@ func TestLimitRulesFailing(t *testing.T) {
 			blocked := lc.runCollect(t, "2026-11-18T02:00:02Z", "2026-11-21T05:00:02Z", types.EventTypeFinalizationBlocked, "2026-11-14")
 			require.Len(t, blocked, 1, "reported once")
 			// The schedule is read through the same rules: when they cannot
-			// answer it either, schedule_unavailable is listed too (D-165).
+			// answer it either, that is limit_unavailable too, listed once
+			// (D-165).
 			require.Contains(t, strings.Split(attr(t, blocked[0], types.AttributeKeyReason), ","), types.BlockedLimitUnavailable)
 			require.Equal(t, types.LimitSourceRules, attr(t, blocked[0], types.AttributeKeyLimitSource))
 			require.Equal(t, c.reason, attr(t, blocked[0], types.AttributeKeyLimitReason))
@@ -477,8 +483,8 @@ func TestLimitRulesOutOfGasInVotePropagates(t *testing.T) {
 // this code does not support (D-151, D-173): the node keeps running and
 // restarts, genesis exports, validates and imports, the date is created,
 // opened and tallied with nothing built for it, and a vote for it fails
-// with ErrUnsupportedFormatVersion after the algorithm check, while a
-// vote stating another version fails with ErrWrongFormatVersion. (A claim
+// with ErrUnsupportedTreeFormat after the algorithm check, while a
+// vote stating another version fails with ErrWrongTreeFormat. (A claim
 // under a stored version it does not support fails the same way:
 // TestClaimStoredRecordFaults.)
 func TestUnsupportedFormatVersion(t *testing.T) {
@@ -502,10 +508,10 @@ func TestUnsupportedFormatVersion(t *testing.T) {
 		return err
 	}
 	require.ErrorIs(t, vote(2, 2), types.ErrUnsupportedAlgorithm, "the algorithm check comes first")
-	require.ErrorIs(t, vote(1, 1), types.ErrWrongFormatVersion)
+	require.ErrorIs(t, vote(1, 1), types.ErrWrongTreeFormat)
 	// A summary in version 2 cannot even be built by this code, and the
 	// vote fails before it would be.
-	require.ErrorIs(t, vote(1, 2), types.ErrUnsupportedFormatVersion)
+	require.ErrorIs(t, vote(1, 2), types.ErrUnsupportedTreeFormat)
 
 	tf, err := queryServer(lc.Fixture).TreeFormats(lc.Ctx, &types.QueryTreeFormatsRequest{})
 	require.NoError(t, err)
@@ -785,8 +791,58 @@ type ruleLog struct {
 	Detail           string `json:"detail"`
 }
 
+// removedLimitUnavailableEvent is the type of the event a tally whose limit
+// rules or summary check failed used to emit. Nothing emits it any more:
+// the tally's blocked reasons say so, and the node's log has the error.
+const removedLimitUnavailableEvent = "limit_unavailable"
+
+// tallyFaultLog is a line a tally writes to the node's log when the
+// network's limit rules or summary check fail.
+type tallyFaultLog struct {
+	Level            string `json:"level"`
+	Message          string `json:"message"`
+	DistributionType string `json:"distribution_type"`
+	Date             string `json:"date"`
+	Round            uint32 `json:"round"`
+	Source           string `json:"source"`
+	Reason           string `json:"reason"`
+	Error            string `json:"error"`
+}
+
+func (l tallyFaultLog) withoutMessage() tallyFaultLog {
+	l.Message = ""
+	return l
+}
+
+// tallyFaultText is what a tally's log line gives as the error: the
+// error's message, or that the network's code panicked.
+func tallyFaultText(reason, detail string) string {
+	if reason == types.LimitReasonPanic {
+		return "it panicked"
+	}
+	return detail
+}
+
+// tallyFaultLogs are the lines tallies wrote about a failure of the limit
+// rules or the summary check since f.Logs was last reset, in order.
+func tallyFaultLogs(t *testing.T, f *keepertest.Fixture) []tallyFaultLog {
+	t.Helper()
+	var out []tallyFaultLog
+	for _, line := range strings.Split(f.Logs.String(), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var l tallyFaultLog
+		require.NoError(t, json.Unmarshal([]byte(line), &l), line)
+		if strings.Contains(l.Message, "at a tally") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // ruleLogs are the error-level lines about the limit rules logged since
-// f.Logs was last reset.
+// f.Logs was last reset by the start-up checks.
 func ruleLogs(t *testing.T, f *keepertest.Fixture) []ruleLog {
 	t.Helper()
 	var out []ruleLog
@@ -796,7 +852,7 @@ func ruleLogs(t *testing.T, f *keepertest.Fixture) []ruleLog {
 		}
 		var l ruleLog
 		require.NoError(t, json.Unmarshal([]byte(line), &l), line)
-		if l.Level == "error" && strings.Contains(l.Message, "limit rules") {
+		if l.Level == "error" && strings.Contains(l.Message, "limit rules") && !strings.Contains(l.Message, "at a tally") {
 			out = append(out, l)
 		}
 	}
@@ -830,13 +886,13 @@ func badRuleCases(t *testing.T) map[string]badRuleCase {
 	}
 	return map[string]badRuleCase{
 		"error": {onlyNetwork(errors.New("rules broken"), false), []string{"network"},
-			types.ErrInvalidTypeConfig, `the limit rules fail for distribution type "network" on its first date not yet finalized, 2026-11-14`},
+			types.ErrInvalidConfig, `the limit rules fail for distribution type "network" on its first date not yet finalized, 2026-11-14`},
 		"panic": {onlyNetwork(nil, true), []string{"network"},
-			types.ErrInvalidTypeConfig, `the limit rules fail for distribution type "network" on its first date not yet finalized, 2026-11-14`},
+			types.ErrInvalidConfig, `the limit rules fail for distribution type "network" on its first date not yet finalized, 2026-11-14`},
 		"uncovered": {func(lc *liveChain) {
 			delete(lc.Rules.Types, "network")
 			lc.Rules.Uncovered["network"] = true
-		}, []string{"network"}, types.ErrInvalidTypeConfig, `no limit rules for distribution type "network"`},
+		}, []string{"network"}, types.ErrInvalidConfig, `no limit rules for distribution type "network"`},
 	}
 }
 

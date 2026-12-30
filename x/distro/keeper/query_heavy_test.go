@@ -243,25 +243,31 @@ func TestTallyPreviewMatchesTally(t *testing.T) {
 		require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-14").Status)
 	})
 
+	// Each reason is written as the text an indexer reads; previewThenTally
+	// checks the preview's reasons are the stored tally's.
 	for name, c := range map[string]struct {
 		reason string
 		change func(t *testing.T, lc *liveChain)
 	}{
-		"over_allocation": {types.TallyOverAllocation, func(t *testing.T, lc *liveChain) {
+		"allocation_exceeded": {"allocation_exceeded", func(t *testing.T, lc *liveChain) {
 			lc.Rules.Types["network"] = []keepertest.Rule{fixedRule(units(9))}
 		}},
-		"limits_unavailable": {types.TallyLimitsUnavailable, func(t *testing.T, lc *liveChain) {
+		"limit_unavailable": {"limit_unavailable", func(t *testing.T, lc *liveChain) {
 			lc.Rules.Before = failWith(errors.New("rules broken"))
 		}},
-		"summary_check": {types.TallySummaryCheck, func(t *testing.T, lc *liveChain) {
+		"summary_check_unavailable": {"summary_check_unavailable", func(t *testing.T, lc *liveChain) {
+			withSummaryCheck(lc, failingChecks()["error"].check)
+		}},
+		// The network's own reasons, as its summary check gave them.
+		"a network's reason": {summaryReasons[1], func(t *testing.T, lc *liveChain) {
 			withSummaryCheck(lc, refuseAll)
 		}},
-		"tree_format_mismatch": {types.TallyTreeFormatMismatch, func(t *testing.T, lc *liveChain) {
+		"wrong_tree_format": {"wrong_tree_format", func(t *testing.T, lc *liveChain) {
 			supportFormats(t, 1, 2)
 			lc.SetTreeFormats(types.TreeFormats{{Number: 1, EffectiveDay: 0}, {Number: 2, EffectiveDay: day(t, "2026-11-14")}})
 			lc.ms = newMsgServer(lc.Fixture)
 		}},
-		"voter_groups_invalid": {types.TallyVoterGroupsInvalid, func(t *testing.T, lc *liveChain) {
+		"invalid_voter_groups": {"invalid_voter_groups", func(t *testing.T, lc *liveChain) {
 			g := keepertest.TestVoterGroups()
 			g.License.Threshold = math.LegacyMustNewDecFromStr("0.5")
 			g.Validator.Threshold = math.LegacyMustNewDecFromStr("0.5")
@@ -275,7 +281,7 @@ func TestTallyPreviewMatchesTally(t *testing.T) {
 			prev := previewThenTally(t, lc.Fixture, "2026-11-14", lc.runToTally(t))
 			require.Empty(t, prev.PassingRoot)
 			require.Contains(t, prev.BlockedReasons, c.reason)
-			if c.reason != types.TallyVoterGroupsInvalid {
+			if c.reason != "invalid_voter_groups" {
 				require.Len(t, prev.BlockedRoot, 32)
 			}
 			require.Equal(t, types.StatusVoting, lc.dist(t, "2026-11-14").Status)
@@ -286,7 +292,7 @@ func TestTallyPreviewMatchesTally(t *testing.T) {
 	// from Nov 15; then an upgrade moves algorithm 2 to Nov 16, so the code
 	// gives Nov 15 algorithm 1. The start-up checks would stop such a node,
 	// so the test marks them run.
-	t.Run("algorithm_mismatch", func(t *testing.T) {
+	t.Run("wrong_algorithm", func(t *testing.T) {
 		lc := algorithmChain(t, "2026-11-15")
 		runUntil(t, lc, "2026-11-15", types.StatusVoting)
 		lc.noVotes = true
@@ -304,15 +310,15 @@ func TestTallyPreviewMatchesTally(t *testing.T) {
 			}
 		})
 		require.Empty(t, prev.PassingRoot)
-		require.Contains(t, prev.BlockedReasons, types.TallyAlgorithmMismatch)
+		require.Contains(t, prev.BlockedReasons, "wrong_algorithm")
 	})
-	t.Run("snapshot_mismatch", func(t *testing.T) {
+	t.Run("wrong_snapshot_height", func(t *testing.T) {
 		tf := newTallyFixture(t)
 		a := tf.voterWith(t, 1000, 1000)
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot+1, "R",
 			votetest.Total("network.node.trust", 700), votetest.Total("network.node.lite", 300)), voteChain, 3))
 		prev := previewThenTally(t, tf.Fixture, voteDate, func() { tf.blockAt(t, firstTally) })
-		require.Equal(t, []string{types.TallySnapshotMismatch}, prev.BlockedReasons)
+		require.Equal(t, []string{"wrong_snapshot_height"}, prev.BlockedReasons)
 	})
 	t.Run("candidate_root_mismatch", func(t *testing.T) {
 		tf := newTallyFixture(t)

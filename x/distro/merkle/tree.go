@@ -71,13 +71,13 @@ func VerifyRewardProof(rewardsRoot Word, rewardCount uint64, leaf RewardLeaf, au
 // subtree of SummaryLeafCount leaves. A summary leaf count of 0, or above
 // MaxProofLeaves, and a wrong number of aunts for the subtree's size are
 // ErrInvalidProof; a tree format version this code does not support is
-// ErrUnsupportedFormatVersion.
+// ErrUnsupportedTreeFormat.
 func ComputeSummaryRoot(summary SummaryLeaf, aunts []Word) (Word, error) {
 	if summary.SummaryLeafCount == 0 {
 		return Word{}, fmt.Errorf("%w: summary leaf count is 0; the summary subtree holds at least the distribution summary", ErrInvalidProof)
 	}
 	encoded, err := summary.Encode()
-	if errors.Is(err, ErrUnsupportedFormatVersion) {
+	if errors.Is(err, ErrUnsupportedTreeFormat) {
 		return Word{}, err
 	}
 	if err != nil {

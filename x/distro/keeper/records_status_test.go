@@ -357,7 +357,7 @@ func TestRecordsMustAgreeWithStatus(t *testing.T) {
 // With voter-group settings that break the voter-group rule, a tally
 // approves nothing even when a root has every enabled group's whole weight:
 // the date stays VOTING, the stored tally has approved false, no approved
-// root and blocked_reasons exactly voter_groups_invalid, and each tally_run
+// root and blocked_reasons exactly invalid_voter_groups, and each tally_run
 // event says the same with groups_valid false. NewKeeper refuses such
 // settings, so they are put on the keeper directly: the test config's with
 // each enabled threshold at 0.5, outside (0.5, 1]. With the coded settings
@@ -379,7 +379,7 @@ func TestInvalidVoterGroupsApproveNothing(t *testing.T) {
 	require.NotEmpty(t, runs, "tallied")
 	for _, e := range runs {
 		require.Equal(t, "false", attr(t, e, types.AttributeKeyApproved))
-		require.Equal(t, types.TallyVoterGroupsInvalid, attr(t, e, types.AttributeKeyBlockedReasons))
+		require.Equal(t, types.TallyInvalidVoterGroups, attr(t, e, types.AttributeKeyBlockedReasons))
 		require.Equal(t, "false", attr(t, e, types.AttributeKeyGroupsValid))
 	}
 	d := lc.dist(t, "2026-12-01")
@@ -390,7 +390,7 @@ func TestInvalidVoterGroupsApproveNothing(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, tally.Approved)
 	require.Empty(t, tally.ApprovedRoot)
-	require.Equal(t, []string{types.TallyVoterGroupsInvalid}, tally.BlockedReasons)
+	require.Equal(t, []string{types.TallyInvalidVoterGroups}, tally.BlockedReasons)
 
 	// The root has every enabled group's whole weight: each group's total
 	// is its eligible total.

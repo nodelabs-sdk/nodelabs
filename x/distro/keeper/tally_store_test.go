@@ -113,11 +113,11 @@ func TestTallyRootWithoutWeightRemoved(t *testing.T) {
 }
 
 // A root that meets every group but states another snapshot height is the
-// tally's blocked root, with snapshot_mismatch; a root whose candidate root
+// tally's blocked root, with wrong_snapshot_height; a root whose candidate root
 // record no longer matches is blocked with candidate_root_mismatch alone, and
 // the tally reports the record.
 func TestTallyBlockedReasons(t *testing.T) {
-	t.Run("snapshot_mismatch", func(t *testing.T) {
+	t.Run("wrong_snapshot_height", func(t *testing.T) {
 		tf := newTallyFixture(t)
 		a := tf.voterWith(t, 1000, 1000)
 		tf.castMsg(t, votetest.Seal(votetest.New(a.agent, "network", voteDate, 1, 1, voteSnapshot+1, "R",
@@ -126,12 +126,12 @@ func TestTallyBlockedReasons(t *testing.T) {
 		rec := tf.record(t, "network", voteDate, 1)
 		require.False(t, rec.Approved)
 		require.Len(t, rec.BlockedRoot, 32)
-		require.Equal(t, []string{types.TallySnapshotMismatch}, rec.BlockedReasons)
+		require.Equal(t, []string{"wrong_snapshot_height"}, rec.BlockedReasons)
 		runs := eventsFor(t, ctx, types.EventTypeTallyRun, voteDate)
 		require.NotEmpty(t, runs)
 		for _, r := range runs {
 			if attr(t, r, types.AttributeKeyDistributionType) == "network" {
-				require.Equal(t, types.TallySnapshotMismatch, attr(t, r, types.AttributeKeyBlockedReasons))
+				require.Equal(t, "wrong_snapshot_height", attr(t, r, types.AttributeKeyBlockedReasons))
 				require.Empty(t, attr(t, r, types.AttributeKeyRoot))
 			}
 		}

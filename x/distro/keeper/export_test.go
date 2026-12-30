@@ -107,10 +107,14 @@ func AddToCloseForTest(ctx context.Context, k Keeper, typ string, day uint32) er
 }
 
 // ClosingReasonsForTest runs the six closing checks on a distribution and
-// returns the reasons it cannot close.
-func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32) ([]string, error) {
+// returns the reasons it cannot close, as closing_blocked gives them, and
+// the checks that failed, as the metric counts them.
+func ClosingReasonsForTest(ctx context.Context, k Keeper, typ string, day uint32) (reasons, checks []string, err error) {
 	c, err := k.closingChecks(ctx, collections.Join(typ, day))
-	return c.reasons, err
+	for _, f := range c.failed {
+		checks = append(checks, f.metric)
+	}
+	return c.failed.reasons(), checks, err
 }
 
 // TallyOutcomeForTest is the result MetricTallyRun records for a tally that

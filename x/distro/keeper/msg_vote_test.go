@@ -131,7 +131,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 	require.ErrorIs(t, authorize(inactive), types.ErrNodeNotActive)
 
 	require.NoError(t, authorize(nodes[0]))
-	require.ErrorIs(t, authorize(nodes[0]), types.ErrAgentAlreadyAuthorized)
+	require.ErrorIs(t, authorize(nodes[0]), types.ErrVotingAgentAlreadyAuthorized)
 	require.NoError(t, authorize(nodes[1]))
 	require.ErrorIs(t, authorize(nodes[2]), types.ErrTooManyVotingAgents)
 
@@ -171,7 +171,7 @@ func TestAuthorizeAndRevokeVotingAgents(t *testing.T) {
 // voting.agents.max_changes_per_day, 5 by default (D-142). An operator
 // makes more than 5 paid changes in a day without its count moving; its
 // sixth zero-fee change of the UTC day fails at admission with
-// ErrVotingAgentChangeLimit, and the same change with a fee then works; a
+// ErrVotingAgentChangeLimitReached, and the same change with a fee then works; a
 // zero-fee change that passes admission but fails at handling still uses
 // one; and the count starts again the next UTC day.
 func TestAgentChangeDailyLimit(t *testing.T) {
@@ -232,8 +232,8 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 	require.Equal(t, uint32(5), used(vf.Ctx))
 	// The sixth fails at admission, uses nothing, and changes nothing; the
 	// same change with a fee works, and is not counted.
-	require.ErrorIs(t, zeroFee(vf.Ctx, revoke), types.ErrVotingAgentChangeLimit)
-	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimit)
+	require.ErrorIs(t, zeroFee(vf.Ctx, revoke), types.ErrVotingAgentChangeLimitReached)
+	require.ErrorIs(t, zeroFee(vf.Ctx, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentChangeLimitReached)
 	has, err := vf.Keeper.VotingAgents.Has(vf.Ctx, nodes[0])
 	require.NoError(t, err)
 	require.True(t, has, "the refused revoke changed nothing")
@@ -243,8 +243,8 @@ func TestAgentChangeDailyLimit(t *testing.T) {
 	require.Equal(t, uint32(5), used(vf.Ctx))
 	// A change refused for another reason at admission uses nothing.
 	late := vf.Ctx.WithBlockTime(at(t, "2026-11-15T23:59:59Z"))
-	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrAgentAlreadyAuthorized)
-	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimit,
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[1]}), types.ErrVotingAgentAlreadyAuthorized)
+	require.ErrorIs(t, zeroFee(late, &types.MsgAuthorizeVotingAgent{Operator: operator, Agent: nodes[2]}), types.ErrVotingAgentChangeLimitReached,
 		"still refused late the same UTC day")
 
 	// The next UTC day starts again. A zero-fee change that passes
@@ -493,8 +493,8 @@ func TestVoteRules(t *testing.T) {
 		"undefined algorithm": {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 2 }), types.ErrUnsupportedAlgorithm},
 		"algorithm 0":         {resealed(func(m *types.MsgVote) { m.Summary.Algorithm = 0 }), types.ErrUnsupportedAlgorithm},
 		"leaf count changed":  {sealedThen(func(m *types.MsgVote) { m.Summary.SummaryLeafCount = 3 }), types.ErrRootMismatch},
-		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrRewardDenomMismatch},
-		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrRewardDenomMismatch},
+		"wrong denomination":  {resealed(func(m *types.MsgVote) { m.Summary.RewardDenom = "utsc" }), types.ErrWrongRewardDenom},
+		"denom not resealed":  {sealedThen(func(m *types.MsgVote) { m.Summary.RewardDenom = "atoken2" }), types.ErrWrongRewardDenom},
 		"tampered aunt":       {sealedThen(func(m *types.MsgVote) { m.SummaryProof[0] = votetest.Word("other") }), types.ErrRootMismatch},
 		"tampered summary":    {sealedThen(func(m *types.MsgVote) { m.Summary.RewardCount++ }), types.ErrRootMismatch},
 		"other chain":         {votetest.Seal(a.vote("c"), "other-chain", 3), types.ErrRootMismatch},

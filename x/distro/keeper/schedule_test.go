@@ -175,7 +175,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			inner := *lc.Rules
 			lc.Rules.Override = &allocationRules{LimitRules: &inner, allocation: half}
 			return func() { lc.Rules.Override = nil }
-		}, types.BlockedScheduledEmissionExceeded, true, [][2]string{
+		}, "daily_allocation_exceeded", true, [][2]string{
 			{types.AttributeKeyAllocationsTotal, new(big.Int).Lsh(big.NewInt(1), 256).String()},
 		}},
 		"finalized total past 2^256 - 1": {func(lc *liveChain) func() {
@@ -192,7 +192,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			saved := lc.Rules.Emission
 			lc.Rules.Emission.CycleAmount = saved.CycleAmount.QuoRaw(10)
 			return func() { lc.Rules.Emission = saved }
-		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		}, "daily_allocation_exceeded", true, nil},
 		"approved totals over the schedule": {func(lc *liveChain) func() {
 			d := distributionOf(t, lc.Fixture, "staking", "2026-11-14")
 			saved := d
@@ -200,15 +200,15 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			d.Summary = &types.DistributionSummary{RewardTotal: scheduled(lc, "2026-11-14")}
 			setDistribution(t, lc.Fixture, d)
 			return func() { setDistribution(t, lc.Fixture, saved) }
-		}, types.BlockedScheduledEmissionExceeded, true, nil},
+		}, "daily_allocation_exceeded", true, nil},
 		"schedule unreadable": {func(lc *liveChain) func() {
 			lc.Rules.BeforeSchedule = func(uint32, bool) error { return errors.New("no schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
-		}, types.BlockedScheduleUnavailable, false, nil},
+		}, types.BlockedLimitUnavailable, false, nil},
 		"schedule panics": {func(lc *liveChain) func() {
 			lc.Rules.BeforeSchedule = func(uint32, bool) error { panic("schedule") }
 			return func() { lc.Rules.BeforeSchedule = nil }
-		}, types.BlockedScheduleUnavailable, false, nil},
+		}, types.BlockedLimitUnavailable, false, nil},
 		"another type's limits unreadable": {func(lc *liveChain) func() {
 			lc.Rules.Before = func(id string, _ uint32) error {
 				if id == "staking" {
@@ -217,7 +217,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 				return nil
 			}
 			return func() { lc.Rules.Before = nil }
-		}, types.BlockedScheduleUnavailable, true, nil},
+		}, types.BlockedLimitUnavailable, true, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lc := limitChain(t, 10)
@@ -232,7 +232,7 @@ func TestFinalizationChecksEveryTypeOfADate(t *testing.T) {
 			require.Equal(t, c.read, hasScheduled)
 			_, hasApproved := blocked[0].GetAttribute(types.AttributeKeyApprovedTotal)
 			require.True(t, hasApproved)
-			if c.reason == types.BlockedScheduleUnavailable {
+			if c.reason == types.BlockedLimitUnavailable {
 				_, hasReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
 				require.True(t, hasReason)
 			}

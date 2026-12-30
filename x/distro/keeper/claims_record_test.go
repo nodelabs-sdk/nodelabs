@@ -17,7 +17,7 @@ import (
 // never by anything else.
 
 // A claims record or a claim chunk already there when a date is due blocks
-// its finalization with claims_already_recorded: finalizing never overwrites
+// its finalization with record_mismatch: finalizing never overwrites
 // what claims have paid. The date finalizes in a later block once it is
 // gone, and its claims record is created then at zero.
 func TestFinalizationRefusesExistingClaims(t *testing.T) {
@@ -45,7 +45,7 @@ func TestFinalizationRefusesExistingClaims(t *testing.T) {
 			require.Equal(t, types.StatusApproved, statusOf(t, f, "network", "2026-11-01"))
 			ev := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 			require.Len(t, ev, 1)
-			require.Equal(t, types.BlockedClaimsAlreadyRecorded, attr(t, ev[0], types.AttributeKeyReason))
+			require.Equal(t, types.BlockedRecordMismatch, attr(t, ev[0], types.AttributeKeyReason))
 			if kind == "claims record" {
 				c, err := f.Keeper.DistributionClaims.Get(f.Ctx, key)
 				require.NoError(t, err)

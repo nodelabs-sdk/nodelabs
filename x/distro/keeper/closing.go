@@ -75,12 +75,12 @@ func (k Keeper) CloseDistribution(ctx context.Context, typ string, day uint32) (
 }
 
 // closingCheck is what the closing checks found for a distribution: the
-// reasons it cannot close, in the order of the Technical reference (8.7),
-// and what they read.
+// checks that keep it from closing, in the order of the Technical reference
+// (8.7), and what they read.
 type closingCheck struct {
-	reasons []string
-	d       types.Distribution
-	claims  *types.DistributionClaims
+	failed failedChecks
+	d      types.Distribution
+	claims *types.DistributionClaims
 	// bits is the number of bits set below R in its claim chunks, and
 	// chunks how many it has.
 	bits   uint64
@@ -90,38 +90,40 @@ type closingCheck struct {
 // closingChecks makes the six closing checks on the distribution stored
 // under key (Technical reference 8.7):
 //
-//  1. its status is FINALIZED (not_finalized), and it is the distribution of
-//     its key: a record of another type or date is not closed under this
-//     one;
-//  2. it has a claims record for its type and date (claims_record_missing);
+//  1. its status is FINALIZED, and it is the distribution of its key: a
+//     record of another type or date is not closed under this one
+//     (record_mismatch);
+//  2. it has a claims record for its type and date (record_mismatch);
 //  3. it matches its approved root, all three checks, with a usable current
 //     round record (approved_root_mismatch);
-//  4. claimed_reward_count is R (claimed_count_mismatch);
+//  4. claimed_reward_count is R (record_mismatch);
 //  5. its claim chunks have exactly R bits set, one for each reward: every
 //     chunk under the date's keys carries its key's fields and 32 bytes, and
-//     no bit at or past R is set (claim_chunks_mismatch);
+//     no bit at or past R is set (record_mismatch);
 //  6. claimed_reward_total is the summary's reward_total
 //     (claimed_total_mismatch).
 //
-// Every check that can be made is, so every reason that applies is listed.
-// Without a summary, R is unknown and checks 4 to 6 are not made: check 3
-// has already failed. The chunks are read here, once per distribution, one
-// read for each 256 rewards, since they can be pruned after it closes. A
-// missing distribution gives not_finalized alone. err is a failed store read.
+// Every check that can be made is, so every reason that applies is listed,
+// each once (failedChecks.reasons); the metric counts each failed check
+// under its own name. Without a summary, R is unknown and checks 4 to 6 are
+// not made: check 3 has already failed. The chunks are read here, once per
+// distribution, one read for each 256 rewards, since they can be pruned
+// after it closes. A missing distribution fails check 1 alone. err is a
+// failed store read.
 func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, uint32]) (closingCheck, error) {
 	var c closingCheck
 	d, err := k.Distributions.Get(ctx, key)
 	switch {
 	case errors.Is(err, collections.ErrNotFound):
 		c.d = types.Distribution{DistributionType: key.K1(), Day: key.K2()}
-		c.reasons = append(c.reasons, types.ClosingNotFinalized)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized)
 		return c, nil
 	case err != nil:
 		return c, err
 	}
 	c.d = d
 	if d.Status != types.StatusFinalized || distributionKeyMismatch(key, d) != "" {
-		c.reasons = append(c.reasons, types.ClosingNotFinalized)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckNotFinalized)
 	}
 	claims, err := k.DistributionClaims.Get(ctx, key)
 	switch {
@@ -132,7 +134,7 @@ func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, 
 		c.claims = &claims
 	}
 	if c.claims == nil {
-		c.reasons = append(c.reasons, types.ClosingClaimsRecordMissing)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimsRecordMissing)
 	}
 	round, roundFault, err := k.roundRecord(ctx, d)
 	if err != nil {
@@ -145,14 +147,14 @@ func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, 
 		}
 	}
 	if rootFault != "" {
-		c.reasons = append(c.reasons, types.ClosingApprovedRootMismatch)
+		c.failed.add(types.ClosingApprovedRootMismatch, ClosingCheckApprovedRootMismatch)
 	}
 	if d.Summary == nil {
 		return c, nil
 	}
 	r := d.Summary.RewardCount
 	if c.claims != nil && c.claims.ClaimedRewardCount != r {
-		c.reasons = append(c.reasons, types.ClosingClaimedCountMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimedCountMismatch)
 	}
 	bits, chunks, chunkFault, err := k.countClaimedBits(ctx, key, r)
 	if err != nil {
@@ -160,11 +162,11 @@ func (k Keeper) closingChecks(ctx context.Context, key collections.Pair[string, 
 	}
 	c.bits, c.chunks = bits, chunks
 	if chunkFault || bits != r {
-		c.reasons = append(c.reasons, types.ClosingClaimChunksMismatch)
+		c.failed.add(types.ClosingRecordMismatch, ClosingCheckClaimChunksMismatch)
 	}
 	if c.claims != nil && (c.claims.ClaimedRewardTotal.IsNil() || d.Summary.RewardTotal.IsNil() ||
 		!c.claims.ClaimedRewardTotal.Equal(d.Summary.RewardTotal)) {
-		c.reasons = append(c.reasons, types.ClosingClaimedTotalMismatch)
+		c.failed.add(types.ClosingClaimedTotalMismatch, ClosingCheckClaimedTotalMismatch)
 	}
 	return c, nil
 }
@@ -217,15 +219,15 @@ func (k Keeper) closeDistribution(ctx context.Context, key collections.Pair[stri
 		return false, c.d, err
 	}
 	d := c.d
-	if len(c.reasons) > 0 {
+	if len(c.failed) > 0 {
 		// The event names the key being closed, even when the record stored
 		// under it carries another type or date.
 		named := d
 		named.DistributionType, named.Day = key.K1(), key.K2()
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent(types.EventTypeClosingBlocked, append(append(distributionAttrs(named),
-			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(c.reasons, ","))),
+			sdk.NewAttribute(types.AttributeKeyReason, strings.Join(c.failed.reasons(), ","))),
 			claimedAttrs(d, c.claims)...)...))
-		recordClosingBlocked(ctx, key.K1(), c.reasons)
+		recordClosingBlocked(ctx, key.K1(), c.failed)
 		return false, d, nil
 	}
 	d.Status = types.StatusClosed

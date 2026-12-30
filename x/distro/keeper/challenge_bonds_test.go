@@ -299,7 +299,7 @@ func TestBondsReadFromBondAccount(t *testing.T) {
 }
 
 // A filing's bond must be exactly challenges.bond: a higher, lower,
-// missing or other bond fails with ErrChallengeBondMismatch, giving the
+// missing or other bond fails with ErrWrongChallengeBond, giving the
 // current bond, and moves no coin; so does a message signed before
 // governance changed the bond. The exact bond is taken.
 func TestFileChallengeBondMismatch(t *testing.T) {
@@ -316,7 +316,7 @@ func TestFileChallengeBondMismatch(t *testing.T) {
 		seq, err := cf.Keeper.ChallengeSeq.Peek(cf.Ctx)
 		require.NoError(t, err)
 		err = file(ctx, bond)
-		require.ErrorIs(t, err, types.ErrChallengeBondMismatch, "%s", bond)
+		require.ErrorIs(t, err, types.ErrWrongChallengeBond, "%s", bond)
 		require.ErrorContains(t, err, "challenges.bond, is "+current)
 		require.Equal(t, before, cf.Bank.Balances)
 		require.Equal(t, burned, cf.Bank.Burned)

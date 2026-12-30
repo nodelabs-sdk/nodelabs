@@ -242,7 +242,7 @@ func TestClaimStoredRecordFaults(t *testing.T) {
 		bad.Summary = &summary
 		setDistribution(t, lc.Fixture, bad)
 		_, err = lc.claim(t, "2026-11-22T10:00:00Z", tr.claim(r, 0))
-		require.ErrorIs(t, err, types.ErrUnsupportedFormatVersion, "version %d", v)
+		require.ErrorIs(t, err, types.ErrUnsupportedTreeFormat, "version %d", v)
 	}
 	setDistribution(t, lc.Fixture, d)
 

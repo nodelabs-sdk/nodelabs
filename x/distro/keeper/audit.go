@@ -118,9 +118,9 @@ func (a *auditor) run() error {
 	}
 	// The voter groups in coded configuration (D-121, D-155, D-156).
 	if err := types.ValidateVoterGroups(k.config.Voting.Groups); err != nil {
-		a.add(types.AuditVoterGroupsInvalid, "the coded voter groups: %s", err)
+		a.add(types.AuditInvalidVoterGroups, "the coded voter groups: %s", err)
 	} else if err := types.ValidateVoterGroupSettings(k.config.Voting.Groups); err != nil {
-		a.add(types.AuditVoterGroupsInvalid, "the coded voter groups: %s", err)
+		a.add(types.AuditInvalidVoterGroups, "the coded voter groups: %s", err)
 	}
 	// Every record's key fields against its key, and the agent index.
 	keysErr := k.CheckRecordKeys(ctx)
@@ -398,7 +398,7 @@ func (a *auditor) checkClaims(key collections.Pair[string, uint32], d types.Dist
 		if err != nil {
 			return err
 		}
-		if len(c.reasons) == 0 {
+		if len(c.failed) == 0 {
 			a.add(types.AuditClosingMissed, "%s is FINALIZED with every reward claimed, and every closing check holds", where)
 		}
 	}

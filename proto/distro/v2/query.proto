@@ -1169,7 +1169,8 @@ message TallyView {
   // was not approved; null if none.
   bytes blocked_root = 9;
   // blocked_reasons are why blocked_root was not approved, or
-  // voter_groups_invalid.
+  // invalid_voter_groups; the network's summary check's own reasons are
+  // among them (Tally.blocked_reasons).
   repeated string blocked_reasons = 10;
 }
 
@@ -1301,7 +1302,8 @@ message QueryTallyPreviewResponse {
   // blocked_root is the root that meets every threshold but fails another
   // check; null if there is none.
   bytes blocked_root = 7;
-  // blocked_reasons are why blocked_root fails, or voter_groups_invalid.
+  // blocked_reasons are why blocked_root fails, or invalid_voter_groups, as
+  // Tally.blocked_reasons gives them.
   repeated string blocked_reasons = 8;
   // root_tallies are each root's vote count and weights now, by vote_count,
   // highest first, then by root in byte order. A root whose votes have no

@@ -24,34 +24,44 @@ type EligibleTotals struct {
 }
 
 // The reasons a tally lists in blocked_reasons (Technical reference 3,
-// Tally): why the root that met every enabled group's threshold was not
-// approved, or that the voter groups were invalid.
+// Tally; Error reference 4): why the root that met every enabled group's
+// threshold was not approved, or that the voter groups were invalid. Besides
+// these, blocked_reasons holds the reasons the network's summary check gave,
+// which have at least two parts separated by dots and should start with the
+// network's name (D-198). A reason and an error for the same problem have
+// the same name: "wrong" is a value that differs from one the module knows
+// is right.
 const (
-	// TallyVoterGroupsInvalid: the voter groups in coded configuration break
-	// the voter-group rule (D-121). No root is blocked by name.
-	TallyVoterGroupsInvalid = "voter_groups_invalid"
+	// TallyInvalidVoterGroups: the voter groups in coded configuration break
+	// the voter-group rule (D-121). No root is blocked by name. Renamed from
+	// voter_groups_invalid.
+	TallyInvalidVoterGroups = "invalid_voter_groups"
 	// TallyCandidateRootMismatch: the root's CandidateRoots record is missing, or
 	// does not match its key, the current round or the root. Given alone,
 	// since the record's summary cannot be trusted.
 	TallyCandidateRootMismatch = "candidate_root_mismatch"
-	// TallySnapshotMismatch: the root's summary states a snapshot height
-	// other than the recorded one (D-5).
-	TallySnapshotMismatch = "snapshot_mismatch"
-	// TallyTreeFormatMismatch: its summary states an SDK Tree Format version
+	// TallyWrongSnapshotHeight: the root's summary states a snapshot height
+	// other than the recorded one (D-5). Renamed from snapshot_mismatch.
+	TallyWrongSnapshotHeight = "wrong_snapshot_height"
+	// TallyWrongTreeFormat: its summary states an SDK Tree Format version
 	// other than the date's under the running code, or the date has none the
-	// running code supports (D-173).
-	TallyTreeFormatMismatch = "tree_format_mismatch"
-	// TallyAlgorithmMismatch: its summary names an algorithm other than the
-	// code's for the date (D-194).
-	TallyAlgorithmMismatch = "algorithm_mismatch"
-	// TallyOverAllocation: its total is over the distribution type's
-	// allocation for the date (D-148).
-	TallyOverAllocation = "over_allocation"
-	// TallySummaryCheck: the network's summary check gave a reason (D-198).
-	TallySummaryCheck = "summary_check"
-	// TallyLimitsUnavailable: the limit rules or the summary check failed
-	// (D-150).
-	TallyLimitsUnavailable = "limits_unavailable"
+	// running code supports (D-173). Renamed from tree_format_mismatch.
+	TallyWrongTreeFormat = "wrong_tree_format"
+	// TallyWrongAlgorithm: its summary names an algorithm other than the
+	// code's for the date (D-194). Renamed from algorithm_mismatch.
+	TallyWrongAlgorithm = "wrong_algorithm"
+	// TallyAllocationExceeded: its total is over the distribution type's
+	// allocation for the date (D-148), as ErrAllocationExceeded. Renamed from
+	// over_allocation.
+	TallyAllocationExceeded = "allocation_exceeded"
+	// TallyLimitUnavailable: the network's limit rules failed or panicked, so
+	// there is no allocation to compare with (D-150).
+	TallyLimitUnavailable = "limit_unavailable"
+	// TallySummaryCheckUnavailable: the network's summary check failed,
+	// panicked or gave a reason it does not list, so the root could not be
+	// checked (D-150). With TallyLimitUnavailable, both are listed when both
+	// fail.
+	TallySummaryCheckUnavailable = "summary_check_unavailable"
 )
 
 // NewTallyVoterGroups is what a tally stores of the voter groups it used:

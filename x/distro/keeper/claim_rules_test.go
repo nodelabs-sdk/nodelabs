@@ -181,13 +181,13 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		}, types.ErrRecordMismatch},
 		{"denomination changed", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.RewardDenom = "other" })
-		}, types.ErrRewardDenomMismatch},
+		}, types.ErrWrongRewardDenom},
 		{"roots do not join to the approved root", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.SummaryRoot = bytes.Repeat([]byte{7}, 32) })
 		}, types.ErrApprovedRootMismatch},
 		{"stored tree format version unsupported", item16(0, nil), func() func() {
 			return editDist("2026-11-16", func(d *types.Distribution) { d.Summary.TreeFormat = 9 })
-		}, types.ErrUnsupportedFormatVersion},
+		}, types.ErrUnsupportedTreeFormat},
 		{"index beyond R", item16(0, func(it *types.ClaimItem) { it.Index = 3 }), nil, types.ErrIndexOutOfRange},
 		{"unknown reward type", item16(0, func(it *types.ClaimItem) { it.RewardType = "network.node.none" }), nil, types.ErrUnknownRewardType},
 		{"attributes on a plain leaf", item16(0, func(it *types.ClaimItem) { it.Attributes = []string{"1"} }), nil, types.ErrInvalidAttributes},
@@ -222,7 +222,7 @@ func TestClaimOneBadItemPaysNothing(t *testing.T) {
 		{"the network's check fails", item16(0, nil), func() func() {
 			rc.hold.Err = errClaimCheck
 			return func() { rc.hold.Err = nil }
-		}, errClaimCheck},
+		}, types.ErrClaimCheckUnavailable},
 		{"over the summary's total", item16(0, nil), func() func() {
 			return editApprovedSummary(t, rc.Fixture, "network", "2026-11-16", func(s *types.DistributionSummary) { s.RewardTotal = math.NewInt(4999) })
 		}, types.ErrClaimExceedsTotal},

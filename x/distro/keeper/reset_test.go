@@ -78,8 +78,8 @@ func TestScenarioStaleDatesResetOutOfOrder(t *testing.T) {
 
 // A reset is refused on a date that is not STALE (WAITING, VOTING,
 // APPROVED: ErrNotStale; FINALIZED: ErrDistributionFinalized), with a
-// challenge OPEN or UNDER_REVIEW on it (ErrChallengesOpen), with a claim
-// paid (fields set by hand: ErrClaimsPaid), without the grant, and on a
+// challenge OPEN or UNDER_REVIEW on it (ErrChallengesOpen), with a claims
+// record (set by hand: ErrRecordMismatch), without the grant, and on a
 // round record already reset. A refused reset changes nothing.
 func TestResetRefusals(t *testing.T) {
 	lc := newLiveChain(t, "2026-12-01", 1)

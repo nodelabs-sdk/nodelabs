@@ -40,7 +40,7 @@ import (
 // stored summary whose version this code does not support, or a date whose
 // version under the network's code it does not support, never stops a
 // node. Votes and claims that need such a version fail with
-// ErrUnsupportedFormatVersion until an upgrade adds it. Nor is any reward
+// ErrUnsupportedTreeFormat until an upgrade adds it. Nor is any reward
 // type a stored summary names checked against the code (FB-6): one whose
 // reward type the algorithm no longer lists fails the claims on its
 // distribution with ErrUnknownRewardType, until an upgrade restores the
@@ -167,7 +167,7 @@ func (k Keeper) firstOpenDay(ctx context.Context, t types.TypeDates) (day uint32
 // 12.2): each type's allocation on its first date not yet finalized
 // (checkTypeAllocation). When the module's state is first set up
 // (atGenesis: InitGenesis, and so ReplaceEarlierModule) a failure refuses,
-// with ErrInvalidTypeConfig: every node sets up the same state in the same
+// with ErrInvalidConfig: every node sets up the same state in the same
 // block, so all stop together. At the first block after any later start a
 // failure is only logged, once per type, at error level, naming the type,
 // the date, the reason and the bounded detail: only the restarted node runs
@@ -188,7 +188,7 @@ func (k Keeper) checkLimitRules(ctx context.Context, atGenesis bool) error {
 			continue
 		}
 		if atGenesis {
-			return types.ErrInvalidTypeConfig.Wrapf("the limit rules fail for distribution type %q on its first date not yet finalized, %s: %v",
+			return types.ErrInvalidConfig.Wrapf("the limit rules fail for distribution type %q on its first date not yet finalized, %s: %v",
 				t.Id, types.DateFromDay(day), le)
 		}
 		k.logger.Error("the limit rules fail for a distribution type: its votes fail, and its tallies and finalizations wait, until the rules are fixed",

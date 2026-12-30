@@ -682,7 +682,7 @@ func TestGenesisValidation(t *testing.T) {
 
 // Genesis import asks the limit rules for each type's allocation on its
 // first date, and refuses rules that do not cover a type with
-// ErrInvalidTypeConfig, naming the type. Genesis validation does not ask
+// ErrInvalidConfig, naming the type. Genesis validation does not ask
 // the rules.
 func TestGenesisLimitRulesCoverage(t *testing.T) {
 	gs := func() *types.GenesisState {
@@ -694,7 +694,7 @@ func TestGenesisLimitRulesCoverage(t *testing.T) {
 	f.Rules.Uncovered["staking"] = true
 	require.NoError(t, gs().ValidateWithTypes(f.Keeper.TypeDefinitions()), "validation has no rules to ask")
 	err := f.Keeper.InitGenesis(f.Ctx, gs())
-	requireRegistered(t, err, types.ErrInvalidTypeConfig)
+	requireRegistered(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `the limit rules fail for distribution type "staking"`)
 	require.ErrorContains(t, err, `no limit rules for distribution type "staking"`)
 
@@ -757,7 +757,7 @@ func TestGenesisTypeStates(t *testing.T) {
 	orphan.DistributionTypes = append(append([]types.DistributionType{}, gs.DistributionTypes...),
 		types.DistributionType{Id: "other", LastFinalizedDay: 20499})
 	require.NoError(t, orphan.Validate(), "without the definitions a state's type is not known")
-	require.ErrorIs(t, orphan.ValidateWithTypes(defs), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, orphan.ValidateWithTypes(defs), types.ErrInvalidConfig)
 	require.Error(t, f.Keeper.InitGenesis(f.Ctx, &orphan))
 
 	// One record is missing: InitGenesis creates it and says so.

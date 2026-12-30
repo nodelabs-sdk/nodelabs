@@ -137,8 +137,9 @@ func TestScenarioPausingAndResuming(t *testing.T) {
 	lc.blockAtString(t, "2026-11-24T15:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-20").Status)
 	requireTime(t, at(t, "2026-11-24T15:00:03Z"), lc.round(t, "2026-11-20", 1).ApprovedTime)
-	requireTime(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "Nov 20's approval + 12 h")
+	requireTime(t, at(t, "2026-11-25T00:00:00Z"), lc.dist(t, "2026-11-21").NextTallyTime, "an approval moves no other date")
 	lc.run(t, at(t, "2026-11-24T16:00:02Z"), at(t, "2026-11-25T03:00:00Z"), time.Hour, nil)
+	requireTime(t, at(t, "2026-11-25T03:00:03Z"), lc.dist(t, "2026-11-21").NextTallyTime, "held when due: Nov 20's approval + 12 h")
 	lc.blockAtString(t, "2026-11-25T03:00:03Z")
 	require.Equal(t, types.StatusApproved, lc.dist(t, "2026-11-21").Status)
 

@@ -893,9 +893,12 @@ type Tally struct {
 	// the voter groups were invalid.
 	BlockedRoot []byte `protobuf:"bytes,9,opt,name=blocked_root,json=blockedRoot,proto3" json:"blocked_root,omitempty"`
 	// blocked_reasons are why blocked_root was not approved, or
-	// voter_groups_invalid. Empty if a root was approved, or if none has
-	// enough support yet. Every check that can be run is, so every reason is
-	// listed.
+	// invalid_voter_groups, in the order of the checks: the module's own
+	// reasons, and in place of a passed summary check the reasons the
+	// network's summary check gave, in its order (each starts with the
+	// network's name and a dot). A reason is listed once. Empty if a root was
+	// approved, or if none has enough support yet. Every check that can be
+	// run is, so every reason is listed.
 	BlockedReasons []string `protobuf:"bytes,10,rep,name=blocked_reasons,json=blockedReasons,proto3" json:"blocked_reasons,omitempty"`
 }
 

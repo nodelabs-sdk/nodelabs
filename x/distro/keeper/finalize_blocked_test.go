@@ -93,7 +93,7 @@ func TestFlaggedBlockedDateStopsAtItsOwnChecks(t *testing.T) {
 	ctx := block(t, f, 101, when)
 	blocked := eventsOf(ctx, types.EventTypeFinalizationBlocked)
 	require.Len(t, blocked, 1)
-	require.Equal(t, types.BlockedApprovedRootMismatch+","+types.BlockedScheduleUnavailable, attr(t, blocked[0], types.AttributeKeyReason))
+	require.Equal(t, types.BlockedApprovedRootMismatch+","+types.BlockedLimitUnavailable, attr(t, blocked[0], types.AttributeKeyReason))
 	_, hasScheduleReason := blocked[0].GetAttribute(types.AttributeKeyScheduleReason)
 	require.True(t, hasScheduleReason)
 	flagged := distributionOf(t, f, "network", "2026-11-01")

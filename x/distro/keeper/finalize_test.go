@@ -298,7 +298,7 @@ func TestFinalizationBlockedReportedOnce(t *testing.T) {
 				}))
 				setApprovedRoot(t, f, nil)
 			},
-			reason: types.BlockedRoundRecord,
+			reason: types.BlockedRecordMismatch,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -830,7 +830,7 @@ func TestBlockedDateExportsAndDoesNotImport(t *testing.T) {
 			breakIt: func(t *testing.T, tf *tallyFixture) {
 				require.NoError(t, tf.Keeper.DistributionRounds.Remove(tf.Ctx, collections.Join3("network", day(t, "2026-11-16"), uint32(1))))
 			},
-			reason: types.BlockedRoundRecord,
+			reason: types.BlockedRecordMismatch,
 			want:   "no round record for its round 1",
 		},
 	} {

@@ -541,7 +541,7 @@ message MsgFileChallenge {
   // date is its date, YYYY-MM-DD.
   string date = 3;
   // bond is the bond the challenger agrees to post: required, and exactly
-  // the network's current challenges.bond, else ErrChallengeBondMismatch,
+  // the network's current challenges.bond, else ErrWrongChallengeBond,
   // whose text gives the current bond. Read it with the Params query.
   cosmos.base.v1beta1.Coin bond = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
   // summary is what is wrong with the distribution, in the challenger's own
@@ -887,7 +887,10 @@ message MsgClaim {
   // check lists. A reward is skipped only if every one of
   // its reasons is here. Each is listed once; an unknown or repeated one
   // fails the message with ErrInvalidSkipReason. Empty, the default, means
-  // every reward must be paid.
+  // every reward must be paid. If the network's claim check fails, or gives
+  // a reason it does not list, the message fails with
+  // ErrClaimCheckUnavailable whatever skip names, and nothing is paid. Every
+  // error about an item names its position, "item i: ".
   repeated string skip = 5;
 
   // Fields 3 and 4 were skip_already_paid and skip_ineligible, replaced by

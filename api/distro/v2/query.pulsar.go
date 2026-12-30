@@ -57210,7 +57210,8 @@ type TallyView struct {
 	// was not approved; null if none.
 	BlockedRoot []byte `protobuf:"bytes,9,opt,name=blocked_root,json=blockedRoot,proto3" json:"blocked_root,omitempty"`
 	// blocked_reasons are why blocked_root was not approved, or
-	// voter_groups_invalid.
+	// invalid_voter_groups; the network's summary check's own reasons are
+	// among them (Tally.blocked_reasons).
 	BlockedReasons []string `protobuf:"bytes,10,rep,name=blocked_reasons,json=blockedReasons,proto3" json:"blocked_reasons,omitempty"`
 }
 
@@ -57815,7 +57816,8 @@ type QueryTallyPreviewResponse struct {
 	// blocked_root is the root that meets every threshold but fails another
 	// check; null if there is none.
 	BlockedRoot []byte `protobuf:"bytes,7,opt,name=blocked_root,json=blockedRoot,proto3" json:"blocked_root,omitempty"`
-	// blocked_reasons are why blocked_root fails, or voter_groups_invalid.
+	// blocked_reasons are why blocked_root fails, or invalid_voter_groups, as
+	// Tally.blocked_reasons gives them.
 	BlockedReasons []string `protobuf:"bytes,8,rep,name=blocked_reasons,json=blockedReasons,proto3" json:"blocked_reasons,omitempty"`
 	// root_tallies are each root's vote count and weights now, by vote_count,
 	// highest first, then by root in byte order. A root whose votes have no

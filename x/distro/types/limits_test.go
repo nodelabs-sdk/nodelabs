@@ -129,10 +129,10 @@ func (c checkFunc) CheckSummary(id string, day uint32, s types.DistributionSumma
 // The summary check's reasons are checked once by the claim check's rules:
 // none is fine, a nil check is refused, and a reason that breaks the naming
 // rule, is too long, starts with "claim" or is listed twice is refused with
-// ErrInvalidTypeConfig.
+// ErrInvalidConfig.
 func TestNewSummaryCheckReasons(t *testing.T) {
 	_, err := types.NewSummaryCheckReasons(nil)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	got, err := types.NewSummaryCheckReasons(types.NoSummaryCheck{})
 	require.NoError(t, err)
 	require.Empty(t, got)
@@ -148,11 +148,11 @@ func TestNewSummaryCheckReasons(t *testing.T) {
 		"empty":        {""},
 	} {
 		_, err := types.NewSummaryCheckReasons(checkFunc{reasons: reasons})
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 		require.Contains(t, err.Error(), "summary check reason", name)
 	}
 	// One implementation: the claim check's reasons follow the same rules.
-	require.ErrorIs(t, types.ValidateClaimReasons([]string{"example.a", "example.a"}), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, types.ValidateClaimReasons([]string{"example.a", "example.a"}), types.ErrInvalidConfig)
 	require.Contains(t, types.ValidateClaimReasons([]string{"example.a", "example.a"}).Error(), "claim check reason")
 }
 

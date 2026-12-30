@@ -78,10 +78,10 @@ func validUint256(a math.Int) bool {
 // holds (D-146); these errors wrap ErrInvalidVote. A summary_leaf_count of 0
 // is ErrInvalidSummaryProof: the summary subtree holds at least the
 // distribution summary. Whether the denomination is the chain's is the
-// handler's check (ErrRewardDenomMismatch), and so is whether the algorithm
+// handler's check (ErrWrongRewardDenom), and so is whether the algorithm
 // is the one the code gives the date (ErrWrongAlgorithm), and
 // whether the tree format version is the date's under the running code
-// (ErrWrongFormatVersion) and supported (ErrUnsupportedFormatVersion).
+// (ErrWrongTreeFormat) and supported (ErrUnsupportedTreeFormat).
 // Whether the totals add up, and whether each reward type is one of the
 // distribution type's in code, are CheckSummaryAmounts's checks.
 func ValidateDistributionSummary(s DistributionSummary) error {

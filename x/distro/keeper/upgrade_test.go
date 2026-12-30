@@ -204,7 +204,7 @@ func (lc *liveChain) correct(t *testing.T, when, date string, height int64) (sdk
 	return ctx, err
 }
 
-// CorrectSnapshot's refusals (plan P-10), each with ErrInvalidSnapshotCorrection
+// CorrectSnapshot's refusals (plan P-10), each with ErrInvalidSnapshot
 // and nothing written: a date with no snapshot; a negative height; a height
 // at or above the block's; the height already recorded; a height below the
 // previous date's or above the next date's; and a date with a distribution
@@ -232,7 +232,7 @@ func TestCorrectSnapshotRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := lc.correct(t, "2026-11-21T11:00:00Z", tc.date, tc.height)
-			require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+			require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
@@ -241,14 +241,14 @@ func TestCorrectSnapshotRefusals(t *testing.T) {
 		// The last date, so no neighbour is above it; correct's block is
 		// lc.height+1.
 		_, err := lc.correct(t, "2026-11-21T11:00:00Z", "2026-11-20", lc.height+1)
-		require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+		require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 		require.ErrorContains(t, err, "is not from 0 to below this block's height")
 	})
 
 	t.Run("VOTING", func(t *testing.T) {
 		lc := correctionChain(t)
 		_, err := lc.correct(t, "2026-11-21T11:00:00Z", "2026-11-19", snapshotOf(t, lc.Fixture, "2026-11-19").Height-1)
-		require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+		require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 		require.ErrorContains(t, err, "is VOTING")
 	})
 
@@ -258,7 +258,7 @@ func TestCorrectSnapshotRefusals(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, types.StatusClosed, lc.dist(t, "2026-11-14").Status)
 		_, err = lc.correct(t, "2026-11-22T11:00:00Z", "2026-11-14", snapshotOf(t, lc.Fixture, "2026-11-14").Height-1)
-		require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+		require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 		require.ErrorContains(t, err, "network 2026-11-14 is CLOSED")
 	})
 
@@ -270,7 +270,7 @@ func TestCorrectSnapshotRefusals(t *testing.T) {
 		lc.uphold(t, ctx, lc.file(t, ctx, "2026-11-18"))
 		require.Equal(t, types.StatusStale, lc.dist(t, "2026-11-19").Status)
 		_, err := lc.correct(t, "2026-11-20T11:00:00Z", "2026-11-19", snapshotOf(t, lc.Fixture, "2026-11-19").Height-1)
-		require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+		require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 		require.ErrorContains(t, err, "staking 2026-11-19 is VOTING")
 	})
 }
@@ -339,7 +339,7 @@ func TestCorrectSnapshotChecksEveryType(t *testing.T) {
 	_, err := lc.Keeper.Distributions.Get(lc.Ctx, collections.Join("network", day(t, "2026-11-15")))
 	require.ErrorIs(t, err, collections.ErrNotFound)
 	_, err = lc.correct(t, "2026-11-16T02:00:00Z", "2026-11-15", snapshotOf(t, lc.Fixture, "2026-11-15").Height-1)
-	require.ErrorIs(t, err, types.ErrInvalidSnapshotCorrection)
+	require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 	require.ErrorContains(t, err, "staking 2026-11-15 is VOTING")
 }
 

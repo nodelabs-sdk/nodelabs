@@ -336,9 +336,29 @@ func TestValidateAlgorithms(t *testing.T) {
 			return as
 		}, "reward types, more than"},
 		"attribute field unnamed": {func(as []types.Algorithm) []types.Algorithm {
-			first(as).AttributeFields = []types.AttributeField{{Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			first(as).AttributeFields = []types.AttributeField{{Name: "", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
 			return as
-		}, "attribute field with no name"},
+		}, "does not match [a-z0-9_]{1,64}"},
+		"attribute field name with a comma": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: "a,b", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "does not match [a-z0-9_]{1,64}"},
+		"attribute field name with an equals sign": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: "a=b", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "does not match [a-z0-9_]{1,64}"},
+		"attribute field name with a capital letter": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: "Since", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "does not match [a-z0-9_]{1,64}"},
+		"attribute field name with a space": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: "node since", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "does not match [a-z0-9_]{1,64}"},
+		"attribute field name of 65 characters": {func(as []types.Algorithm) []types.Algorithm {
+			first(as).AttributeFields = []types.AttributeField{{Name: strings.Repeat("a", 65), Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+			return as
+		}, "does not match [a-z0-9_]{1,64}"},
 		"attribute field repeated": {func(as []types.Algorithm) []types.Algorithm {
 			f := types.AttributeField{Name: "a", Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}
 			first(as).AttributeFields = []types.AttributeField{f, f}
@@ -357,10 +377,16 @@ func TestValidateAlgorithms(t *testing.T) {
 	for name, c := range cases {
 		as := c.mutate(codedAlgorithms())
 		err := types.ValidateAlgorithms(as, false)
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 		require.ErrorContains(t, err, c.want, name)
 		_, err = types.NewTypeDefinitions(as, false)
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
+	}
+	// The longest name, and digits and underscores, are accepted.
+	for _, name := range []string{strings.Repeat("a", 64), "node_since_2", "0"} {
+		as := codedAlgorithms()
+		first(as).AttributeFields = []types.AttributeField{{Name: name, Kind: types.AttributeKind_ATTRIBUTE_KIND_UINT}}
+		require.NoError(t, types.ValidateAlgorithms(as, false), name)
 	}
 	many := types.Algorithm{Number: 1, EffectiveDay: 1}
 	for i := 0; i <= types.MaxDistributionTypes; i++ {
@@ -368,7 +394,7 @@ func TestValidateAlgorithms(t *testing.T) {
 		many.DistributionTypes = append(many.DistributionTypes, types.AlgorithmDistributionType{
 			Id: id, RewardTypes: []types.AlgorithmRewardType{{Id: id + ".r"}}})
 	}
-	require.ErrorIs(t, types.ValidateAlgorithms([]types.Algorithm{many}, false), types.ErrInvalidTypeConfig, "too many types")
+	require.ErrorIs(t, types.ValidateAlgorithms([]types.Algorithm{many}, false), types.ErrInvalidConfig, "too many types")
 	many.DistributionTypes = many.DistributionTypes[:types.MaxDistributionTypes]
 	require.NoError(t, types.ValidateAlgorithms([]types.Algorithm{many}, false))
 }
@@ -392,11 +418,11 @@ func TestRewardTypeIDLength(t *testing.T) {
 
 	require.NoError(t, types.ValidateAlgorithms(with(id32), false))
 	err := types.ValidateAlgorithms(with(id33), false)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, "limits.allow_long_reward_type_ids")
 	require.NoError(t, types.ValidateAlgorithms(with(id33), true))
 	require.NoError(t, types.ValidateAlgorithms(with(id64), true))
-	require.ErrorIs(t, types.ValidateAlgorithms(with(id64+"v"), true), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, types.ValidateAlgorithms(with(id64+"v"), true), types.ErrInvalidConfig)
 }
 
 // TestCheckTypesAgainstState covers each start-up rule that needs state.
@@ -412,26 +438,26 @@ func TestCheckTypesAgainstState(t *testing.T) {
 
 	// A type with state or distributions that no algorithm lists.
 	err = types.CheckTypesAgainstState(defs, append(both, "gone"), run)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `"gone" has a type record but is not defined in code`)
 	withGone := map[string]types.DayRange{"gone": {First: 1, Last: 2}}
 	for k, v := range run {
 		withGone[k] = v
 	}
 	err = types.CheckTypesAgainstState(defs, both, withGone)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `"gone" has distributions but is not defined in code`)
 
 	// A first date different from the one the algorithms give.
 	moved := map[string]types.DayRange{"network": {First: 101, Last: 120}, "staking": {First: 100, Last: 120}}
 	err = types.CheckTypesAgainstState(defs, both, moved)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, "first distribution")
 
 	// A last date before the newest distribution; on it is fine.
 	past := map[string]types.DayRange{"network": {First: 100, Last: 201}, "staking": {First: 100, Last: 120}}
 	err = types.CheckTypesAgainstState(defs, both, past)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, "before its newest distribution")
 	onEnd := map[string]types.DayRange{"network": {First: 100, Last: 200}, "staking": {First: 100, Last: 150}}
 	require.NoError(t, types.CheckTypesAgainstState(defs, both, onEnd))
@@ -453,7 +479,7 @@ func TestCheckStartDaysCovered(t *testing.T) {
 	// recorded for it.
 	require.NoError(t, types.CheckStartDaysCovered(all, nil, none, 99))
 	err = types.CheckStartDaysCovered(all, nil, none, 100)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, `distribution type "staking" starts on 1970-04-11, which has ended, and not every date from it to 1970-04-11 has a snapshot`)
 
 	// No snapshots, but staking is known from 100: the next block records
@@ -483,5 +509,5 @@ func TestCheckStartDaysCovered(t *testing.T) {
 	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{105}, run, 120))
 	// A start day after yesterday is never checked: network starts on 105.
 	require.NoError(t, types.CheckStartDaysCovered(all, []uint32{100}, types.SnapshotRun{Any: true, Oldest: 100, Newest: 103}, 104))
-	require.ErrorIs(t, types.CheckStartDaysCovered(all, []uint32{100}, types.SnapshotRun{Any: true, Oldest: 104, Newest: 104}, 105), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, types.CheckStartDaysCovered(all, []uint32{100}, types.SnapshotRun{Any: true, Oldest: 104, Newest: 104}, 105), types.ErrInvalidConfig)
 }

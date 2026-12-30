@@ -209,11 +209,11 @@ func readAmount(what string, passOutOfGas bool, ask func() (math.Int, error)) (m
 type SummaryCheckReasons map[string]struct{}
 
 // NewSummaryCheckReasons reads check's reasons and checks them
-// (ValidateSummaryCheckReasons). A nil check is ErrInvalidTypeConfig: every
+// (ValidateSummaryCheckReasons). A nil check is ErrInvalidConfig: every
 // network supplies one, NoSummaryCheck if it has no rules (D-198).
 func NewSummaryCheckReasons(check SummaryCheck) (SummaryCheckReasons, error) {
 	if check == nil {
-		return nil, ErrInvalidTypeConfig.Wrap("no summary check is given: a network with no rules of its own passes types.NoSummaryCheck{}")
+		return nil, ErrInvalidConfig.Wrap("no summary check is given: a network with no rules of its own passes types.NoSummaryCheck{}")
 	}
 	listed := check.Reasons()
 	if err := ValidateSummaryCheckReasons(listed); err != nil {

@@ -129,7 +129,7 @@ func TestEveryInvariantIsChecked(t *testing.T) {
 				require.NoError(t, f.Keeper.Tallies.Set(f.Ctx, key, rec))
 				require.NoError(t, f.Keeper.DistributionRounds.Set(f.Ctx, key, r))
 			}},
-		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "voter_groups_invalid is not given, but its voter groups break the voter-group rule",
+		{name: "9 voter-group rule in a recorded tally", genesis: true, want: "invalid_voter_groups is not given, but its voter groups break the voter-group rule",
 			breakIt: func(t *testing.T, f *keepertest.Fixture) {
 				key := collections.Join3("network", day(t, "2026-11-16"), uint32(2))
 				rec, err := f.Keeper.Tallies.Get(f.Ctx, key)

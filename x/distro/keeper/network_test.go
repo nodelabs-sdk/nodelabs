@@ -39,7 +39,7 @@ func TestModulePrefixesBelowNetworkRange(t *testing.T) {
 }
 
 // A network's own actions (D-182, D-183) are checked when the keeper is
-// built: NewKeeper panics with ErrInvalidTypeConfig naming the action.
+// built: NewKeeper panics with ErrInvalidConfig naming the action.
 func TestNetworkActionsRefused(t *testing.T) {
 	cases := map[string][]types.NetworkAction{
 		"one part":                     {{Name: "example"}},
@@ -64,7 +64,7 @@ func TestNetworkActionsRefused(t *testing.T) {
 		}()
 		err, ok := got.(error)
 		require.True(t, ok, "%s: NewKeeper must panic with an error, got %v", name, got)
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, name)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, name)
 		require.Contains(t, err.Error(), as[len(as)-1].Name, name)
 	}
 }

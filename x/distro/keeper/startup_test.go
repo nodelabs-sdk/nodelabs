@@ -77,10 +77,10 @@ func TestStartupChecksAtRestart(t *testing.T) {
 			f := recorded(t)
 			c.change(t, f)
 			err := restart(t, f)
-			require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+			require.ErrorIs(t, err, types.ErrInvalidConfig)
 			require.ErrorContains(t, err, c.want)
 			// It keeps refusing: the checks run again at the next block.
-			require.ErrorIs(t, restart(t, f), types.ErrInvalidTypeConfig)
+			require.ErrorIs(t, restart(t, f), types.ErrInvalidConfig)
 			// Nothing was written for a refused new type.
 			has, err := f.Keeper.DistributionTypes.Has(f.Ctx, "extra")
 			require.NoError(t, err)
@@ -362,7 +362,7 @@ func TestSeedSnapshotsStartsPastType(t *testing.T) {
 	f := recorded(t)
 	addExtra(t, f, "2026-11-11")
 	ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
-	require.ErrorIs(t, f.Keeper.BeginBlock(ctx), types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, f.Keeper.BeginBlock(ctx), types.ErrInvalidConfig)
 
 	// The upgrade handler, before BeginBlock.
 	seed := []types.Snapshot{
@@ -425,7 +425,7 @@ func TestSeedSnapshotsRules(t *testing.T) {
 			f := recorded(t)
 			ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
 			err := f.Keeper.SeedSnapshots(ctx, c.seed)
-			require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+			require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 			require.ErrorContains(t, err, c.want)
 			require.Empty(t, ctx.EventManager().Events())
 		})
@@ -521,7 +521,7 @@ func TestStartMovedIntoUncoveredPastRefused(t *testing.T) {
 	moveNetwork(t, f, "2026-11-14")
 	ctx := upgrade(f)
 	err := f.Keeper.BeginBlock(ctx)
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, strings.Replace(want, "%s", "network", 1))
 	require.Equal(t, day(t, "2026-11-19"), lastFinalizedDay(t, f, "network"))
 	_, err = f.Keeper.Snapshots.Get(f.Ctx, day(t, "2026-11-14"))
@@ -534,7 +534,7 @@ func TestStartMovedIntoUncoveredPastRefused(t *testing.T) {
 	g.Rules.Types["extra"] = []keepertest.Rule{tscRule("0.1")}
 	g.SetTypes(append(lifecycleTypes(t, "2026-11-20"), extra)...)
 	err = g.Keeper.BeginBlock(upgrade(g))
-	require.ErrorIs(t, err, types.ErrInvalidTypeConfig)
+	require.ErrorIs(t, err, types.ErrInvalidConfig)
 	require.ErrorContains(t, err, strings.Replace(want, "%s", "extra", 1))
 
 	// The upgrade's handler seeds Nov 14 and 15 at the last block of each.
@@ -583,7 +583,7 @@ func TestStartWithDistributionsCannotMove(t *testing.T) {
 		f.SetTypes(ts...)
 		ctx := f.Ctx.WithBlockHeight(12).WithBlockTime(at(t, "2026-11-16T06:00:00Z")).WithEventManager(sdk.NewEventManager())
 		err := f.Keeper.BeginBlock(ctx)
-		require.ErrorIs(t, err, types.ErrInvalidTypeConfig, start)
+		require.ErrorIs(t, err, types.ErrInvalidConfig, start)
 		require.ErrorContains(t, err, `distribution type "network" starts on `+start+` in code, but its first distribution is for 2026-11-14`)
 		require.Equal(t, day(t, "2026-11-13"), lastFinalizedDay(t, f, "network"), start)
 		require.Empty(t, eventsOf(ctx, types.EventTypeDistributionTypeStartMoved), start)
@@ -613,7 +613,7 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 		seed = append(seed, types.Snapshot{Day: day(t, date), Height: int64(10 + i)})
 	}
 	err := f.Keeper.SeedSnapshots(ctx, seed[:2])
-	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 	require.ErrorContains(t, err, "2026-11-10 to 2026-11-11 stops before 2026-11-15, the last date that has ended")
 	require.Empty(t, ctx.EventManager().Events())
 
@@ -631,7 +631,7 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 	g := lifecycleFrom(t, "2026-11-20")
 	ctx = g.Ctx.WithBlockHeight(16).WithBlockTime(at(t, "2026-11-16T12:00:00Z")).WithEventManager(sdk.NewEventManager())
 	err = g.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-10-01"), Height: 1}, {Day: day(t, "2026-10-02"), Height: 2}})
-	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 	require.ErrorContains(t, err, "stops before 2026-11-15")
 
 	// After the recorded run (Nov 14 and 15), a seed of Nov 16 on Nov 18 is
@@ -639,7 +639,7 @@ func TestSeedSnapshotsMustReachYesterday(t *testing.T) {
 	h := recorded(t)
 	ctx = h.Ctx.WithBlockHeight(20).WithBlockTime(at(t, "2026-11-18T06:00:00Z")).WithEventManager(sdk.NewEventManager())
 	err = h.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-11-16"), Height: 15}})
-	require.ErrorIs(t, err, types.ErrInvalidSeededSnapshot)
+	require.ErrorIs(t, err, types.ErrInvalidSnapshot)
 	require.ErrorContains(t, err, "stops before 2026-11-17")
 	require.NoError(t, h.Keeper.SeedSnapshots(ctx, []types.Snapshot{{Day: day(t, "2026-11-16"), Height: 15}, {Day: day(t, "2026-11-17"), Height: 19}}))
 }
